@@ -68,9 +68,26 @@ class PageStreamingLoadTest {
                 pages, elapsed / 1e6, pages * 1e9 / elapsed, before, memory.getHeapMemoryUsage().getUsed());
     }
 
+    @Test void reusedRasterMatchesFreshRasterAcrossPages() throws IOException {
+        var reused = new RenderSession("java2d-reuse");
+        var fresh = new RenderSession("java2d");
+        for (var page : java.util.List.of(
+                new io.github.carstenartur.afp.render.PageModel(32, 24, java.util.List.of(
+                        new io.github.carstenartur.afp.render.PageModel.Line(1, 1, 20, 20, 2, 0xff000000))),
+                new io.github.carstenartur.afp.render.PageModel(32, 24, java.util.List.of()),
+                new io.github.carstenartur.afp.render.PageModel(16, 12, java.util.List.of()))) {
+            reused.render(page);
+            fresh.render(page);
+            int w = fresh.lastRaster.getWidth(), h = fresh.lastRaster.getHeight();
+            assertArrayEquals(fresh.lastRaster.getRGB(0, 0, w, h, null, 0, w),
+                    reused.lastRaster.getRGB(0, 0, w, h, null, 0, w));
+        }
+    }
+
     private static final class RenderSession {
         private final String backend;
         private java.awt.image.BufferedImage reusable;
+        private java.awt.image.BufferedImage lastRaster;
         RenderSession(String backend) { this.backend = backend; }
         void render(io.github.carstenartur.afp.render.PageModel page) throws IOException {
     switch (backend) {
@@ -85,6 +102,7 @@ class PageStreamingLoadTest {
             var target = reuse && reusable != null && reusable.getWidth() == width && reusable.getHeight() == height
                     ? reusable : new java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_ARGB);
             if (reuse) reusable = target;
+            lastRaster = target;
             var graphics = target.createGraphics();
             try {
                 if (reuse) {
