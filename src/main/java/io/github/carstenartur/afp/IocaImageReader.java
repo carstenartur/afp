@@ -21,6 +21,8 @@ public final class IocaImageReader implements IocaParameterReader.Listener {
         this(new io.github.carstenartur.afp.model.RasterLimits(maxPixels,maxPixels),
                 new io.github.carstenartur.afp.model.RasterCodecRegistry<>(java.util.Map.of(
                 new IocaImageEncoding(3,1),io.github.carstenartur.afp.model.BilevelRaster.codec(oneIsBlack),
+                new IocaImageEncoding(0x80,1),new io.github.carstenartur.afp.model.CcittGroup3Codec(oneIsBlack,false,false),
+                new IocaImageEncoding(0x81,1),new io.github.carstenartur.afp.model.CcittGroup3Codec(oneIsBlack,true,false),
                 new IocaImageEncoding(0x82,1),new io.github.carstenartur.afp.model.CcittGroup4Codec(oneIsBlack),
                 new IocaImageEncoding(0x83,1),new io.github.carstenartur.afp.model.JpegRasterCodec())));
         size=supplied;
@@ -60,7 +62,7 @@ public final class IocaImageReader implements IocaParameterReader.Listener {
             }
             case 0xfe92 -> {
                 if(state!=State.CONTENT || size==null || encoding==null) throw new IOException("Missing image descriptors");
-                if((encoding.compression()==3 || encoding.compression()==0x82) && ideSize!=1) throw new IOException("Unsupported raw IDE size");
+                if((encoding.compression()==3 || encoding.compression()==0x80 || encoding.compression()==0x81 || encoding.compression()==0x82) && ideSize!=1) throw new IOException("Unsupported raw IDE size");
                 if(encoding.compression()==0x83 && (!ideSeen || (ideSize!=8 && ideSize!=24)))
                     throw new IOException("Unsupported JPEG IDE size");
                 if(content==null) content=new IocaImageContent(size.width(),size.height(),codecs.require(encoding),limits,encoding.equals(new IocaImageEncoding(3,1)));
