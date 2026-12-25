@@ -51,8 +51,7 @@ public final class AfpPageReader implements DocumentReader {
                 private final java.util.ArrayList<PageModel.Mark> marks = new java.util.ArrayList<>();
                 private PageFontResources pageFonts;
                 private boolean inText;
-                private IocaImageReader image;
-                private ObjectEnvironment objectEnvironment;
+                private ImageObjectReader image;
                 @Override public void beginPage() {
                     page.beginPage(); image = null; pageFonts = new PageFontResources(localFonts,namedFonts); marks.clear(); text = null; inText = false;
                 }
@@ -79,29 +78,16 @@ public final class AfpPageReader implements DocumentReader {
                         case 0xd3a8fb -> {
                             if (!page.ready() || inText || image != null)
                                 fail("Unexpected image object");
-                            image = new IocaImageReader(16_000_000,true);
-                            image.documentBudget(budget);
-                            objectEnvironment = new ObjectEnvironment();
+                            image = new ImageObjectReader(budget);
                         }
                         case 0xd3a8c7, 0xd3a6c3, 0xd3acc3, 0xd3a9c7, 0xd3eefb, 0xd3a9fb -> {
                             if (image == null) fail("Field outside image object");
                             try {
-                                switch (field.identifier()) {
-                                    case 0xd3a8c7 -> objectEnvironment.begin();
-                                    case 0xd3a6c3 -> objectEnvironment.descriptor(field.body());
-                                    case 0xd3acc3 -> objectEnvironment.position(field.body());
-                                    case 0xd3a9c7 -> objectEnvironment.end();
-                                    case 0xd3eefb -> {
-                                        objectEnvironment.data();
-                                        IocaParameterReader.read(field.body(),image);
-                                    }
-                                    case 0xd3a9fb -> {
-                                        var area=objectEnvironment.area();
-                                        marks.add(area.isPresent()?image.finish(area.get()):image.finish(0,0));
-                                        image=null;
-                                        objectEnvironment=null;
-                                    }
-                                    default -> throw new AssertionError("Unexpected image field");
+                                if (field.identifier() == 0xd3a9fb) {
+                                    marks.add(image.finish());
+                                    image = null;
+                                } else {
+                                    image.field(field);
                                 }
                             } catch (IOException e) { throw new UncheckedIOException(e); }
                         }
