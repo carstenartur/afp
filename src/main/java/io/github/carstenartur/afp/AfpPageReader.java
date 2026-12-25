@@ -20,13 +20,14 @@ public final class AfpPageReader implements DocumentReader {
             new AfpParser().parse(input, new AfpListener() {
                 private PageModel page;
                 private PtocaTextInterpreter text;
+                private final java.util.ArrayList<PageModel.Mark> marks = new java.util.ArrayList<>();
                 private boolean inText;
                 private double inlineScale, baselineScale;
                 private boolean inPage;
                 private boolean inEnvironment;
                 private boolean environmentSeen;
                 @Override public void beginPage() {
-                    page = null; text = null; inText = false; inPage = true; inEnvironment = false; environmentSeen = false;
+                    page = null; marks.clear(); text = null; inText = false; inPage = true; inEnvironment = false; environmentSeen = false;
                 }
                 @Override public void field(StructuredField field) {
                     if (field.flags() != 0) fail("Unsupported structured field flags");
@@ -52,7 +53,6 @@ public final class AfpPageReader implements DocumentReader {
                         }
                         case 0xd3a89b -> {
                             if (font == null || page == null || inEnvironment || inText || !inPage) fail("Unsupported presentation text object");
-                            if (text != null) fail("Multiple presentation text objects not supported");
                             text = new PtocaTextInterpreter(font,inlineScale,baselineScale);
                             inText = true;
                         }
@@ -63,6 +63,8 @@ public final class AfpPageReader implements DocumentReader {
                         }
                         case 0xd3a99b -> {
                             if (!inText) fail("Unexpected end presentation text");
+                            marks.addAll(text.marks());
+                            text = null;
                             inText = false;
                         }
                         default -> fail("Unsupported field: " + Integer.toHexString(field.identifier()));
@@ -70,7 +72,7 @@ public final class AfpPageReader implements DocumentReader {
                 }
                 @Override public void endPage() {
                     if (page == null || inEnvironment || inText) fail("Missing page geometry or unclosed environment");
-                    try { receiver.render(text == null ? page : new PageModel(page.width(),page.height(),List.copyOf(text.marks()))); } catch (IOException e) { throw new UncheckedIOException(e); }
+                    try { receiver.render(new PageModel(page.width(),page.height(),marks)); } catch (IOException e) { throw new UncheckedIOException(e); }
                     inPage = false;
                 }
             });
