@@ -13,7 +13,12 @@ public final class AfpPageReader implements DocumentReader {
     private final io.github.carstenartur.afp.model.FontResource font;
     private final java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> localFonts;
     private final java.util.Map<String,io.github.carstenartur.afp.model.FontResource> namedFonts;
-    public AfpPageReader() { this.font = null; this.localFonts = java.util.Map.of(); this.namedFonts = java.util.Map.of(); }
+    private final io.github.carstenartur.afp.model.DocumentLimits limits;
+    public AfpPageReader() { this(io.github.carstenartur.afp.model.DocumentLimits.DEFAULT); }
+    public AfpPageReader(io.github.carstenartur.afp.model.DocumentLimits limits) {
+        this.font = null; this.localFonts = java.util.Map.of(); this.namedFonts = java.util.Map.of();
+        this.limits=java.util.Objects.requireNonNull(limits);
+    }
     public AfpPageReader(io.github.carstenartur.afp.model.FontResource font) {
         this(font,java.util.Map.of());
     }
@@ -24,6 +29,13 @@ public final class AfpPageReader implements DocumentReader {
     public AfpPageReader(io.github.carstenartur.afp.model.FontResource font,
                          java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> localFonts,
                          java.util.Map<String,io.github.carstenartur.afp.model.FontResource> namedFonts) {
+        this(font,localFonts,namedFonts,io.github.carstenartur.afp.model.DocumentLimits.DEFAULT);
+    }
+    public AfpPageReader(io.github.carstenartur.afp.model.FontResource font,
+                         java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> localFonts,
+                         java.util.Map<String,io.github.carstenartur.afp.model.FontResource> namedFonts,
+                         io.github.carstenartur.afp.model.DocumentLimits limits) {
+        this.limits=java.util.Objects.requireNonNull(limits);
         this.font = java.util.Objects.requireNonNull(font);
         this.namedFonts = java.util.Map.copyOf(namedFonts);
         this.localFonts = java.util.Map.copyOf(localFonts);
@@ -34,17 +46,22 @@ public final class AfpPageReader implements DocumentReader {
     @Override public void read(InputStream input, PageRenderer receiver) throws IOException {
         try {
             new AfpParser().parse(input, new AfpListener() {
+                private final io.github.carstenartur.afp.model.DocumentBudget budget = limits.newBudget();
                 private PageModel page;
                 private PtocaTextInterpreter text;
                 private final java.util.ArrayList<PageModel.Mark> marks = new java.util.ArrayList<>();
                 private final java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> pageFonts = new java.util.HashMap<>();
                 private boolean inText;
+                private IocaImageReader image;
+                private ObjectAreaDescriptor areaDescriptor;
+                private ObjectAreaPosition areaPosition;
+                private boolean inObjectEnvironment, objectEnvironmentSeen, imageDataSeen;
                 private double inlineScale, baselineScale;
                 private boolean inPage;
                 private boolean inEnvironment;
                 private boolean environmentSeen;
                 @Override public void beginPage() {
-                    page = null; pageFonts.clear(); pageFonts.putAll(localFonts); marks.clear(); text = null; inText = false; inPage = true; inEnvironment = false; environmentSeen = false;
+                    page = null; image = null; pageFonts.clear(); pageFonts.putAll(localFonts); marks.clear(); text = null; inText = false; inPage = true; inEnvironment = false; environmentSeen = false;
                 }
                 @Override public void field(StructuredField field) {
                     if (field.flags() != 0) fail("Unsupported structured field flags");
@@ -80,8 +97,47 @@ public final class AfpPageReader implements DocumentReader {
                                 }
                             } catch (IOException e) { throw new UncheckedIOException(e); }
                         }
+                        case 0xd3a8fb -> {
+                            if (!inPage || page == null || inEnvironment || inText || image != null)
+                                fail("Unexpected image object");
+                            image = new IocaImageReader(16_000_000,true);
+                            image.documentBudget(budget);
+                            areaDescriptor = null; areaPosition = null;
+                            inObjectEnvironment = false; objectEnvironmentSeen = false; imageDataSeen = false;
+                        }
+                        case 0xd3a8c7 -> {
+                            if (image == null || objectEnvironmentSeen || imageDataSeen) fail("Unexpected object environment");
+                            inObjectEnvironment = true; objectEnvironmentSeen = true;
+                        }
+                        case 0xd3a6c3 -> {
+                            if (!inObjectEnvironment || areaDescriptor != null) fail("Unexpected object area descriptor");
+                            try { areaDescriptor = ObjectAreaDescriptor.read(field.body()); }
+                            catch (IOException e) { throw new UncheckedIOException(e); }
+                        }
+                        case 0xd3acc3 -> {
+                            if (!inObjectEnvironment || areaPosition != null) fail("Unexpected object area position");
+                            try { areaPosition = ObjectAreaPosition.read(field.body()); }
+                            catch (IOException e) { throw new UncheckedIOException(e); }
+                        }
+                        case 0xd3a9c7 -> {
+                            if (!inObjectEnvironment || areaDescriptor == null || areaPosition == null)
+                                fail("Incomplete object environment");
+                            inObjectEnvironment = false;
+                        }
+                        case 0xd3eefb -> {
+                            if (image == null || inObjectEnvironment) fail("Image data outside image content");
+                            imageDataSeen = true;
+                            try { IocaParameterReader.read(field.body(),image); }
+                            catch (IOException e) { throw new UncheckedIOException(e); }
+                        }
+                        case 0xd3a9fb -> {
+                            if (image == null || inObjectEnvironment) fail("Unexpected end image object");
+                            try { marks.add(areaDescriptor == null ? image.finish(0,0) : image.finish(areaDescriptor.resolve(areaPosition))); }
+                            catch (IOException e) { throw new UncheckedIOException(e); }
+                            image = null;
+                        }
                         case 0xd3a89b -> {
-                            if (font == null || page == null || inEnvironment || inText || !inPage) fail("Unsupported presentation text object");
+                            if (font == null || page == null || inEnvironment || inText || image != null || !inPage) fail("Unsupported presentation text object");
                             text = new PtocaTextInterpreter(font,inlineScale,baselineScale);
                             text.localFonts(pageFonts);
                             inText = true;
@@ -101,7 +157,7 @@ public final class AfpPageReader implements DocumentReader {
                     }
                 }
                 @Override public void endPage() {
-                    if (page == null || inEnvironment || inText) fail("Missing page geometry or unclosed environment");
+                    if (page == null || inEnvironment || inText || image != null) fail("Missing page geometry or unclosed environment");
                     try { receiver.render(new PageModel(page.width(),page.height(),marks)); } catch (IOException e) { throw new UncheckedIOException(e); }
                     inPage = false;
                 }
