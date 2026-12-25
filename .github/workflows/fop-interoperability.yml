@@ -19,7 +19,7 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - run: sudo apt-get update && sudo apt-get install -y fop poppler-utils fonts-liberation mupdf-tools
+      - run: sudo apt-get update && sudo apt-get install -y fop poppler-utils fonts-liberation mupdf-tools librsvg2-bin python3-pil
       - name: Generate reference documents
         run: |
           mkdir -p target/interoperability
@@ -140,6 +140,36 @@ jobs:
               errors = [abs(float(m[1]) - w[1]) for m, w in zip(actual[index], words)]
               print(f"Page {index}: maximum baseline error={max(errors):.3f} pt")
               assert max(errors) <= 1.0, "Baseline error exceeds 1 pt"
+          PY
+      - name: Rasterize SVG and reference PDF for visual comparison
+        if: always()
+        run: |
+          mkdir -p target/interoperability/visual
+          pdftoppm -r 144 -png target/interoperability/basic.pdf target/interoperability/visual/reference
+          for page in 1 2; do
+            rsvg-convert --dpi-x 144 --dpi-y 144 target/interoperability/svg/page-$page.svg -o target/interoperability/visual/svg-$page.png
+          done
+          python3 - <<'PY'
+          from PIL import Image, ImageChops
+          from pathlib import Path
+          root = Path("target/interoperability/visual")
+          for page in (1, 2):
+              reference = Image.open(root / f"reference-{page}.png").convert("RGB")
+              svg = Image.open(root / f"svg-{page}.png").convert("RGBA")
+              white = Image.new("RGBA", svg.size, "white")
+              white.alpha_composite(svg)
+              rendered = white.convert("RGB")
+              print(f"Page {page}: reference={reference.size} SVG={rendered.size}")
+              width = max(reference.width, rendered.width)
+              height = max(reference.height, rendered.height)
+              a = Image.new("RGB", (width, height), "white")
+              b = a.copy()
+              a.paste(reference, (0, 0))
+              b.paste(rendered, (0, 0))
+              diff = ImageChops.difference(a, b)
+              diff.save(root / f"difference-{page}.png")
+              changed = sum(count for value, count in enumerate(diff.convert("L").histogram()) if value > 0)
+              print(f"Page {page}: differing luminance pixels={changed}/{width*height}")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
