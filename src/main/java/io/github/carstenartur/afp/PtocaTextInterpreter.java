@@ -20,6 +20,7 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
     private final List<PageModel.Text> marks = new ArrayList<>();
     private Double inline;
     private double inlineMargin;
+    private double variableSpaceIncrement;
     private io.github.carstenartur.afp.model.FontResource font;
     private java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> localFonts = java.util.Map.of();
     private Double baseline;
@@ -74,6 +75,10 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
         fontSize = selected.size();
     }
 
+    @Override public void variableSpaceIncrement(int coordinate) {
+        variableSpaceIncrement = coordinate * inlineScale;
+    }
+
     @Override public void inlineMargin(int coordinate) { inlineMargin = coordinate * inlineScale; }
 
     @Override public void absoluteInline(int coordinate) { inline = coordinate * inlineScale; }
@@ -97,13 +102,38 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
             throw new IOException("Text requires explicit inline and baseline position");
         }
         String text = decoder.decode(ByteBuffer.wrap(data)).toString();
+        if (variableSpaceIncrement != 0 && text.indexOf(' ') >= 0) {
+            double position = inline;
+            var pending = new ArrayList<PageModel.Text>();
+            for (int start = 0; start < text.length();) {
+                int end = text.indexOf(' ', start);
+                if (end < 0) end = text.length();
+                if (end > start) {
+                    String run = text.substring(start, end);
+                    pending.add(new PageModel.Text(position, baseline, run, fontFamily, fontSize, 0xff000000));
+                    var width = font.advance(run);
+                    if (width.isEmpty()) throw new IOException("Variable spacing requires known glyph advances");
+                    position += width.getAsDouble();
+                }
+                if (end < text.length()) position += variableSpaceIncrement;
+                start = end + 1;
+            }
+            if (!Double.isFinite(position)) throw new IOException("Invalid inline position");
+            for (var mark : pending) addMark(mark);
+            inline = position;
+            return;
+        }
         var mark = new PageModel.Text(inline, baseline,text,fontFamily,fontSize,0xff000000);
-        marks.add(mark);
-        resolved.add(orientation.equals(io.github.carstenartur.afp.model.Transform.IDENTITY) ? mark
-                : new PageModel.Positioned(mark,io.github.carstenartur.afp.model.GraphicsState.INITIAL.concatenate(orientation)));
+        addMark(mark);
         var advance = font.advance(text);
         inline = advance.isPresent() && Double.isFinite(inline + advance.getAsDouble())
                 ? inline + advance.getAsDouble() : null;
+    }
+
+    private void addMark(PageModel.Text mark) {
+        marks.add(mark);
+        resolved.add(orientation.equals(io.github.carstenartur.afp.model.Transform.IDENTITY) ? mark
+                : new PageModel.Positioned(mark,io.github.carstenartur.afp.model.GraphicsState.INITIAL.concatenate(orientation)));
     }
 
     private static java.nio.charset.CharsetDecoder decoder(Charset charset) {
