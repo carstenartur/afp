@@ -24,6 +24,20 @@ class AfpParserTest {
                 });
         assertEquals(List.of("document", "d3a8a8", "page", "d3a8af", "d3eeee", "d3a9af", "/page", "d3a9a8", "/document"), events);
     }
+    @Test void nestedPageGroups() throws IOException {
+        var events = new ArrayList<String>();
+        new AfpParser().parse(fields(0xd3a8a8, 0xd3a8ad, 0xd3a8ad, 0xd3a8af,
+                0xd3a9af, 0xd3a9ad, 0xd3a9ad, 0xd3a9a8), new AfpListener() {
+            @Override public void beginPageGroup() { events.add("group"); }
+            @Override public void endPageGroup() { events.add("/group"); }
+            @Override public void beginPage() { events.add("page"); }
+        });
+        assertEquals(List.of("group", "group", "page", "/group", "/group"), events);
+    }
+    @Test void rejectsUnclosedGroup() throws IOException {
+        var input = fields(0xd3a8a8, 0xd3a8ad, 0xd3a9a8);
+        assertThrows(IOException.class, () -> new AfpParser().parse(input, new AfpListener() {}));
+    }
     @Test void rejectsUnclosedPage() throws IOException {
         var input = fields(0xd3a8a8, 0xd3a8af, 0xd3a9a8);
         assertThrows(IOException.class, () -> new AfpParser().parse(input, new AfpListener() {}));
