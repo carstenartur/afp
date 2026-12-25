@@ -12,17 +12,18 @@ class PageStreamingLoadTest {
         int pages = Integer.getInteger("afp.load.pages", 10000);
         assertTrue(pages > 0);
         boolean text = Boolean.getBoolean("afp.load.text");
+        boolean image = Boolean.getBoolean("afp.load.image");
         int warmups = Integer.getInteger("afp.load.warmups", 0);
         int repetitions = Integer.getInteger("afp.load.repetitions", 1);
         assertTrue(warmups >= 0 && repetitions > 0);
         for (int i = 0; i < warmups; i++) {
-            reader(text).read(new GeneratedDocument(pages, text), page -> {});
+            reader(text).read(new GeneratedDocument(pages, text, image), page -> {});
         }
-        for (int i = 0; i < repetitions; i++) measure(pages, text);
+        for (int i = 0; i < repetitions; i++) measure(pages, text, image);
     }
 
-    private static void measure(int pages, boolean text) throws IOException {
-        var input = new GeneratedDocument(pages, text);
+    private static void measure(int pages, boolean text, boolean image) throws IOException {
+        var input = new GeneratedDocument(pages, text, image);
         int[] count = {0};
         var memory = ManagementFactory.getMemoryMXBean();
         var pools = ManagementFactory.getMemoryPoolMXBeans().stream()
@@ -36,7 +37,12 @@ class PageStreamingLoadTest {
         long start = System.nanoTime();
         reader(text).read(input, page -> {
             assertEquals(600.0, page.width());
-            assertEquals(text ? 1 : 0, page.marks().size());
+            assertEquals((text ? 1 : 0) + (image ? 1 : 0), page.marks().size());
+            if (image) {
+                var raster = assertInstanceOf(io.github.carstenartur.afp.render.PageModel.Image.class, page.marks().getLast());
+                assertEquals(8, raster.pixelWidth());
+                assertEquals(2, raster.pixelHeight());
+            }
             count[0]++;
         });
         long elapsed = System.nanoTime() - start;
@@ -70,7 +76,7 @@ class PageStreamingLoadTest {
         private int remaining;
         private boolean ended;
 
-        GeneratedDocument(int pages, boolean text) throws IOException {
+        GeneratedDocument(int pages, boolean text, boolean image) throws IOException {
             remaining = pages;
             current = encode(0xd3a8a8);
             end = encode(0xd3a9a8);
@@ -85,6 +91,12 @@ class PageStreamingLoadTest {
                 new StructuredField(0xd3ee9b, 0, 0, new byte[]{0x2b,(byte)0xd3,4,(byte)0xc7,0,10,
                         4,(byte)0xd3,0,20,3,(byte)0xda,65}).write(out);
                 out.write(encode(0xd3a99b));
+            }
+            if (image) {
+                out.write(encode(0xd3a8fb));
+                new StructuredField(0xd3eefb,0,0,new byte[]{0x70,0,(byte)0x91,1,(byte)0xff,(byte)0x94,9,0,2,(byte)208,2,(byte)208,0,8,0,2,
+                        (byte)0x95,2,3,1,(byte)0xfe,(byte)0x92,0,2,(byte)0x80,1,(byte)0x93,0,0x71,0}).write(out);
+                out.write(encode(0xd3a9fb));
             }
             out.write(encode(0xd3a9af));
             page = out.toByteArray();
