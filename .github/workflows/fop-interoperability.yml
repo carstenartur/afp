@@ -19,7 +19,7 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - run: sudo apt-get update && sudo apt-get install -y fop poppler-utils fonts-liberation
+      - run: sudo apt-get update && sudo apt-get install -y fop poppler-utils fonts-liberation mupdf-tools
       - name: Generate reference documents
         run: |
           mkdir -p target/interoperability
@@ -29,6 +29,7 @@ jobs:
           test -s target/interoperability/basic.afp
           test -s target/interoperability/basic.pdf
           pdftotext -bbox-layout target/interoperability/basic.pdf target/interoperability/reference-text.html
+          mutool draw -F stext -o target/interoperability/reference-structured.xml target/interoperability/basic.pdf
           pdfinfo target/interoperability/basic.pdf > target/interoperability/reference-info.txt
           sha256sum target/interoperability/* | tee target/interoperability/SHA256SUMS
       - name: Probe generated AFP with our interpreter
