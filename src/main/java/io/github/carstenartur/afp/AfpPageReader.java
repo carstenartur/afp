@@ -111,6 +111,8 @@ public final class AfpPageReader implements DocumentReader {
                     if (!page.ready() || text != null || image != null) fail("Missing page geometry or unclosed environment");
                     try { receiver.render(new PageModel(page.geometry().width(),page.geometry().height(),marks)); } catch (IOException e) { throw new UncheckedIOException(e); }
                     page.endPage();
+                    marks.clear();
+                    pageFonts = null;
                 }
             });
         } catch (UncheckedIOException e) { throw e.getCause(); }
