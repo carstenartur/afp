@@ -42,18 +42,11 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
     }
 
     public PtocaTextInterpreter(io.github.carstenartur.afp.model.FontResource font, double inlineScale, double baselineScale) {
-        this.font = Objects.requireNonNull(font);
-        Charset charset = font.charset();
-        String fontFamily = font.family();
-        double fontSize = font.size();
-        this.charset = charset;
-        this.decoder = decoder(charset);
-        this.fontFamily = Objects.requireNonNull(fontFamily);
-        if (!Double.isFinite(fontSize) || fontSize <= 0 || !Double.isFinite(inlineScale)
-                || inlineScale <= 0 || !Double.isFinite(baselineScale) || baselineScale <= 0) {
+        if (!Double.isFinite(inlineScale) || inlineScale <= 0
+                || !Double.isFinite(baselineScale) || baselineScale <= 0) {
             throw new IllegalArgumentException("Invalid text metrics");
         }
-        this.fontSize = fontSize;
+        if (font != null) configureFont(font);
         this.inlineScale = inlineScale;
         this.baselineScale = baselineScale;
     }
@@ -66,8 +59,12 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
     @Override public void selectFont(int localId) throws IOException {
         var selected = localFonts.get(localId);
         if (selected == null) throw new IOException("Unresolved local font: " + localId);
+        configureFont(selected);
+    }
+
+    private void configureFont(io.github.carstenartur.afp.model.FontResource selected) {
         font = selected;
-        if (!charset.equals(selected.charset())) {
+        if (!selected.charset().equals(charset)) {
             charset = selected.charset();
             decoder = decoder(charset);
         }
@@ -101,6 +98,7 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
         if (inline == null || baseline == null) {
             throw new IOException("Text requires explicit inline and baseline position");
         }
+        if (font == null) throw new IOException("Text requires an explicitly selected font");
         String text = decoder.decode(ByteBuffer.wrap(data)).toString();
         if (variableSpaceIncrement != 0 && text.indexOf(' ') >= 0) {
             double position = inline;
