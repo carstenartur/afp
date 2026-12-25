@@ -28,6 +28,8 @@ class RenderingArchitectureTest {
         return switch (file.getFileName().toString()) {
             case "SemanticDocumentReader.class" -> name.equals(ROOT + "render/DocumentReader")
                     || name.equals(ROOT + "render/PageRenderer") || name.equals(ROOT + "render/PageModel");
+            case "BilevelRaster.class" -> name.equals(ROOT + "render/PageModel")
+                    || name.equals(ROOT + "render/PageModel$Image");
             case "DocumentReceiver.class", "GraphicsState.class", "GraphicsState$Clip.class" ->
                     name.equals(ROOT + "render/PageModel") || name.startsWith(ROOT + "render/PageModel$");
             default -> false;
