@@ -20,6 +20,6 @@ jobs:
           cache: maven
       - name: Measure all backends on one runner
         run: |
-          for backend in none svg java2d java2d svg none; do
+          for backend in none svg java2d java2d-reuse java2d-reuse java2d svg none; do
             mvn -B test -Dtest=PageStreamingLoadTest -Dafp.load.backend="$backend" -Dafp.load.pages=10000 -Dafp.load.text=true -Dafp.load.image=true -Dafp.load.lines=40 -Dafp.load.warmups=3 -Dafp.load.repetitions=5 '-DargLine=-Xmx128m -Djava.awt.headless=true'
           done
