@@ -9,3 +9,7 @@ Java2D is the first backend. PDF, SVG and XSL-FO backends can be separate module
 Backend dependencies must not enter the parser core. License compatibility must be assessed for each adapter.
 A backend must explicitly reject unsupported features rather than silently discard them.
 The semantic interpreter connecting AFP events to this model is not implemented yet.
+
+## Input adapters
+
+DocumentReader emits resolved pages synchronously to a receiver. DocumentReaderProvider allows independent format adapters to register via Java ServiceLoader. Explicit format selection rejects missing and duplicate providers. Input ownership remains with the caller; partial output is possible on failure. AFP remains the primary implementation goal. Other input formats can be added independently. No production input adapter currently emits resolved pages; the SPI is tested using a synthetic provider.
