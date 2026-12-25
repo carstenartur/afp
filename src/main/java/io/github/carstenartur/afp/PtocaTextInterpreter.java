@@ -20,6 +20,17 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
     private Double inline;
     private final io.github.carstenartur.afp.model.FontResource font;
     private Double baseline;
+    private final List<PageModel.Mark> resolved = new ArrayList<>();
+    private io.github.carstenartur.afp.model.Transform orientation = io.github.carstenartur.afp.model.Transform.IDENTITY;
+
+    /** Explicit object-space orientation; positions must be re-established after changing axes. */
+    public void orientation(io.github.carstenartur.afp.model.Transform transform) {
+        orientation = Objects.requireNonNull(transform);
+        inline = null;
+        baseline = null;
+    }
+
+    public List<PageModel.Mark> resolvedMarks() { return List.copyOf(resolved); }
 
     public PtocaTextInterpreter(Charset charset, String fontFamily, double fontSize,
                                 double inlineScale, double baselineScale) {
@@ -64,8 +75,10 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
         }
         String text = charset.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(data)).toString();
-        marks.add(new PageModel.Text(inline, baseline,
-                text,fontFamily,fontSize,0xff000000));
+        var mark = new PageModel.Text(inline, baseline,text,fontFamily,fontSize,0xff000000);
+        marks.add(mark);
+        resolved.add(orientation.equals(io.github.carstenartur.afp.model.Transform.IDENTITY) ? mark
+                : new PageModel.Positioned(mark,io.github.carstenartur.afp.model.GraphicsState.INITIAL.concatenate(orientation)));
         var advance = font.advance(text);
         inline = advance.isPresent() && Double.isFinite(inline + advance.getAsDouble())
                 ? inline + advance.getAsDouble() : null;
