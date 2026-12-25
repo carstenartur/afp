@@ -20,3 +20,20 @@ not interchangeable renderers. Allocations are cumulative thread allocations,
 not peak retained memory. Visual equivalence and external AFP conformance
 are not established. Future experiments should separate output buffer reuse,
 font reuse and encoding costs, with pixel or XML regression tests.
+
+## Reusable raster experiment
+
+[CI evidence](https://github.com/carstenartur/afp/actions/runs/51844049980),
+revision c2633096def89e497a21eea32a302cbd39ac025a.
+Ten measured passes per backend, same runner and workload.
+
+| Java2D variant | Median ms / 10,000 pages | Median bytes/page |
+| --- | ---: | ---: |
+| Fresh raster | 1936.423 | 775064.31 |
+| Reused and cleared raster | 941.729 | 54235.84 |
+
+Elapsed time decreased 51.37%, allocation decreased 93.00%.
+The regression test compares ARGB pixels across a line-bearing page,
+an empty page of equal dimensions and a differently sized empty page.
+All CI workflows passed. The experiment is test-only; production
+integration must define buffer ownership and synchronous consumption.
