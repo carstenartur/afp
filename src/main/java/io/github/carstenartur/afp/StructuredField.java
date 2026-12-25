@@ -19,8 +19,8 @@ public record StructuredField(int identifier, int flags, int reserved, byte[] bo
 
     @Override public byte[] body() { return body.clone(); }
 
-    /** Internal read-only view; callers must never mutate the returned array. */
-    byte[] bodyView() { return body; }
+    /** Decode page geometry without exposing the internal mutable array. */
+    PageGeometry pageGeometry() throws IOException { return PageGeometry.read(body); }
 
     /** Reads one field, returning null only at a clean end of stream. */
     public static StructuredField read(InputStream input) throws IOException {
