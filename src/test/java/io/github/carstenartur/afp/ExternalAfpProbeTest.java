@@ -27,6 +27,7 @@ class ExternalAfpProbeTest {
                 "AFP field=%06x count=%d%n", id, count));
         int[] pages = {0};
         boolean assertFopBasic = Boolean.getBoolean("afp.external.assertFopBasic");
+        boolean assertLayout = Boolean.getBoolean("afp.external.assertLayout");
         try (var input = Files.newInputStream(file)) {
             AfpPageReader reader = new AfpPageReader();
             if (Boolean.getBoolean("afp.external.diagnosticFonts")) {
@@ -47,6 +48,7 @@ class ExternalAfpProbeTest {
                     }) : null;
             reader.read(input, page -> {
                 pages[0]++;
+                if (assertLayout) LayoutFixtureAssertions.verify(page, pages[0]);
                 if (raster != null) {
                     raster.render(page);
                     RasterQualityExperiment.writeVariants(page, Path.of(rasterDirectory), pages[0]);
@@ -92,7 +94,7 @@ class ExternalAfpProbeTest {
                 }
             });
             System.out.println("AFP semantic status=accepted pages=" + pages[0]);
-            if (assertFopBasic) org.junit.jupiter.api.Assertions.assertEquals(2, pages[0]);
+            if (assertFopBasic || assertLayout) org.junit.jupiter.api.Assertions.assertEquals(2, pages[0]);
         } catch (IOException e) {
             System.out.println("AFP semantic status=rejected pages=" + pages[0]
                     + " exception=" + e.getClass().getSimpleName());
