@@ -39,6 +39,14 @@ class ExternalAfpProbeTest {
             }
             reader.read(input, page -> {
                 pages[0]++;
+                String svgDirectory = System.getProperty("afp.external.svgDirectory");
+                if (svgDirectory != null && assertFopBasic) {
+                    Path directory = Path.of(svgDirectory);
+                    Files.createDirectories(directory);
+                    try (var writer = Files.newBufferedWriter(directory.resolve("page-" + pages[0] + ".svg"))) {
+                        new io.github.carstenartur.afp.render.SvgRenderer(writer).render(page);
+                    }
+                }
                 if (assertFopBasic) {
                 org.junit.jupiter.api.Assertions.assertEquals(595.276, page.width(), 0.6, "A4 width in points");
                 org.junit.jupiter.api.Assertions.assertEquals(841.890, page.height(), 0.6, "A4 height in points");
