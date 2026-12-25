@@ -84,6 +84,6 @@ public final class PtocaReader {
 
     private static int coordinate(byte[] payload, int parameterOffset, int parameterLength) throws IOException {
         if (parameterLength != 2) throw new IOException("Invalid PTOCA coordinate length");
-        return Byte.toUnsignedInt(parameters[0]) << 8 | Byte.toUnsignedInt(payload[parameterOffset + 1]);
+        return Byte.toUnsignedInt(payload[parameterOffset]) << 8 | Byte.toUnsignedInt(payload[parameterOffset + 1]);
     }
 }
