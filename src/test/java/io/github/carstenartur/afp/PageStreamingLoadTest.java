@@ -19,7 +19,7 @@ class PageStreamingLoadTest {
         int repetitions = Integer.getInteger("afp.load.repetitions", 1);
         assertTrue(warmups >= 0 && repetitions > 0);
         for (int i = 0; i < warmups; i++) {
-            reader(text).read(new GeneratedDocument(pages, text, image, lines), page -> render(page, System.getProperty("afp.load.backend", "none")));
+            reader(text).read(new GeneratedDocument(pages, text, image, lines), new RenderSession(System.getProperty("afp.load.backend", "none"))::render);
         }
         for (int i = 0; i < repetitions; i++) measure(pages, text, image, lines);
     }
@@ -37,7 +37,8 @@ class PageStreamingLoadTest {
                 && bean.isThreadAllocatedMemorySupported() && bean.isThreadAllocatedMemoryEnabled() ? bean : null;
         long allocatedBefore = allocation == null ? -1 : allocation.getCurrentThreadAllocatedBytes();
         String backend = System.getProperty("afp.load.backend", "none");
-        assertTrue(java.util.Set.of("none", "svg", "java2d").contains(backend));
+        assertTrue(java.util.Set.of("none", "svg", "java2d", "java2d-reuse").contains(backend));
+        var session = new RenderSession(backend);
         long start = System.nanoTime();
         reader(text).read(input, page -> {
             assertEquals(600.0, page.width());
@@ -47,7 +48,7 @@ class PageStreamingLoadTest {
                 assertEquals(8, raster.pixelWidth());
                 assertEquals(2, raster.pixelHeight());
             }
-            render(page, backend);
+            session.render(page);
             count[0]++;
         });
         long elapsed = System.nanoTime() - start;
@@ -67,18 +68,30 @@ class PageStreamingLoadTest {
                 pages, elapsed / 1e6, pages * 1e9 / elapsed, before, memory.getHeapMemoryUsage().getUsed());
     }
 
-    private static void render(io.github.carstenartur.afp.render.PageModel page, String backend) throws IOException {
+    private static final class RenderSession {
+        private final String backend;
+        private java.awt.image.BufferedImage reusable;
+        RenderSession(String backend) { this.backend = backend; }
+        void render(io.github.carstenartur.afp.render.PageModel page) throws IOException {
     switch (backend) {
         case "svg" -> {
             var output = new java.io.StringWriter();
             new io.github.carstenartur.afp.render.SvgRenderer(output).render(page);
             assertTrue(output.toString().endsWith("</svg>\n"));
         }
-        case "java2d" -> {
-            var target = new java.awt.image.BufferedImage((int) Math.ceil(page.width()),
-                    (int) Math.ceil(page.height()), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        case "java2d", "java2d-reuse" -> {
+            int width = (int) Math.ceil(page.width()), height = (int) Math.ceil(page.height());
+            boolean reuse = backend.equals("java2d-reuse");
+            var target = reuse && reusable != null && reusable.getWidth() == width && reusable.getHeight() == height
+                    ? reusable : new java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            if (reuse) reusable = target;
             var graphics = target.createGraphics();
             try {
+                if (reuse) {
+                    graphics.setComposite(java.awt.AlphaComposite.Clear);
+                    graphics.fillRect(0, 0, width, height);
+                    graphics.setComposite(java.awt.AlphaComposite.SrcOver);
+                }
                 new io.github.carstenartur.afp.render.Java2DRenderer(graphics).render(page);
             } finally {
                 graphics.dispose();
@@ -86,6 +99,8 @@ class PageStreamingLoadTest {
         }
         default -> { }
     }
+    }
+
     }
 
     private static AfpPageReader reader(boolean text) {
