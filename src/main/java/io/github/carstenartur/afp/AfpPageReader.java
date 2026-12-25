@@ -3,7 +3,6 @@ package io.github.carstenartur.afp;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.util.List;
 import io.github.carstenartur.afp.render.DocumentReader;
 import io.github.carstenartur.afp.render.PageModel;
 import io.github.carstenartur.afp.render.PageRenderer;
@@ -47,14 +46,13 @@ public final class AfpPageReader implements DocumentReader {
         try {
             new AfpParser().parse(input, new AfpListener() {
                 private final io.github.carstenartur.afp.model.DocumentBudget budget = limits.newBudget();
-                private PageModel page;
+                private PageGeometry page;
                 private PtocaTextInterpreter text;
                 private final java.util.ArrayList<PageModel.Mark> marks = new java.util.ArrayList<>();
                 private PageFontResources pageFonts;
                 private boolean inText;
                 private IocaImageReader image;
                 private ObjectEnvironment objectEnvironment;
-                private double inlineScale, baselineScale;
                 private boolean inPage;
                 private boolean inEnvironment;
                 private boolean environmentSeen;
@@ -75,13 +73,8 @@ public final class AfpPageReader implements DocumentReader {
                         }
                         case 0xd3a6af -> {
                             if (!inEnvironment || page != null) fail("Unexpected page descriptor");
-                            byte[] b = field.body();
-                            if (b.length != 15 || b[0] != 0 || b[1] != 0) fail("Unsupported page descriptor");
-                            int xu = number(b,2,2), yu = number(b,4,2);
-                            int x = number(b,6,3), y = number(b,9,3);
-                            if (xu == 0 || yu == 0 || x == 0 || y == 0 || x > 0x7fffff || y > 0x7fffff) fail("Invalid page geometry");
-                            inlineScale = 720.0/xu; baselineScale = 720.0/yu;
-                            page = new PageModel(inlineScale*x,baselineScale*y,List.of());
+                            try { page = PageGeometry.read(field.body()); }
+                            catch (IOException e) { throw new UncheckedIOException(e); }
                         }
                         case 0xd3ab8a -> {
                             if (!inEnvironment) fail("Font mapping outside environment group");
@@ -120,7 +113,7 @@ public final class AfpPageReader implements DocumentReader {
                         }
                         case 0xd3a89b -> {
                             if (font == null || page == null || inEnvironment || inText || image != null || !inPage) fail("Unsupported presentation text object");
-                            text = new PtocaTextInterpreter(font,inlineScale,baselineScale);
+                            text = new PtocaTextInterpreter(font,page.inlineScale(),page.baselineScale());
                             text.localFonts(pageFonts.snapshot());
                             inText = true;
                         }
@@ -145,11 +138,6 @@ public final class AfpPageReader implements DocumentReader {
                 }
             });
         } catch (UncheckedIOException e) { throw e.getCause(); }
-    }
-    private static int number(byte[] bytes,int offset,int length) {
-        int value = 0;
-        for (int i=0;i<length;i++) value = (value << 8) | Byte.toUnsignedInt(bytes[offset+i]);
-        return value;
     }
     private static void fail(String message) { throw new UncheckedIOException(new IOException(message)); }
 }
