@@ -15,6 +15,7 @@ jobs:
       matrix:
         pages: [1000, 10000, 100000, 1000000]
         text: [false, true]
+        image: [false, true]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -23,4 +24,4 @@ jobs:
           java-version: '25'
           cache: maven
       - name: Run bounded-heap workload
-        run: mvn -B test -Dtest=PageStreamingLoadTest -Dafp.load.pages=${{ matrix.pages }} -Dafp.load.text=${{ matrix.text }} -DargLine=-Xmx128m
+        run: mvn -B test -Dtest=PageStreamingLoadTest -Dafp.load.pages=${{ matrix.pages }} -Dafp.load.text=${{ matrix.text }} -Dafp.load.image=${{ matrix.image }} -DargLine=-Xmx128m
