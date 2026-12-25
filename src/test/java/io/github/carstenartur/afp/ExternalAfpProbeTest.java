@@ -15,8 +15,13 @@ class ExternalAfpProbeTest {
         var fields = new java.util.TreeMap<Integer, Integer>();
         try (var input = Files.newInputStream(file)) {
             StructuredField field;
-            while ((field = StructuredField.read(input)) != null)
+            while ((field = StructuredField.read(input)) != null) {
                 fields.merge(field.identifier(), 1, Integer::sum);
+                if (Boolean.getBoolean("afp.external.generatedDiagnostics")
+                        && (field.identifier() == 0xd3ab8a || field.identifier() == 0xd3b19b))
+                    System.out.printf(java.util.Locale.ROOT, "AFP descriptor=%06x hex=%s%n",
+                            field.identifier(), java.util.HexFormat.of().formatHex(field.body()));
+            }
         }
         fields.forEach((id, count) -> System.out.printf(java.util.Locale.ROOT,
                 "AFP field=%06x count=%d%n", id, count));
