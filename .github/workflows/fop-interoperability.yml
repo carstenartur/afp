@@ -19,7 +19,7 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - run: sudo apt-get update && sudo apt-get install -y fop poppler-utils
+      - run: sudo apt-get update && sudo apt-get install -y fop poppler-utils fonts-liberation
       - name: Generate reference documents
         run: |
           mkdir -p target/interoperability
@@ -86,6 +86,11 @@ jobs:
                   print(f"Page {index} word {word.text!r}: horizontal delta={delta:.3f} pt")
               print(f"Page {index}: words={len(words)} max_abs_dx={max(map(abs, deltas)):.3f} pt")
           PY
+      - name: Compare Helvetica-compatible substitute metrics
+        if: always()
+        run: |
+          mvn -B test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.assertFopBasic=true -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/liberation.log 2>&1
+          grep -E 'AFP diagnostic|AFP page=|AFP text |AFP semantic' target/interoperability/liberation.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
