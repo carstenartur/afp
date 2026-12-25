@@ -1,0 +1,29 @@
+name: FOP interoperability
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src/main/**'
+      - 'src/test/resources/interoperability/**'
+      - '.github/workflows/fop-interoperability.yml'
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y fop
+      - name: Generate reference documents
+        run: |
+          mkdir -p target/interoperability
+          fop -version
+          fop -fo src/test/resources/interoperability/fop-basic.fo -afp target/interoperability/basic.afp
+          fop -fo src/test/resources/interoperability/fop-basic.fo -pdf target/interoperability/basic.pdf
+          test -s target/interoperability/basic.afp
+          test -s target/interoperability/basic.pdf
+          sha256sum target/interoperability/* | tee target/interoperability/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fop-reference-documents
+          path: target/interoperability/
