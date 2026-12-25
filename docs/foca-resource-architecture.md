@@ -22,3 +22,7 @@ Reference: AFP Consortium, Font Object Content Architecture Reference, edition 0
 6. Verify against independent documents and record unsupported cases.
 
 No external font binaries or specification text are redistributed. This document describes a proposed design, not implemented FOCA support.
+
+## Batch verification
+
+The shared ANTLR parser now exposes standalone code-page grammar entry points. The CPC/CPI reader uses the shared parser; complete resource semantic resolution remains pending. The batch requires compilation and regression verification before merge.
