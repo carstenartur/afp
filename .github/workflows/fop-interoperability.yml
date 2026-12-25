@@ -247,9 +247,10 @@ jobs:
           mkdir -p target/interoperability/layout
           fop -fo src/test/resources/interoperability/fop-layout.fo -afp target/interoperability/layout/layout.afp
           fop -fo src/test/resources/interoperability/fop-layout.fo -pdf target/interoperability/layout/layout.pdf
+          pdftoppm -r 72 -png target/interoperability/layout/layout.pdf target/interoperability/layout/reference72
           pdfinfo -f 1 -l 2 target/interoperability/layout/layout.pdf > target/interoperability/layout/reference-info.txt
           pdftotext -bbox-layout target/interoperability/layout/layout.pdf target/interoperability/layout/reference-text.html
-          mvn -B test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.generatedDiagnostics=true -Dafp.external.assertLayout=true -Dafp.external.file="$PWD/target/interoperability/layout/layout.afp" > target/interoperability/layout/probe.log 2>&1 || {
+          mvn -B test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.generatedDiagnostics=true -Dafp.external.assertLayout=true -Dafp.external.rasterDirectory="$PWD/target/interoperability/layout/raster" -Dafp.external.svgDirectory="$PWD/target/interoperability/layout/svg" -Dafp.external.file="$PWD/target/interoperability/layout/layout.afp" > target/interoperability/layout/probe.log 2>&1 || {
             grep -E 'AFP semantic|AFP field=|ERROR' target/interoperability/layout/probe.log || true
             exit 1
           }
