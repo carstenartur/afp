@@ -39,7 +39,7 @@ class ExternalAfpProbeTest {
                 System.out.println("AFP diagnostic substitute AWT fonts, approximate advances and unverified code page; not conformance evidence");
             }
             String rasterDirectory = System.getProperty("afp.external.rasterDirectory");
-            io.github.carstenartur.afp.render.RasterRenderSession raster = rasterDirectory != null && assertFopBasic
+            io.github.carstenartur.afp.render.RasterRenderSession raster = rasterDirectory != null && (assertFopBasic || assertLayout)
                     ? new io.github.carstenartur.afp.render.RasterRenderSession(4_000_000, image -> {
                         Path directory = Path.of(rasterDirectory);
                         Files.createDirectories(directory);
@@ -54,7 +54,7 @@ class ExternalAfpProbeTest {
                     RasterQualityExperiment.writeVariants(page, Path.of(rasterDirectory), pages[0]);
                 }
                 String svgDirectory = System.getProperty("afp.external.svgDirectory");
-                if (svgDirectory != null && assertFopBasic) {
+                if (svgDirectory != null && (assertFopBasic || assertLayout)) {
                     Path directory = Path.of(svgDirectory);
                     Files.createDirectories(directory);
                     try (var writer = Files.newBufferedWriter(directory.resolve("page-" + pages[0] + ".svg"))) {
@@ -86,6 +86,10 @@ class ExternalAfpProbeTest {
                     for (var mark : page.marks()) {
                         var base = mark instanceof io.github.carstenartur.afp.render.PageModel.Positioned positioned
                                 ? positioned.mark() : mark;
+                        if (base instanceof io.github.carstenartur.afp.render.PageModel.Line line)
+                            System.out.printf(java.util.Locale.ROOT,
+                                    "AFP line x1=%.3f y1=%.3f x2=%.3f y2=%.3f width=%.3f%n",
+                                    line.x1(), line.y1(), line.x2(), line.y2(), line.width());
                         if (base instanceof io.github.carstenartur.afp.render.PageModel.Text text)
                             System.out.printf(java.util.Locale.ROOT,
                                     "AFP text x=%.3f y=%.3f size=%.3f value=%s%n",
