@@ -111,4 +111,98 @@ class FocaRasterFontTest {
         var reader=AfpPageReader.withRasterFonts(Map.of(font.key(),font),new DocumentLimits(63,1000));
         assertThrows(IOException.class,()->reader.read(document(false),page->fail()));
     }
+
+    private static void resource(ByteArrayOutputStream out,String id,int type,InputStream data) throws IOException {
+        write(out,0xd3a8ce,name(id),hex("00000a21"),new byte[]{(byte)type},new byte[7]);
+        data.transferTo(out);
+        write(out,0xd3a9ce,name(id));
+    }
+
+    private static InputStream embedded(InputStream set,String axes,boolean coded) throws IOException {
+        var out=new ByteArrayOutputStream();
+        write(out,0xd3a8c6,name("GROUP001"));
+        resource(out,"TESTNAME",0x42,alias());
+        resource(out,"TESTPAGE",0x41,codePage(3));
+        resource(out,"TESTFONT",0x40,set);
+        write(out,0xd3a9c6,name("GROUP001"));
+        var doc=document(coded);
+        StructuredField f;
+        while ((f=StructuredField.read(doc))!=null) {
+            if (f.identifier()==0xd3ee9b) write(out,f.identifier(),hex("2bd306f6"+axes),f.body());
+            else f.write(out);
+        }
+        return new ByteArrayInputStream(out.toByteArray());
+    }
+
+    @Test void rotatesInlineFontsAndIsolatesReads() throws IOException {
+        var reader=new AfpPageReader();
+        String[] axes={"00002d00","2d005a00","5a008700","87000000"};
+        int[][] expected={{24,48,3,0},{564,24,0,3},{588,744,-3,0},{48,768,0,-3}};
+        for (int i=0;i<4;i++) {
+            var pages=new ArrayList<PageModel>();
+            reader.read(embedded(font(0),axes[i],i%2==0),pages::add);
+            var marks=pages.getFirst().marks();
+            assertEquals(2,marks.size());
+            for (int j=0;j<2;j++) {
+                var pos=assertInstanceOf(PageModel.Positioned.class,marks.get(j));
+                assertInstanceOf(PageModel.Image.class,pos.mark());
+                var t=pos.state().transform();
+                assertEquals(expected[i][0]+j*expected[i][2],t.e(),1e-8);
+                assertEquals(expected[i][1]+j*expected[i][3],t.f(),1e-8);
+            }
+        }
+        assertThrows(IOException.class,()->reader.read(document(true),page->fail()));
+        assertThrows(IOException.class,()->reader.read(embedded(font(0),"00005a00",true),page->fail()));
+        assertThrows(IOException.class,()->reader.read(embedded(alias(),"00002d00",true),page->fail()));
+    }
+
+    private static InputStream outline(byte[] pfb,boolean corrupt) throws IOException {
+        var out=new ByteArrayOutputStream();
+        int length=10+pfb.length;
+        byte[] data=ByteBuffer.allocate(length).putInt(length).putInt(0).putShort((short)2).put(pfb).array();
+        for (int i=0;i<pfb.length;i++) data[4+i%4]+=pfb[i];
+        if (corrupt) data[4]++;
+        write(out,0xd3a889,name("TESTFONT"));
+        write(out,0xd3a689,ByteBuffer.allocate(80).putShort(36,(short)120).array());
+        write(out,0xd3a789,ByteBuffer.allocate(42).put(0,(byte)1).put(1,(byte)31)
+                .put(4,(byte)2).put(5,(byte)2).putShort(6,(short)1000).putShort(8,(short)1000)
+                .put(14,(byte)26).put(15,(byte)10).put(20,(byte)22).putInt(28,length)
+                .put(35,(byte)12).putInt(36,16).putShort(40,(short)1).array());
+        write(out,0xd3ae89,new byte[26]);
+        write(out,0xd3ac89,new byte[22]);
+        write(out,0xd38c89,name("GLYPH001"),hex("0258"));
+        write(out,0xd3ab89,hex("0203"),name("GLYPH001"),hex("0000000e0241"));
+        for (int i=0;i<length;i+=32000)
+            write(out,0xd3ee89,Arrays.copyOfRange(data,i,Math.min(length,i+32000)));
+        write(out,0xd3a989,name("TESTFONT"));
+        return new ByteArrayInputStream(out.toByteArray());
+    }
+
+    @Test void rejectsBadOutlineChecksumBeforeDecoding() {
+        var ex=assertThrows(IOException.class,()->new AfpPageReader().read(
+                embedded(outline(new byte[]{1,2,3},true),"00002d00",true),page->fail()));
+        assertTrue(ex.getMessage().contains("checksum"),ex.toString());
+    }
+
+    @Test void rendersEmbeddedType1AsRotatedPaths() throws IOException {
+        var path=java.nio.file.Path.of("/usr/share/fonts/X11/Type1/NimbusSans-Regular.pfb");
+        org.junit.jupiter.api.Assumptions.assumeTrue(java.nio.file.Files.isRegularFile(path));
+        var pages=new ArrayList<PageModel>();
+        new AfpPageReader().read(embedded(outline(java.nio.file.Files.readAllBytes(path),false),
+                "2d005a00",true),pages::add);
+        var page=pages.getFirst();
+        assertEquals(2,page.marks().size());
+        var second=assertInstanceOf(PageModel.Positioned.class,page.marks().get(1));
+        assertInstanceOf(PageModel.Path.class,second.mark());
+        assertEquals(564,second.state().transform().e(),1e-8);
+        assertEquals(31.2,second.state().transform().f(),1e-8);
+        var svg=new StringWriter();
+        new SvgRenderer(svg).render(page);
+        assertTrue(svg.toString().contains("<path"));
+        assertFalse(svg.toString().contains("<text"));
+        var image=new BufferedImage(612,792,BufferedImage.TYPE_INT_ARGB);
+        var g=image.createGraphics();
+        try { new Java2DRenderer(g).render(page); } finally { g.dispose(); }
+        assertTrue(Arrays.stream(image.getRGB(564,24,10,15,null,0,10)).anyMatch(pixel->pixel!=0));
+    }
 }

@@ -5,10 +5,16 @@ import java.io.IOException;
 /** Per-read cumulative resource budget. Not shared between document reads. */
 public final class DocumentBudget {
     private final long maxPixels,maxEncodedBytes;
+    private int remainingOutlineSegments=1_000_000;
     private long pixels,encodedBytes;
     public DocumentBudget(long maxPixels,long maxEncodedBytes) {
         if(maxPixels<=0 || maxEncodedBytes<=0) throw new IllegalArgumentException("Invalid document budget");
         this.maxPixels=maxPixels; this.maxEncodedBytes=maxEncodedBytes;
+    }
+    /** Bound both decoded glyph complexity and repeated vector output. */
+    public void reserveOutlineSegments(int count) throws IOException {
+        if (count<0 || count>remainingOutlineSegments) throw new IOException("Document outline budget exceeded");
+        remainingOutlineSegments-=count;
     }
     public void reserveRaster(int width,int height) throws IOException {
         if(width<=0 || height<=0) throw new IOException("Invalid raster dimensions");

@@ -1,6 +1,6 @@
 parser grammar ModcaParser;
 
-tokens { BDT, EDT, BPG, EPG, BNG, ENG, BCP, CPD, CPC, CPI, ECP, BRG, ERG, BRS, ERS, BAG, EAG, BPT, EPT, BIM, EIM, BOG, EOG, PTX, IPD, IOB, PGD, PTD, MCF, OBD, OBP, MIO, IDD, OTHER }
+tokens { BDT, EDT, BPG, EPG, BNG, ENG, BCP, CPD, CPC, CPI, ECP, BRG, ERG, BRS, ERS, BFN, FND, FNC, FNM, FNO, FNP, FNI, FNN, FNG, EFN, BCF, CFC, CFI, ECF, BAG, EAG, BPT, EPT, BIM, EIM, BOG, EOG, PTX, IPD, IOB, PGD, PTD, MCF, OBD, OBP, MIO, IDD, OTHER }
 
 // Initial structural subset, not a complete MO:DCA conformance grammar.
 stream : resourceGroup* document* EOF ;
@@ -12,8 +12,11 @@ text : BPT PTX* EPT ;
 image : BIM objectEnvironment? IPD* EIM ;
 objectEnvironment : BOG (OBD | OBP | MIO | IDD)* EOG ;
 resourceGroup : BRG resource* ERG ;
-resource : BRS image ERS ;
+resource : BRS (image | codePage | fontSet | codedFont) ERS ;
+fontSet : BFN FND FNC FNM? FNO FNP FNI+ FNN* FNG+ EFN ;
+codedFont : BCF CFC CFI ECF ;
+codePage : BCP CPD CPC CPI+ ECP ;
 
-// Standalone FOCA entry points; document embedding remains unsupported.
+// Standalone FOCA entry points.
 codePageFields : CPC CPI+ EOF ;
-codePageResource : BCP CPD CPC CPI+ ECP EOF ;
+codePageResource : codePage EOF ;
