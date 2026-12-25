@@ -11,15 +11,27 @@ import io.github.carstenartur.afp.render.PageModel;
 
 /** Explicitly configured initial text subset; no implicit font or code-page substitution. */
 public final class PtocaTextInterpreter implements PtocaReader.Listener {
-    private final Charset charset;
-    private final String fontFamily;
-    private final double fontSize;
+    private Charset charset;
+    private String fontFamily;
+    private double fontSize;
     private final double inlineScale;
     private final double baselineScale;
     private final List<PageModel.Text> marks = new ArrayList<>();
     private Double inline;
-    private final io.github.carstenartur.afp.model.FontResource font;
-    private Integer baseline;
+    private io.github.carstenartur.afp.model.FontResource font;
+    private java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> localFonts = java.util.Map.of();
+    private Double baseline;
+    private final List<PageModel.Mark> resolved = new ArrayList<>();
+    private io.github.carstenartur.afp.model.Transform orientation = io.github.carstenartur.afp.model.Transform.IDENTITY;
+
+    /** Explicit object-space orientation; positions must be re-established after changing axes. */
+    public void orientation(io.github.carstenartur.afp.model.Transform transform) {
+        orientation = Objects.requireNonNull(transform);
+        inline = null;
+        baseline = null;
+    }
+
+    public List<PageModel.Mark> resolvedMarks() { return List.copyOf(resolved); }
 
     public PtocaTextInterpreter(Charset charset, String fontFamily, double fontSize,
                                 double inlineScale, double baselineScale) {
@@ -42,8 +54,35 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
         this.baselineScale = baselineScale;
     }
 
+    /** Explicit external mapping; AFP resource mapping is a separate concern. */
+    public void localFonts(java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> fonts) {
+        localFonts = java.util.Map.copyOf(fonts);
+    }
+
+    @Override public void selectFont(int localId) throws IOException {
+        var selected = localFonts.get(localId);
+        if (selected == null) throw new IOException("Unresolved local font: " + localId);
+        font = selected;
+        charset = selected.charset();
+        fontFamily = selected.family();
+        fontSize = selected.size();
+    }
+
     @Override public void absoluteInline(int coordinate) { inline = coordinate * inlineScale; }
-    @Override public void absoluteBaseline(int coordinate) { baseline = coordinate; }
+    @Override public void relativeInline(int displacement) throws IOException {
+        if (inline == null) throw new IOException("Relative movement requires known inline position");
+        double next = inline + displacement * inlineScale;
+        if (!Double.isFinite(next)) throw new IOException("Invalid inline position");
+        inline = next;
+    }
+    @Override public void absoluteBaseline(int coordinate) { baseline = coordinate * baselineScale; }
+
+    @Override public void relativeBaseline(int displacement) throws IOException {
+        if (baseline == null) throw new IOException("Relative movement requires known baseline position");
+        double next = baseline + displacement * baselineScale;
+        if (!Double.isFinite(next)) throw new IOException("Invalid baseline position");
+        baseline = next;
+    }
 
     @Override public void transparentData(byte[] data) throws IOException {
         if (inline == null || baseline == null) {
@@ -51,8 +90,10 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
         }
         String text = charset.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(data)).toString();
-        marks.add(new PageModel.Text(inline, baseline*baselineScale,
-                text,fontFamily,fontSize,0xff000000));
+        var mark = new PageModel.Text(inline, baseline,text,fontFamily,fontSize,0xff000000);
+        marks.add(mark);
+        resolved.add(orientation.equals(io.github.carstenartur.afp.model.Transform.IDENTITY) ? mark
+                : new PageModel.Positioned(mark,io.github.carstenartur.afp.model.GraphicsState.INITIAL.concatenate(orientation)));
         var advance = font.advance(text);
         inline = advance.isPresent() && Double.isFinite(inline + advance.getAsDouble())
                 ? inline + advance.getAsDouble() : null;

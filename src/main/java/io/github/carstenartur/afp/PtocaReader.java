@@ -10,7 +10,20 @@ public final class PtocaReader {
 
     public interface Listener {
         default void absoluteInline(int coordinate) throws IOException {}
+        default void relativeInline(int displacement) throws IOException {
+            throw new IOException("Relative inline movement unsupported by listener");
+        }
         default void absoluteBaseline(int coordinate) throws IOException {}
+        default void relativeBaseline(int displacement) throws IOException {
+            throw new IOException("Relative baseline movement unsupported by listener");
+        }
+        /** Angles in arc minutes, clockwise from the object X axis. */
+        default void textOrientation(int inlineAngle, int baselineAngle) throws IOException {
+            throw new IOException("Text orientation unsupported by listener");
+        }
+        default void selectFont(int localId) throws IOException {
+            throw new IOException("Local font selection unsupported by listener");
+        }
         default void transparentData(byte[] data) throws IOException {}
         default void unknown(int function, byte[] parameters) throws IOException {
             throw new IOException("Unsupported PTOCA function: " + Integer.toHexString(function));
@@ -40,7 +53,17 @@ public final class PtocaReader {
             byte[] parameters = Arrays.copyOfRange(payload, offset+2, offset+length);
             switch (function & 0xfe) {
                 case 0xc6 -> listener.absoluteInline(coordinate(parameters));
+                case 0xc8 -> listener.relativeInline((short) coordinate(parameters));
                 case 0xd2 -> listener.absoluteBaseline(coordinate(parameters));
+                case 0xd4 -> listener.relativeBaseline((short) coordinate(parameters));
+                case 0xf6 -> {
+                    if (parameters.length != 4) throw new IOException("Invalid STO length");
+                    listener.textOrientation(angle(parameters,0),angle(parameters,2));
+                }
+                case 0xf0 -> {
+                    if (parameters.length != 1) throw new IOException("Invalid SCFL length");
+                    listener.selectFont(Byte.toUnsignedInt(parameters[0]));
+                }
                 case 0xda -> listener.transparentData(parameters);
                 default -> listener.unknown(function, parameters);
             }
@@ -48,6 +71,14 @@ public final class PtocaReader {
             chained = (function & 1) != 0;
         }
         if (chained) throw new IOException("Unterminated PTOCA chain");
+    }
+
+    private static int angle(byte[] bytes,int offset) throws IOException {
+        int raw = Byte.toUnsignedInt(bytes[offset]) << 8 | Byte.toUnsignedInt(bytes[offset+1]);
+        int degrees = raw >>> 7;
+        int minutes = (raw >>> 1) & 63;
+        if ((raw & 1) != 0 || degrees >= 360 || minutes >= 60) throw new IOException("Invalid STO angle");
+        return degrees*60+minutes;
     }
 
     private static int coordinate(byte[] parameters) throws IOException {
