@@ -84,3 +84,7 @@ permitted authoritative sources; do not treat a substitute font as conformance.
 ## Automated horizontal geometry gate confirmed
 
 [CI run 51851990230](https://github.com/carstenartur/afp/actions/runs/51851990230), commit 13eeda6: direct automated PDF comparison confirms maximum absolute horizontal errors of 19.189/3.442 pt (SansSerif) and 0.532/0.021 pt (Liberation Sans), pages 1/2 respectively. All 13 words pass the 1 pt gate with Liberation Sans. Java CI and streaming load passed. Strict font resolution remains unresolved. This supersedes the earlier reconstructed estimates, not the stated conformance limitations.
+
+## Independent baseline geometry gate confirmed
+
+[CI run 51852348079](https://github.com/carstenartur/afp/actions/runs/51852348079), commit c071f1a: MuPDF character-origin comparison confirms maximum absolute baseline errors of 0.147 pt (page 1) and 0.058 pt (page 2). Horizontal maxima remain 0.532/0.021 pt. All 13 words pass both 1 pt gates with Liberation Sans; Java CI passed. Strict original font resolution still fails. This is diagnostic geometric agreement for the generated fixture, not visual equivalence or general AFP conformance.
