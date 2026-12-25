@@ -52,7 +52,7 @@ jobs:
       - name: Compare Helvetica-compatible substitute metrics
         if: always()
         run: |
-          mvn -B test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.assertFopBasic=true -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/liberation.log 2>&1
+          mvn -B test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.svgDirectory="$PWD/target/interoperability/svg" -Dafp.external.assertFopBasic=true -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/liberation.log 2>&1
           grep -E 'AFP diagnostic|AFP page=|AFP text |AFP semantic' target/interoperability/liberation.log
       - name: Compare both diagnostic font runs against PDF reference
         if: always()
