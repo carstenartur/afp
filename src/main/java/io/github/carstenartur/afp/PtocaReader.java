@@ -9,6 +9,9 @@ public final class PtocaReader {
     private PtocaReader() {}
 
     public interface Listener {
+        default void inlineMargin(int coordinate) throws IOException {
+            throw new IOException("Inline margin unsupported by listener");
+        }
         default void absoluteInline(int coordinate) throws IOException {}
         default void relativeInline(int displacement) throws IOException {
             throw new IOException("Relative inline movement unsupported by listener");
@@ -53,6 +56,7 @@ public final class PtocaReader {
             int parameterOffset = offset + 2;
             int parameterLength = length - 2;
             switch (function & 0xfe) {
+                case 0xc4 -> listener.inlineMargin(coordinate(payload, parameterOffset, parameterLength));
                 case 0xc6 -> listener.absoluteInline(coordinate(payload, parameterOffset, parameterLength));
                 case 0xc8 -> listener.relativeInline((short) coordinate(payload, parameterOffset, parameterLength));
                 case 0xd2 -> listener.absoluteBaseline(coordinate(payload, parameterOffset, parameterLength));
