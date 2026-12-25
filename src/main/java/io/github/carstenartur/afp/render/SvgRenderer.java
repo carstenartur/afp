@@ -27,6 +27,22 @@ public final class SvgRenderer implements PageRenderer {
                         + "\" font-size=\"" + text.size() + "\" fill=\"" + color(text.argb())
                         + "\" fill-opacity=\"" + opacity(text.argb()) + "\">"
                         + escape(text.value()) + "</text>\n");
+                case PageModel.Path path -> {
+                    var d = new StringBuilder();
+                    for (var segment : path.segments()) {
+                        switch (segment) {
+                            case PageModel.Move m -> d.append("M ").append(m.x()).append(' ').append(m.y());
+                            case PageModel.To t -> d.append("L ").append(t.x()).append(' ').append(t.y());
+                            case PageModel.Quad q -> d.append("Q ").append(q.cx()).append(' ').append(q.cy()).append(' ').append(q.x()).append(' ').append(q.y());
+                            case PageModel.Cubic c -> d.append("C ").append(c.cx1()).append(' ').append(c.cy1()).append(' ').append(c.cx2()).append(' ').append(c.cy2()).append(' ').append(c.x()).append(' ').append(c.y());
+                            case PageModel.Close ignored -> d.append("Z");
+                        }
+                        d.append(' ');
+                    }
+                    output.write("<path d=\"" + d + "\"" + paint("fill", path.fillArgb())
+                            + paint("stroke", path.strokeArgb()) + " stroke-width=\""
+                            + path.strokeWidth() + "\"/>\n");
+                }
                 case PageModel.Line line -> output.write("<line x1=\"" + line.x1()
                         + "\" y1=\"" + line.y1() + "\" x2=\"" + line.x2()
                         + "\" y2=\"" + line.y2() + "\" stroke-width=\"" + line.width()
@@ -35,6 +51,11 @@ public final class SvgRenderer implements PageRenderer {
             }
         }
         output.write("</svg>\n");
+    }
+
+    private static String paint(String name, Integer argb) {
+        return argb == null ? " " + name + "=\"none\"" : " " + name + "=\"" + color(argb)
+                + "\" " + name + "-opacity=\"" + opacity(argb) + "\"";
     }
 
     private static String color(int argb) {
