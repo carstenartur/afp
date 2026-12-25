@@ -40,7 +40,7 @@ public final class SvgRenderer implements PageRenderer {
                 }
                 case PageModel.Image image -> {
                     var bytes = new java.io.ByteArrayOutputStream();
-                    if (!javax.imageio.ImageIO.write(image.toBufferedImage(), "png", bytes)) {
+                    if (!javax.imageio.ImageIO.write(RasterImages.toBufferedImage(image), "png", bytes)) {
                         throw new IOException("PNG writer unavailable");
                     }
                     output.write("<image x=\"" + image.x() + "\" y=\"" + image.y()
