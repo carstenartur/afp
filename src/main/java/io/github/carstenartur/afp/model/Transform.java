@@ -8,6 +8,13 @@ public record Transform(double a, double b, double c, double d, double e, double
             if (!Double.isFinite(v)) throw new IllegalArgumentException("Non-finite transform");
         }
     }
+    /** Clockwise in page coordinates. The pivot stays fixed. */
+    public static Transform rotation(double degrees,double x,double y) {
+        double radians=Math.toRadians(degrees%360);
+        double c=Math.cos(radians), s=Math.sin(radians);
+        if (degrees%90==0) { c=Math.rint(c); s=Math.rint(s); }
+        return new Transform(c,s,-s,c,x-c*x+s*y,y-s*x-c*y);
+    }
     public record Point(double x, double y) {}
     public Point apply(double x, double y) {
         return new Point(a*x+c*y+e, b*x+d*y+f);

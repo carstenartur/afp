@@ -5,7 +5,17 @@ import io.github.carstenartur.afp.render.PageModel;
 
 interface FocaFace {
     record Glyph(PageModel.Mark mask, double advance) {}
+    default int[] codes(byte[] data) throws IOException {
+        int[] values=new int[data.length];
+        for (int i=0;i<data.length;i++) values[i]=Byte.toUnsignedInt(data[i]);
+        return values;
+    }
     Glyph resolve(int code, Double variableSpace) throws IOException;
+
+    default FocaFace atRotation(int degrees) throws IOException {
+        if (degrees!=0) throw new IOException("Missing font rotation: "+degrees);
+        return this;
+    }
 
     static Glyph lookup(FocaCodePageResource page, java.util.Map<String,Glyph> glyphs,
                         double spaceAdvance, int code, Double variableSpace) throws IOException {

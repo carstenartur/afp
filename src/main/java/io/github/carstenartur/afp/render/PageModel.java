@@ -1,6 +1,8 @@
 package io.github.carstenartur.afp.render;
 
 import java.util.List;
+import io.github.carstenartur.afp.model.Transform;
+import io.github.carstenartur.afp.model.GraphicsState;
 import java.util.Objects;
 
 /** Resolved page geometry in points (1/72 inch), origin at top left. */
@@ -10,6 +12,24 @@ public record PageModel(double width, double height, List<Mark> marks) {
             throw new IllegalArgumentException("Invalid page dimensions");
         }
         marks = List.copyOf(marks);
+    }
+
+    /** Rotate resolved content clockwise around a page-space pivot, retaining the viewport. */
+    public PageModel rotated(double degrees,double pivotX,double pivotY) {
+        var rotation=Transform.rotation(degrees,pivotX,pivotY);
+        var result=new java.util.ArrayList<Mark>(marks.size());
+        for (var mark:marks) {
+            var state=GraphicsState.INITIAL;
+            if (mark instanceof Positioned positioned) {
+                state=positioned.state();
+                mark=positioned.mark();
+            }
+            var clips=state.clips().stream().map(clip->new GraphicsState.Clip(
+                    clip.segments(),rotation.compose(clip.transform()))).toList();
+            result.add(new Positioned(mark,new GraphicsState(rotation.compose(state.transform()),
+                    clips,state.fillArgb(),state.strokeArgb(),state.strokeWidth())));
+        }
+        return new PageModel(width,height,result);
     }
 
     /** Initial display-list subset. More mark types require explicit backend support. */

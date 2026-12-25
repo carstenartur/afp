@@ -1,6 +1,7 @@
 package io.github.carstenartur.afp;
 
 import java.io.IOException;
+import io.github.carstenartur.afp.model.Transform;
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
@@ -19,9 +20,29 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
     void dimensions(double width,double height) { objectWidth=width; objectHeight=height; }
 
     @Override public void textOrientation(int i,int b) throws IOException {
-        if ((i+5400)%21600!=b || i%5400!=0 || objectWidth<=0 || objectHeight<=0)
+        if (i<0 || b<0 || i>=21600 || b>=21600 || i%5400!=0 || b%5400!=0
+                || (i-b)%10800==0 || objectWidth<=0 || objectHeight<=0)
             throw new IOException("Unsupported text axes or missing object dimensions");
-        orientation(io.github.carstenartur.afp.model.OrthogonalAxes.fromCorner(i,b,objectWidth,objectHeight));
+        var next=io.github.carstenartur.afp.model.OrthogonalAxes.fromCorner(i,b,objectWidth,objectHeight);
+        // STO keeps the physical presentation point. Project it onto the new unit axes.
+        if (inline!=null && baseline!=null) {
+            var point=orientation.apply(inline,baseline);
+            double x=point.x()-next.e(), y=point.y()-next.f();
+            inline=x*next.a()+y*next.b();
+            baseline=x*next.c()+y*next.d();
+        } else { inline=null; baseline=null; }
+        orientation=next;
+        reverseBaseline=next.a()*next.d()-next.b()*next.c()<0;
+    }
+    private boolean reverseBaseline;
+
+    /** Explicit free rotation for callers outside the axis-aligned STO profile. */
+    public void rotation(double degrees,double pivotX,double pivotY) {
+        orientation(Transform.rotation(degrees,pivotX,pivotY));
+    }
+
+    private Transform glyphTransform(double baselineY) {
+        return reverseBaseline ? orientation.compose(new Transform(1,0,0,-1,0,2*baselineY)) : orientation;
     }
 
     private final double inlineScale;
@@ -48,6 +69,7 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
     /** Explicit object-space orientation; positions must be re-established after changing axes. */
     public void orientation(io.github.carstenartur.afp.model.Transform transform) {
         orientation = Objects.requireNonNull(transform);
+        reverseBaseline=false;
         inline = null;
         baseline = null;
     }
@@ -140,8 +162,8 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
         if (activeFace!=null) {
             double x=inline;
             var pending=new ArrayList<PageModel.Mark>();
-            for (byte value:data) {
-                var glyph=activeFace.resolve(Byte.toUnsignedInt(value),spaceSet ? variableSpaceIncrement : null);
+            for (int value:activeFace.codes(data)) {
+                var glyph=activeFace.resolve(value,spaceSet ? variableSpaceIncrement : null);
                 var mask=glyph.mask();
                 if (mask!=null) {
                     if (mask instanceof PageModel.Image image)
@@ -150,7 +172,7 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
                         budget.reserveOutlineSegments(path.segments().size());
                     var translation=new io.github.carstenartur.afp.model.Transform(1,0,0,1,x,baseline);
                     var state=io.github.carstenartur.afp.model.GraphicsState.INITIAL
-                            .concatenate(orientation.compose(translation));
+                            .concatenate(glyphTransform(baseline).compose(translation));
                     pending.add(new PageModel.Positioned(mask,state));
                 }
                 x+=glyph.advance();
@@ -191,7 +213,9 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
 
     private void addMark(PageModel.Text mark) {
         marks.add(mark);
-        addResolved(mark);
+        if (reverseBaseline) resolved.add(new PageModel.Positioned(mark,
+                io.github.carstenartur.afp.model.GraphicsState.INITIAL.concatenate(glyphTransform(baseline))));
+        else addResolved(mark);
     }
 
     private void addResolved(PageModel.Mark mark) {

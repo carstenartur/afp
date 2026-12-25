@@ -8,14 +8,21 @@ import java.util.Map;
 /** Strict subset of MCF-2: named coded font and local identifier triplets. */
 public final class CodedFontMapping {
     private CodedFontMapping() {}
-    public sealed interface Reference permits CodedFontReference, CharacterSetReference {}
-    public record CodedFontReference(String name) implements Reference {}
-    public record CharacterSetReference(String characterSet, String codePage, Integer section) implements Reference {}
+    public sealed interface Reference permits CodedFontReference, CharacterSetReference {
+        Integer rotation();
+    }
+    public record CodedFontReference(String name,Integer rotation) implements Reference {
+        public CodedFontReference(String name) { this(name,null); }
+    }
+    public record CharacterSetReference(String characterSet, String codePage, Integer rotation) implements Reference {
+        /** @deprecated Triplet 0x26 identifies character rotation. Use rotation() in degrees. */
+        @Deprecated public Integer section() { return rotation==null ? null : 0; }
+    }
 
     public static Map<Integer,String> read(byte[] body, Charset names) throws IOException {
         var result = new LinkedHashMap<Integer,String>();
         for (var entry : readReferences(body, names).entrySet()) {
-            if (!(entry.getValue() instanceof CodedFontReference coded))
+            if (!(entry.getValue() instanceof CodedFontReference coded) || coded.rotation()!=null && coded.rotation()!=0)
                 throw new IOException("Character set and code page require typed font resolution");
             result.put(entry.getKey(), coded.name());
         }
@@ -31,7 +38,7 @@ public final class CodedFontMapping {
             if (length<2 || length>body.length-offset) throw new IOException("Invalid mapping group length");
             int end=offset+length;
             String name=null, characterSet=null, codePage=null;
-            Integer section=null;
+            Integer rotation=null;
             int id=-1;
             for (int p=offset+2;p<end;) {
                 int n=u(body,p);
@@ -58,9 +65,9 @@ public final class CodedFontMapping {
                         }
                     }
                     case 0x26 -> {
-                        if (n!=4 || section!=null || u(body,p+2)!=0)
-                            throw new IOException("Unsupported resource section triplet");
-                        section=u(body,p+3);
+                        if (n!=4 || rotation!=null || u(body,p+3)!=0 || u(body,p+2)%45!=0 || u(body,p+2)>135)
+                            throw new IOException("Unsupported resource rotation triplet");
+                        rotation=2*u(body,p+2);
                     }
                     case 0x24 -> {
                         if (n!=4 || u(body,p+2)!=5 || id!=-1) throw new IOException("Invalid local font triplet");
@@ -71,10 +78,10 @@ public final class CodedFontMapping {
                 p+=n;
             }
             Reference reference;
-            if (name!=null && characterSet==null && codePage==null && section==null)
-                reference=new CodedFontReference(name);
+            if (name!=null && characterSet==null && codePage==null)
+                reference=new CodedFontReference(name,rotation);
             else if (name==null && characterSet!=null && codePage!=null)
-                reference=new CharacterSetReference(characterSet,codePage,section);
+                reference=new CharacterSetReference(characterSet,codePage,rotation);
             else throw new IOException("Incomplete or mixed font mapping");
             if (id<1 || id>253 || result.putIfAbsent(id,reference)!=null)
                 throw new IOException("Invalid or duplicate coded font mapping");

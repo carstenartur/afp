@@ -205,4 +205,43 @@ class FocaRasterFontTest {
         try { new Java2DRenderer(g).render(page); } finally { g.dispose(); }
         assertTrue(Arrays.stream(image.getRGB(564,24,10,15,null,0,10)).anyMatch(pixel->pixel!=0));
     }
+
+    @Test void mcfSelectsNativeStrikeByFnoIndex() throws IOException {
+        var source=font(0);
+        var out=new ByteArrayOutputStream();
+        StructuredField f;
+        while ((f=StructuredField.read(source))!=null) {
+            switch (f.identifier()) {
+                case 0xd3ae89 -> {
+                    var groups=ByteBuffer.allocate(104);
+                    for (int i=0;i<4;i++) {
+                        groups.put(f.body()).putShort(26*i+2,(short)(i*0x2d00));
+                        groups.put(26*i+12,(byte)((3-i)<<5));
+                    }
+                    write(out,f.identifier(),groups.array());
+                }
+                case 0xd3ac89 -> write(out,f.identifier(),new byte[88]);
+                case 0xd38c89 -> {
+                    for (int j=0;j<4;j++) write(out,f.identifier(),
+                            ByteBuffer.wrap(f.body()).putShort(8,(short)(10+j)).array());
+                }
+                default -> f.write(out);
+            }
+        }
+        for (int k=0;k<4;k++) {
+            var stream=embedded(new ByteArrayInputStream(out.toByteArray()),"00002d00",true);
+            var modified=new ByteArrayOutputStream();
+            while ((f=StructuredField.read(stream))!=null) {
+                if (f.identifier()==0xd3ab8a) write(modified,f.identifier(),
+                        ByteBuffer.wrap(f.body()).putShort(0,(short)22).array(),new byte[]{4,38,(byte)(45*k),0});
+                else f.write(modified);
+            }
+            var pages=new ArrayList<PageModel>();
+            new AfpPageReader().read(new ByteArrayInputStream(modified.toByteArray()),pages::add);
+            var second=assertInstanceOf(PageModel.Positioned.class,pages.getFirst().marks().get(1));
+            assertEquals(24+0.3*(13-k),second.state().transform().e(),1e-8);
+        }
+        var single=FocaRasterFont.read(font(0),codePage(3));
+        assertThrows(IOException.class,()->single.atRotation(90));
+    }
 }

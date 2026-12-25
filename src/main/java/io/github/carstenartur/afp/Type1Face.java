@@ -1,14 +1,12 @@
 package io.github.carstenartur.afp;
 
 import java.awt.geom.AffineTransform;
-import java.awt.geom.PathIterator;
 import java.io.*;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import org.apache.fontbox.type1.Type1Font;
 import io.github.carstenartur.afp.model.DocumentBudget;
-import io.github.carstenartur.afp.render.PageModel;
 
 /** AFPC-0007-06, single Type 1 PFB object, relative metrics and ASCII FNN names. */
 final class Type1Face implements FocaFace {
@@ -82,29 +80,12 @@ final class Type1Face implements FocaFace {
             for (int i=2;i<first;i+=12) {
                 String id=FocaRasterFont.name(fnn,i), label=labels.get(i32(fnn,i+8));
                 if (label==null || !font.hasGlyph(label)) throw new IOException("Unresolved Type 1 name for "+id);
-                var path=path(font.getPath(label).getPathIterator(transform),budget);
+                var path=GlyphOutline.path(font.getPath(label).getPathIterator(transform),budget);
                 double advance=scale*widths.getOrDefault(id,u16(orient,20));
                 if (face.glyphs.put(id,new Glyph(path,advance))!=null) throw new IOException("Duplicate FNN name");
             }
         } catch (RuntimeException e) { throw new IOException("Invalid Type 1 font",e); }
         return face;
-    }
-
-    private static PageModel.Path path(PathIterator it,DocumentBudget budget) throws IOException {
-        var segments=new ArrayList<PageModel.Segment>();
-        double[] c=new double[6];
-        for (;!it.isDone();it.next()) {
-            budget.reserveOutlineSegments(1);
-            segments.add(switch (it.currentSegment(c)) {
-                case PathIterator.SEG_MOVETO -> new PageModel.Move(c[0],c[1]);
-                case PathIterator.SEG_LINETO -> new PageModel.To(c[0],c[1]);
-                case PathIterator.SEG_QUADTO -> new PageModel.Quad(c[0],c[1],c[2],c[3]);
-                case PathIterator.SEG_CUBICTO -> new PageModel.Cubic(c[0],c[1],c[2],c[3],c[4],c[5]);
-                case PathIterator.SEG_CLOSE -> new PageModel.Close();
-                default -> throw new IOException("Unknown outline segment");
-            });
-        }
-        return segments.isEmpty()?null:new PageModel.Path(segments,0xff000000,null,1);
     }
 
     private static int i32(byte[] b,int i) { return ByteBuffer.wrap(b).getInt(i); }

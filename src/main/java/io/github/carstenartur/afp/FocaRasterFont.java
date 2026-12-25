@@ -15,14 +15,13 @@ public final class FocaRasterFont implements FocaFace {
     private static final Charset NAMES = Charset.forName("IBM500");
     private final String key;
     private final FocaCodePageResource page;
-    private final Map<String,Glyph> glyphs;
-    private final double spaceAdvance;
+    private record Strike(Map<String,Glyph> glyphs,double space) {}
+    private final Map<Integer,Strike> strikes;
 
-    private FocaRasterFont(String key, FocaCodePageResource page, Map<String,Glyph> glyphs, double spaceAdvance) {
-        this.key = key;
-        this.page = page;
-        this.glyphs = Map.copyOf(glyphs);
-        this.spaceAdvance = spaceAdvance;
+    private FocaRasterFont(String key,FocaCodePageResource page,Map<Integer,Strike> strikes) {
+        this.key=key;
+        this.page=page;
+        this.strikes=Map.copyOf(strikes);
     }
 
     public String key() { return key; }
@@ -75,13 +74,21 @@ public final class FocaRasterFont implements FocaFace {
                 throw new IOException("Unsupported or overlapping raster box");
             end=start+(long)w/8*h;
         }
-        byte[] orientation = next(characterSet,0xd3ae89);
-        if (orientation.length!=26 || u16(orientation,2)!=0 || (orientation[12]&0xf8)!=0
-                || next(characterSet,0xd3ac89).length!=22)
+        byte[] groups=next(characterSet,0xd3ae89);
+        if (groups.length==0 || groups.length%26!=0 || groups.length>104
+                || next(characterSet,0xd3ac89).length!=22*(groups.length/26))
             throw new IOException("Unsupported font orientation or position");
-        byte[] index = next(characterSet,0xd38c89);
-        if (index.length==0 || index.length%28!=0 || index.length>28*1000)
-            throw new IOException("Invalid font index");
+        int indices=1;
+        for (int i=0;i<groups.length;i+=26)
+            indices=Math.max(indices,1+(Byte.toUnsignedInt(groups[i+12])>>>5));
+        if (indices>groups.length/26) throw new IOException("Invalid font index selector");
+        byte[][] tables=new byte[indices][];
+        for (int i=0;i<indices;i++) {
+            byte[] index=next(characterSet,0xd38c89);
+            if (index.length==0 || index.length%28!=0 || index.length>28*1000)
+                throw new IOException("Invalid font index");
+            tables[i]=index;
+        }
         var data = new ByteArrayOutputStream();
         while (data.size()<count) {
             byte[] part = next(characterSet,0xd3ee89);
@@ -92,38 +99,55 @@ public final class FocaRasterFont implements FocaFace {
         if (!name.equals(name(next(characterSet,0xd3a989),0)) || characterSet.read()!=-1)
             throw new IOException("Mismatched or trailing font data");
         byte[] bits = data.toByteArray();
-        var glyphs = new HashMap<String,Glyph>();
-        long pixels = 0;
-        for (int i=0;i<index.length;i+=28) {
-            int offset = 8*u16(index,i+16);
-            if (offset>=map.length || u16(index,i+14)!=0 || u16(index,i+24)!=0)
-                throw new IOException("Invalid font pattern reference or reserved bytes");
-            int w=u16(map,offset)+1, h=u16(map,offset+2)+1;
-            pixels+=(long)w*h;
-            if (pixels>16_000_000) throw new IOException("Font pixel budget exceeded");
-            int start=ByteBuffer.wrap(map).getInt(offset+4)*alignment;
-            int flags=orientation[12];
-            int advance=(flags&1)!=0 ? u16(orientation,6) : u16(index,i+8);
-            int top=(short)((flags&2)!=0 ? u16(orientation,4) : u16(index,i+26));
-            int left=(short)((flags&4)!=0 ? u16(orientation,24) : u16(index,i+18));
-            if (advance>255 || top<0 || top>256 || Math.abs(left)>256)
-                throw new IOException("Unsupported fixed glyph metrics");
-            PageModel.Image mask=null;
-            if (top!=0) {
-                if (budget!=null) budget.reserveRaster(w,h);
-                int[] argb=new int[w*h];
-                for (int j=0;j<argb.length;j++)
-                    if ((bits[start+j/8] & (0x80 >>> (j%8)))!=0) argb[j]=0xff000000;
-                mask=new PageModel.Image(left*sx,-top*sy,w*sx,h*sy,w,h,argb);
+        var strikes=new HashMap<Integer,Strike>();
+        long pixels=0;
+        for (int pos=0;pos<groups.length;pos+=26) {
+            byte[] orientation=java.util.Arrays.copyOfRange(groups,pos,pos+26);
+            int raw=u16(orientation,2);
+            if (raw%0x2d00!=0 || raw>0x8700 || (orientation[12]&0x18)!=0)
+                throw new IOException("Unsupported raster rotation or flags");
+            int angle=raw/128;
+            byte[] index=tables[Byte.toUnsignedInt(orientation[12])>>>5];
+            var glyphs = new HashMap<String,Glyph>();
+            for (int i=0;i<index.length;i+=28) {
+                int offset = 8*u16(index,i+16);
+                if (offset>=map.length || u16(index,i+14)!=0 || u16(index,i+24)!=0)
+                    throw new IOException("Invalid font pattern reference or reserved bytes");
+                int w=u16(map,offset)+1, h=u16(map,offset+2)+1;
+                pixels+=(long)w*h;
+                if (pixels>16_000_000) throw new IOException("Font pixel budget exceeded");
+                int start=ByteBuffer.wrap(map).getInt(offset+4)*alignment;
+                int flags=orientation[12];
+                int advance=(flags&1)!=0 ? u16(orientation,6) : u16(index,i+8);
+                int top=(short)((flags&2)!=0 ? u16(orientation,4) : u16(index,i+26));
+                int left=(short)((flags&4)!=0 ? u16(orientation,24) : u16(index,i+18));
+                if (advance>255 || top<0 || top>256 || Math.abs(left)>256)
+                    throw new IOException("Unsupported fixed glyph metrics");
+                PageModel.Image mask=null;
+                if (top!=0) {
+                    if (budget!=null) budget.reserveRaster(w,h);
+                    int[] argb=new int[w*h];
+                    for (int j=0;j<argb.length;j++)
+                        if ((bits[start+j/8] & (0x80 >>> (j%8)))!=0) argb[j]=0xff000000;
+                    mask=new PageModel.Image(left*sx,-top*sy,w*sx,h*sy,w,h,argb);
+                }
+                if (glyphs.putIfAbsent(name(index,i),new Glyph(mask,advance*sx))!=null)
+                    throw new IOException("Duplicate font glyph");
             }
-            if (glyphs.putIfAbsent(name(index,i),new Glyph(mask,advance*sx))!=null)
-                throw new IOException("Duplicate font glyph");
+            if (strikes.put(angle,new Strike(Map.copyOf(glyphs),u16(orientation,8)*sx))!=null)
+                throw new IOException("Duplicate raster orientation");
         }
-        return new FocaRasterFont(name+"/"+cp.name,page,glyphs,u16(orientation,8)*sx);
+        return new FocaRasterFont(name+"/"+cp.name,page,strikes);
+    }
+
+    @Override public FocaFace atRotation(int degrees) throws IOException {
+        var strike=strikes.get(degrees);
+        if (strike==null) throw new IOException("Missing raster orientation: "+degrees);
+        return (code,space)->FocaFace.lookup(page,strike.glyphs(),strike.space(),code,space);
     }
 
     @Override public Glyph resolve(int code, Double variableSpace) throws IOException {
-        return FocaFace.lookup(page,glyphs,spaceAdvance,code,variableSpace);
+        return atRotation(0).resolve(code,variableSpace);
     }
 
     /** Resolve an unscaled, single-section BCF/CFC/CFI/ECF alias. */

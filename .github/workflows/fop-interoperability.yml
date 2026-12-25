@@ -19,7 +19,7 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - run: sudo apt-get update && sudo apt-get install -y fop poppler-utils fonts-liberation mupdf-tools librsvg2-bin python3-pil
+      - run: sudo apt-get update && sudo apt-get install -y fop poppler-utils fonts-liberation fonts-dejavu-core fonts-urw-base35 mupdf-tools librsvg2-bin python3-pil
       - name: Resolve consistent FOP runtime for image generation
         run: |
           mkdir -p "$RUNNER_TEMP/fop-runtime"
@@ -35,6 +35,24 @@ jobs:
         run: python3 -m compileall -q src/test/resources/interoperability
       - name: Compile test classes once
         run: mvn -B test-compile
+      - name: Exercise embedded Unicode fonts outside the uploaded corpus
+        run: |
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          cpfile="$RUNNER_TEMP/fop-runtime/classpath"
+          pdfbox="$HOME/.m2/repository/org/apache/pdfbox"
+          cp="$pdfbox/fontbox/3.0.8/fontbox-3.0.8.jar:$pdfbox/pdfbox-io/3.0.8/pdfbox-io-3.0.8.jar:$(cat "$cpfile")"
+          cat > "$work/text.fo" <<'XML'
+          <fo:root xmlns:fo="http://www.w3.org/1999/XSL/Format"><fo:layout-master-set><fo:simple-page-master master-name="p" page-width="612pt" page-height="792pt"><fo:region-body/></fo:simple-page-master></fo:layout-master-set><fo:page-sequence master-reference="p"><fo:flow flow-name="xsl-region-body"><fo:block font-family="any" font-size="12pt">AäΩ</fo:block></fo:flow></fo:page-sequence></fo:root>
+          XML
+          cat > "$work/tt.xconf" <<'XML'
+          <fop version="1.0"><renderers><renderer mime="application/x-afp"><fonts><font name="DejaVu Sans" embed-url="file:///usr/share/fonts/truetype/dejavu/DejaVuSans.ttf" position-by-char="false"><font-triplet name="any" style="normal" weight="normal"/></font></fonts></renderer></renderers></fop>
+          XML
+          sed 's@/truetype/dejavu/DejaVuSans.ttf@/opentype/urw-base35/NimbusSans-Regular.otf@;s/DejaVu Sans/Nimbus Sans/' "$work/tt.xconf" > "$work/ot.xconf"
+          for name in tt ot; do
+            java -cp "$cp" org.apache.fop.cli.Main -c "$work/$name.xconf" -fo "$work/text.fo" -afp "$work/$name.afp"
+          done
+          mvn -B surefire:test -Dtest=EmbeddedSfntTest -Dafp.sfnt="$work"
       - name: Inventory production rendering implementations
         run: find src/main/java -type f | sort | grep -Ei 'render|pdf|raster|image'
       - name: Generate reference documents
