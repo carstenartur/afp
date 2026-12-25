@@ -18,8 +18,8 @@ class AfpImagePageTest {
         while((field=StructuredField.read(input))!=null) {
             if(field.identifier()==0xd3a9af) {
                 new StructuredField(0xd3a8fb,0,0,new byte[0]).write(out);
-                new StructuredField(0xd3eefb,0,0,new byte[]{(byte)0x91,0,(byte)0x94,9,0,2,(byte)208,2,(byte)208,0,8,0,2,
-                        (byte)0x95,2,3,1,(byte)0xfe,(byte)0x92,0,2,(byte)0x80,1,(byte)0x93,0}).write(out);
+                new StructuredField(0xd3eefb,0,0,new byte[]{0x70,0,(byte)0x91,1,(byte)0xff,(byte)0x94,9,0,2,(byte)208,2,(byte)208,0,8,0,2,
+                        (byte)0x95,2,3,1,(byte)0xfe,(byte)0x92,0,2,(byte)0x80,1,(byte)0x93,0,0x71,0}).write(out);
                 new StructuredField(0xd3a9fb,0,0,new byte[0]).write(out);
             }
             field.write(out);
