@@ -20,6 +20,8 @@ jobs:
           java-version: '25'
           cache: maven
       - run: sudo apt-get update && sudo apt-get install -y fop poppler-utils fonts-liberation mupdf-tools librsvg2-bin python3-pil
+      - name: Inventory production rendering implementations
+        run: find src/main/java -type f | sort | grep -Ei 'render|pdf|raster|image'
       - name: Generate reference documents
         run: |
           mkdir -p target/interoperability
