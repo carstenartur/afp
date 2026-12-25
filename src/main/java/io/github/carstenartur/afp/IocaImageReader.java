@@ -12,6 +12,11 @@ public final class IocaImageReader implements IocaParameterReader.Listener {
     private IocaImageContent content;
     private int state;
     public IocaImageReader(int maxPixels,boolean oneIsBlack) {
+        this(maxPixels,oneIsBlack,null);
+    }
+    IocaImageReader(int maxPixels,boolean oneIsBlack,IocaImageSize supplied) {
+        size=supplied;
+        if(supplied!=null) encoding=new IocaImageEncoding(3,1);
         if(maxPixels<=0) throw new IllegalArgumentException("Invalid pixel limit");
         this.maxPixels=maxPixels; this.oneIsBlack=oneIsBlack;
     }
