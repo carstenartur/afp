@@ -207,6 +207,30 @@ jobs:
               assert union > 0
               print(f"Page {page}: common Poppler rasterizer ink IoU={intersection/union:.6f}")
           PY
+      - name: Compare production Java2D raster at native resolution
+        if: always()
+        run: |
+          pdftoppm -r 72 -png target/interoperability/basic.pdf target/interoperability/visual/reference72
+          python3 - <<'PY'
+          from PIL import Image, ImageChops
+          from pathlib import Path
+          root = Path("target/interoperability")
+          for page in (1, 2):
+              a = Image.open(root / f"visual/reference72-{page}.png").convert("RGB")
+              rgba = Image.open(root / f"raster/page-{page}.png").convert("RGBA")
+              white = Image.new("RGBA", rgba.size, "white")
+              white.alpha_composite(rgba)
+              b = white.convert("RGB")
+              assert a.size == b.size, (a.size, b.size)
+              diff = ImageChops.difference(a, b)
+              diff.save(root / f"visual/java2d-difference-{page}.png")
+              a = a.convert("L").point(lambda v: 255 if v < 200 else 0)
+              b = b.convert("L").point(lambda v: 255 if v < 200 else 0)
+              assert a.getbbox() and b.getbbox(), "Blank raster page"
+              union = ImageChops.lighter(a, b).histogram()[255]
+              intersection = ImageChops.darker(a, b).histogram()[255]
+              print(f"Page {page}: Java2D 72dpi ink IoU={intersection/union:.6f}; reference bounds={a.getbbox()}; raster bounds={b.getbbox()}")
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
