@@ -36,7 +36,22 @@ class ExternalAfpProbeTest {
                         "C0H200B0/T1V10500", first, "C0H20000/T1V10500", second));
                 System.out.println("AFP diagnostic substitute AWT fonts, approximate advances and unverified code page; not conformance evidence");
             }
-            reader.read(input, page -> pages[0]++);
+            reader.read(input, page -> {
+                pages[0]++;
+                if (Boolean.getBoolean("afp.external.generatedDiagnostics")) {
+                    System.out.printf(java.util.Locale.ROOT,
+                            "AFP page=%d width=%.3f height=%.3f marks=%d%n",
+                            pages[0], page.width(), page.height(), page.marks().size());
+                    for (var mark : page.marks()) {
+                        var base = mark instanceof io.github.carstenartur.afp.render.PageModel.Positioned positioned
+                                ? positioned.mark() : mark;
+                        if (base instanceof io.github.carstenartur.afp.render.PageModel.Text text)
+                            System.out.printf(java.util.Locale.ROOT,
+                                    "AFP text x=%.3f y=%.3f size=%.3f value=%s%n",
+                                    text.x(), text.y(), text.size(), text.value());
+                    }
+                }
+            });
             System.out.println("AFP semantic status=accepted pages=" + pages[0]);
         } catch (IOException e) {
             System.out.println("AFP semantic status=rejected pages=" + pages[0]
