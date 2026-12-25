@@ -249,7 +249,7 @@ jobs:
           fop -fo src/test/resources/interoperability/fop-layout.fo -pdf target/interoperability/layout/layout.pdf
           pdfinfo -f 1 -l 2 target/interoperability/layout/layout.pdf > target/interoperability/layout/reference-info.txt
           pdftotext -bbox-layout target/interoperability/layout/layout.pdf target/interoperability/layout/reference-text.html
-          mvn -B test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/layout/layout.afp" > target/interoperability/layout/probe.log 2>&1 || {
+          mvn -B test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.generatedDiagnostics=true -Dafp.external.assertLayout=true -Dafp.external.file="$PWD/target/interoperability/layout/layout.afp" > target/interoperability/layout/probe.log 2>&1 || {
             grep -E 'AFP semantic|AFP field=|ERROR' target/interoperability/layout/probe.log || true
             exit 1
           }
