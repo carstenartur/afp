@@ -26,7 +26,7 @@ class ExternalAfpProbeTest {
         fields.forEach((id, count) -> System.out.printf(java.util.Locale.ROOT,
                 "AFP field=%06x count=%d%n", id, count));
         int[] pages = {0};
-        var pageTexts = new java.util.ArrayList<String>();
+        boolean assertFopBasic = Boolean.getBoolean("afp.external.assertFopBasic");
         try (var input = Files.newInputStream(file)) {
             AfpPageReader reader = new AfpPageReader();
             if (Boolean.getBoolean("afp.external.diagnosticFonts")) {
@@ -39,12 +39,22 @@ class ExternalAfpProbeTest {
             }
             reader.read(input, page -> {
                 pages[0]++;
+                if (assertFopBasic) {
                 var words = new java.util.ArrayList<String>();
                 for (var mark : page.marks()) {
                     var base = mark instanceof io.github.carstenartur.afp.render.PageModel.Positioned positioned ? positioned.mark() : mark;
                     if (base instanceof io.github.carstenartur.afp.render.PageModel.Text text) words.add(text.value());
                 }
-                pageTexts.add(String.join(" ", words));
+                String actual = String.join(" ", words).replaceAll("\\s+", " ");
+                switch (pages[0]) {
+                    case 1 -> {
+                        org.junit.jupiter.api.Assertions.assertTrue(actual.contains("AFP interoperability reference"), actual);
+                        org.junit.jupiter.api.Assertions.assertTrue(actual.contains("Invoice 001 - quantity 2 - amount 12.34"), actual);
+                    }
+                    case 2 -> org.junit.jupiter.api.Assertions.assertTrue(actual.contains("Second page"), actual);
+                    default -> org.junit.jupiter.api.Assertions.fail("Unexpected page " + pages[0]);
+                }
+                }
                 if (Boolean.getBoolean("afp.external.generatedDiagnostics")) {
                     System.out.printf(java.util.Locale.ROOT,
                             "AFP page=%d width=%.3f height=%.3f marks=%d%n",
@@ -60,12 +70,7 @@ class ExternalAfpProbeTest {
                 }
             });
             System.out.println("AFP semantic status=accepted pages=" + pages[0]);
-            if (Boolean.getBoolean("afp.external.assertFopBasic")) {
-                org.junit.jupiter.api.Assertions.assertEquals(2, pages[0]);
-                org.junit.jupiter.api.Assertions.assertTrue(pageTexts.get(0).replaceAll("\\s+", " ").contains("AFP interoperability reference"), pageTexts.get(0));
-                org.junit.jupiter.api.Assertions.assertTrue(pageTexts.get(0).replaceAll("\\s+", " ").contains("Invoice 001 - quantity 2 - amount 12.34"), pageTexts.get(0));
-                org.junit.jupiter.api.Assertions.assertTrue(pageTexts.get(1).replaceAll("\\s+", " ").contains("Second page"), pageTexts.get(1));
-            }
+            if (assertFopBasic) org.junit.jupiter.api.Assertions.assertEquals(2, pages[0]);
         } catch (IOException e) {
             System.out.println("AFP semantic status=rejected pages=" + pages[0]
                     + " exception=" + e.getClass().getSimpleName());
