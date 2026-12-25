@@ -11,6 +11,16 @@ class PageStreamingLoadTest {
     @Test void streamsGeneratedPages() throws IOException {
         int pages = Integer.getInteger("afp.load.pages", 10000);
         assertTrue(pages > 0);
+        int warmups = Integer.getInteger("afp.load.warmups", 0);
+        int repetitions = Integer.getInteger("afp.load.repetitions", 1);
+        assertTrue(warmups >= 0 && repetitions > 0);
+        for (int i = 0; i < warmups; i++) {
+            new AfpPageReader().read(new GeneratedDocument(pages), page -> {});
+        }
+        for (int i = 0; i < repetitions; i++) measure(pages);
+    }
+
+    private static void measure(int pages) throws IOException {
         var input = new GeneratedDocument(pages);
         int[] count = {0};
         var memory = ManagementFactory.getMemoryMXBean();
