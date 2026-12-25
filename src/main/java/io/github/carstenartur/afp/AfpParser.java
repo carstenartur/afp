@@ -24,12 +24,14 @@ public final class AfpParser {
                 if (!(node.getSymbol() instanceof FieldToken token)) return;
                 switch (token.getType()) {
                     case ModcaParser.BDT -> listener.beginDocument();
+                    case ModcaParser.BNG -> listener.beginPageGroup();
                     case ModcaParser.BPG -> listener.beginPage();
                     default -> { }
                 }
                 listener.field(token.field);
                 switch (token.getType()) {
                     case ModcaParser.EDT -> listener.endDocument();
+                    case ModcaParser.ENG -> listener.endPageGroup();
                     case ModcaParser.EPG -> listener.endPage();
                     default -> { }
                 }
@@ -64,6 +66,8 @@ public final class AfpParser {
                 int type = switch (field.identifier()) {
                     case 0xd3a8a8 -> ModcaParser.BDT;
                     case 0xd3a9a8 -> ModcaParser.EDT;
+                    case 0xd3a8ad -> ModcaParser.BNG;
+                    case 0xd3a9ad -> ModcaParser.ENG;
                     case 0xd3a8af -> ModcaParser.BPG;
                     case 0xd3a9af -> ModcaParser.EPG;
                     default -> ModcaParser.OTHER;
