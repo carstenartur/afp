@@ -31,9 +31,9 @@ jobs:
       - name: Probe generated AFP with our interpreter
         run: |
           set +e
-          mvn -B test -Dtest=ExternalAfpProbeTest -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/probe.log 2>&1
+          mvn -B test -Dtest=ExternalAfpProbeTest -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/probe.log 2>&1
           result=$?
-          grep -E 'AFP field=|AFP semantic status=|Tests run:|ERROR' target/interoperability/probe.log || true
+          grep -E 'AFP field=|AFP descriptor=|AFP semantic status=|Tests run:|ERROR' target/interoperability/probe.log || true
           echo "Probe exit code: $result"
           exit "$result"
       - uses: actions/upload-artifact@v4
