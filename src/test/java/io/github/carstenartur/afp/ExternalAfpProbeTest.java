@@ -27,7 +27,16 @@ class ExternalAfpProbeTest {
                 "AFP field=%06x count=%d%n", id, count));
         int[] pages = {0};
         try (var input = Files.newInputStream(file)) {
-            new AfpPageReader().read(input, page -> pages[0]++);
+            AfpPageReader reader = new AfpPageReader();
+            if (Boolean.getBoolean("afp.external.diagnosticFonts")) {
+                var charset = java.nio.charset.Charset.forName("IBM500");
+                var first = new io.github.carstenartur.afp.model.FontResource("SansSerif", charset, 12, java.util.Map.of());
+                var second = new io.github.carstenartur.afp.model.FontResource("SansSerif", charset, 10, java.util.Map.of());
+                reader = new AfpPageReader(first, java.util.Map.of(), java.util.Map.of(
+                        "C0H200B0/T1V10500", first, "C0H20000/T1V10500", second));
+                System.out.println("AFP diagnostic substitute fonts and unverified code page; not conformance evidence");
+            }
+            reader.read(input, page -> pages[0]++);
             System.out.println("AFP semantic status=accepted pages=" + pages[0]);
         } catch (IOException e) {
             System.out.println("AFP semantic status=rejected pages=" + pages[0]
