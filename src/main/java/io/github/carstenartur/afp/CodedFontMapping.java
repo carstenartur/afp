@@ -23,7 +23,7 @@ public final class CodedFontMapping {
                 if (n<2 || n>end-p) throw new IOException("Invalid mapping triplet length");
                 switch (u(body,p+1)) {
                     case 2 -> {
-                        if (n!=12 || u(body,p+2)!=0x84 || u(body,p+3)!=0 || name!=null)
+                        if (n!=12 || (u(body,p+2)!=0x84 && u(body,p+2)!=0x8e) || u(body,p+3)!=0 || name!=null)
                             throw new IOException("Unsupported coded font name");
                         name=new String(body,p+4,8,names).stripTrailing();
                     }
