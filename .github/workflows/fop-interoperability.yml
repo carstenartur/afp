@@ -48,18 +48,26 @@ jobs:
             exit 1
           }
           grep -E 'AFP diagnostic|AFP semantic|AFP page=|AFP text ' target/interoperability/diagnostic.log
-      - name: Compare first text anchors against PDF reference
+      - name: Compare Helvetica-compatible substitute metrics
         if: always()
         run: |
-          python3 - <<'PY'
-          import pathlib, re, xml.etree.ElementTree as ET
+          mvn -B test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.assertFopBasic=true -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/liberation.log 2>&1
+          grep -E 'AFP diagnostic|AFP page=|AFP text |AFP semantic' target/interoperability/liberation.log
+      - name: Compare both diagnostic font runs against PDF reference
+        if: always()
+        run: |
+          for variant in diagnostic liberation; do
+          python3 - "$variant" <<'PY'
+          import pathlib, re, sys, xml.etree.ElementTree as ET
+          variant = sys.argv[1]
+          print(f'Font experiment: {variant}')
           root = pathlib.Path("target/interoperability")
           pdf = ET.parse(root / "reference-text.html")
           pages = pdf.findall(".//{*}page")
           anchors = {}
           all_marks = {}
           current = None
-          for line in (root / "diagnostic.log").read_text().splitlines():
+          for line in (root / (variant + ".log")).read_text().splitlines():
               page = re.search(r"AFP page=(\d+)", line)
               if page:
                   current = int(page.group(1))
@@ -85,12 +93,10 @@ jobs:
                   deltas.append(delta)
                   print(f"Page {index} word {word.text!r}: horizontal delta={delta:.3f} pt")
               print(f"Page {index}: words={len(words)} max_abs_dx={max(map(abs, deltas)):.3f} pt")
+              if variant == "liberation":
+                  assert max(map(abs, deltas)) <= 1.0, "Liberation word placement exceeds 1 pt"
           PY
-      - name: Compare Helvetica-compatible substitute metrics
-        if: always()
-        run: |
-          mvn -B test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.assertFopBasic=true -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/liberation.log 2>&1
-          grep -E 'AFP diagnostic|AFP page=|AFP text |AFP semantic' target/interoperability/liberation.log
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
