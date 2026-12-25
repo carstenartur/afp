@@ -88,3 +88,7 @@ permitted authoritative sources; do not treat a substitute font as conformance.
 ## Independent baseline geometry gate confirmed
 
 [CI run 51852348079](https://github.com/carstenartur/afp/actions/runs/51852348079), commit c071f1a: MuPDF character-origin comparison confirms maximum absolute baseline errors of 0.147 pt (page 1) and 0.058 pt (page 2). Horizontal maxima remain 0.532/0.021 pt. All 13 words pass both 1 pt gates with Liberation Sans; Java CI passed. Strict original font resolution still fails. This is diagnostic geometric agreement for the generated fixture, not visual equivalence or general AFP conformance.
+
+## SVG visual comparison baseline
+
+[CI run 51852791109](https://github.com/carstenartur/afp/actions/runs/51852791109), commit 2eb8e1a: PDF and SVG raster dimensions match exactly at 1191 x 1684 pixels (144 dpi). Page 1: 4608/2005644 differing luminance pixels, ink IoU 0.709302, reference bounds (113,115,460,163), SVG bounds (113,116,459,163). Page 2: 1195/2005644 differing luminance pixels, ink IoU 0.643113, reference bounds (114,115,254,138), SVG bounds (114,116,254,139). All bounding box edges differ by at most one pixel. Java CI and streaming load passed. These metrics do not establish visual equivalence; inspect generated crops and isolate rasterizer/font differences before setting a pixel-level quality gate.
