@@ -9,6 +9,7 @@ import java.util.Objects;
 public final class SvgRenderer implements PageRenderer {
     private final Writer output;
     private boolean written;
+    private int clipId;
 
     public SvgRenderer(Writer output) {
         this.output = Objects.requireNonNull(output);
@@ -20,7 +21,11 @@ public final class SvgRenderer implements PageRenderer {
         output.write("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + page.width()
                 + "pt\" height=\"" + page.height() + "pt\" viewBox=\"0 0 "
                 + page.width() + " " + page.height() + "\">\n");
-        for (var mark : page.marks()) {
+        for (var mark : page.marks()) writeMark(mark);
+        output.write("</svg>\n");
+    }
+
+    private void writeMark(PageModel.Mark mark) throws IOException {
             switch (mark) {
                 case PageModel.Text text -> output.write("<text x=\"" + text.x()
                         + "\" y=\"" + text.y() + "\" font-family=\"" + escape(text.fontFamily())
@@ -28,8 +33,37 @@ public final class SvgRenderer implements PageRenderer {
                         + "\" fill-opacity=\"" + opacity(text.argb()) + "\">"
                         + escape(text.value()) + "</text>\n");
                 case PageModel.Path path -> {
+                    var d = pathData(path.segments());
+                    output.write("<path d=\"" + d + "\"" + paint("fill", path.fillArgb())
+                            + paint("stroke", path.strokeArgb()) + " stroke-width=\""
+                            + path.strokeWidth() + "\"/>\n");
+                }
+                case PageModel.Positioned positioned -> {
+                    for (var clip : positioned.state().clips()) {
+                        String id = "clip" + (++clipId);
+                        output.write("<defs><clipPath id=\"" + id + "\" clipPathUnits=\"userSpaceOnUse\"><path d=\""
+                                + pathData(clip.segments()) + "\" transform=\"" + matrix(clip.transform())
+                                + "\"/></clipPath></defs><g clip-path=\"url(#" + id + ")\">\n");
+                    }
+                    output.write("<g transform=\"" + matrix(positioned.state().transform()) + "\">\n");
+                    writeMark(positioned.mark());
+                    output.write("</g>\n");
+                    for (var clip : positioned.state().clips()) output.write("</g>\n");
+                }
+                case PageModel.Line line -> output.write("<line x1=\"" + line.x1()
+                        + "\" y1=\"" + line.y1() + "\" x2=\"" + line.x2()
+                        + "\" y2=\"" + line.y2() + "\" stroke-width=\"" + line.width()
+                        + "\" stroke=\"" + color(line.argb()) + "\" stroke-opacity=\""
+                        + opacity(line.argb()) + "\"/>\n");
+            }
+    }
+
+    private static String matrix(io.github.carstenartur.afp.model.Transform t) {
+        return "matrix(" + t.a() + " " + t.b() + " " + t.c() + " " + t.d() + " " + t.e() + " " + t.f() + ")";
+    }
+    private static String pathData(java.util.List<PageModel.Segment> segments) {
                     var d = new StringBuilder();
-                    for (var segment : path.segments()) {
+                    for (var segment : segments) {
                         switch (segment) {
                             case PageModel.Move m -> d.append("M ").append(m.x()).append(' ').append(m.y());
                             case PageModel.To t -> d.append("L ").append(t.x()).append(' ').append(t.y());
@@ -39,18 +73,8 @@ public final class SvgRenderer implements PageRenderer {
                         }
                         d.append(' ');
                     }
-                    output.write("<path d=\"" + d + "\"" + paint("fill", path.fillArgb())
-                            + paint("stroke", path.strokeArgb()) + " stroke-width=\""
-                            + path.strokeWidth() + "\"/>\n");
-                }
-                case PageModel.Line line -> output.write("<line x1=\"" + line.x1()
-                        + "\" y1=\"" + line.y1() + "\" x2=\"" + line.x2()
-                        + "\" y2=\"" + line.y2() + "\" stroke-width=\"" + line.width()
-                        + "\" stroke=\"" + color(line.argb()) + "\" stroke-opacity=\""
-                        + opacity(line.argb()) + "\"/>\n");
-            }
-        }
-        output.write("</svg>\n");
+
+        return d.toString();
     }
 
     private static String paint(String name, Integer argb) {
