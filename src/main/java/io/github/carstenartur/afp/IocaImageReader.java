@@ -5,7 +5,7 @@ import io.github.carstenartur.afp.render.PageModel;
 
 /** Strict initial IOCA content reader. Only explicitly supported raw bilevel encoding is accepted. */
 public final class IocaImageReader implements IocaParameterReader.Listener {
-    private final int maxPixels;
+    private final io.github.carstenartur.afp.model.RasterLimits limits;
     private final io.github.carstenartur.afp.model.RasterCodecRegistry<IocaImageEncoding> codecs;
     private IocaImageSize size;
     private IocaImageEncoding encoding;
@@ -17,12 +17,16 @@ public final class IocaImageReader implements IocaParameterReader.Listener {
         this(maxPixels,oneIsBlack,null);
     }
     IocaImageReader(int maxPixels,boolean oneIsBlack,IocaImageSize supplied) {
+        this(new io.github.carstenartur.afp.model.RasterLimits(maxPixels,maxPixels),
+                new io.github.carstenartur.afp.model.RasterCodecRegistry<>(java.util.Map.of(
+                new IocaImageEncoding(3,1),io.github.carstenartur.afp.model.BilevelRaster.codec(oneIsBlack))));
         size=supplied;
         if(supplied!=null) encoding=new IocaImageEncoding(3,1);
-        if(maxPixels<=0) throw new IllegalArgumentException("Invalid pixel limit");
-        this.maxPixels=maxPixels;
-        codecs=new io.github.carstenartur.afp.model.RasterCodecRegistry<>(java.util.Map.of(
-                new IocaImageEncoding(3,1),io.github.carstenartur.afp.model.BilevelRaster.codec(oneIsBlack)));
+    }
+    public IocaImageReader(io.github.carstenartur.afp.model.RasterLimits limits,
+            io.github.carstenartur.afp.model.RasterCodecRegistry<IocaImageEncoding> codecs) {
+        this.limits=java.util.Objects.requireNonNull(limits);
+        this.codecs=java.util.Objects.requireNonNull(codecs);
     }
     @Override public void parameter(int id,byte[] body) throws IOException {
         switch(id) {
@@ -49,11 +53,11 @@ public final class IocaImageReader implements IocaParameterReader.Listener {
             case 0x95 -> {
                 if(state!=State.CONTENT || encoding!=null || content!=null) throw new IOException("Unexpected image encoding");
                 encoding=IocaImageEncoding.read(body);
-                encoding.requireUncompressedRowAligned();
+                codecs.require(encoding);
             }
             case 0xfe92 -> {
                 if(state!=State.CONTENT || size==null || encoding==null) throw new IOException("Missing image descriptors");
-                if(content==null) content=new IocaImageContent(size.width(),size.height(),codecs.require(encoding),maxPixels);
+                if(content==null) content=new IocaImageContent(size.width(),size.height(),codecs.require(encoding),limits,encoding.equals(new IocaImageEncoding(3,1)));
                 content.append(body);
             }
             case 0x93 -> {
