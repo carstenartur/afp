@@ -13,7 +13,7 @@ public record PageModel(double width, double height, List<Mark> marks) {
     }
 
     /** Initial display-list subset. More mark types require explicit backend support. */
-    public sealed interface Mark permits Text, Line, Path, Positioned {}
+    public sealed interface Mark permits Text, Line, Path, Positioned, Image {}
 
     /** Baseline position; font family is a resolved logical name, not an AFP identifier. */
     public record Text(double x, double y, String value, String fontFamily, double size, int argb)
@@ -64,6 +64,26 @@ public record PageModel(double width, double height, List<Mark> marks) {
             Objects.requireNonNull(mark);
             Objects.requireNonNull(state);
             if (mark instanceof Positioned) throw new IllegalArgumentException("Nested positioned mark");
+        }
+    }
+
+    /** Immutable straight-alpha sRGB pixels, row-major, with point-space placement. */
+    public record Image(double x, double y, double width, double height, int pixelWidth,
+                        int pixelHeight, int[] argb) implements Mark {
+        public Image {
+            finite(x,y,width,height);
+            if (width <= 0 || height <= 0 || pixelWidth <= 0 || pixelHeight <= 0
+                    || (long) pixelWidth * pixelHeight != argb.length) {
+                throw new IllegalArgumentException("Invalid raster geometry");
+            }
+            argb = argb.clone();
+        }
+        @Override public int[] argb() { return argb.clone(); }
+        public java.awt.image.BufferedImage toBufferedImage() {
+            var image = new java.awt.image.BufferedImage(pixelWidth, pixelHeight,
+                    java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            image.setRGB(0,0,pixelWidth,pixelHeight,argb,0,pixelWidth);
+            return image;
         }
     }
 
