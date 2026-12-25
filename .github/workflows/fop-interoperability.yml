@@ -57,14 +57,16 @@ jobs:
           pdf = ET.parse(root / "reference-text.html")
           pages = pdf.findall(".//{*}page")
           anchors = {}
+          all_marks = {}
           current = None
           for line in (root / "diagnostic.log").read_text().splitlines():
               page = re.search(r"AFP page=(\d+)", line)
               if page:
                   current = int(page.group(1))
               mark = re.search(r"AFP text x=([\d.]+) y=([\d.]+) size=([\d.]+) value=(.*)", line)
-              if mark and current is not None and current not in anchors:
-                  anchors[current] = mark.groups()
+              if mark and current is not None:
+                  all_marks.setdefault(current, []).append(mark.groups())
+                  anchors.setdefault(current, mark.groups())
           assert len(pages) == len(anchors) == 2, "Missing reference or AFP anchors"
           for index, page in enumerate(pages, 1):
               word = page.find(".//{*}word")
@@ -74,6 +76,15 @@ jobs:
               dy = float(y) - float(word.attrib["yMax"])
               print(f"Page {index}: horizontal delta={dx:.3f} pt; baseline minus PDF word bottom={dy:.3f} pt")
               assert abs(dx) <= 1.0, "Horizontal anchor differs by more than 1 pt"
+              words = page.findall(".//{*}word")
+              marks = all_marks[index]
+              assert [m[3] for m in marks] == [w.text for w in words], "Word sequence mismatch"
+              deltas = []
+              for mark, word in zip(marks, words):
+                  delta = float(mark[0]) - float(word.attrib["xMin"])
+                  deltas.append(delta)
+                  print(f"Page {index} word {word.text!r}: horizontal delta={delta:.3f} pt")
+              print(f"Page {index}: words={len(words)} max_abs_dx={max(map(abs, deltas)):.3f} pt")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
