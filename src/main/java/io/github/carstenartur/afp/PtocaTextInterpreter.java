@@ -43,6 +43,12 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
     }
 
     @Override public void absoluteInline(int coordinate) { inline = coordinate * inlineScale; }
+    @Override public void relativeInline(int displacement) throws IOException {
+        if (inline == null) throw new IOException("Relative movement requires known inline position");
+        double next = inline + displacement * inlineScale;
+        if (!Double.isFinite(next)) throw new IOException("Invalid inline position");
+        inline = next;
+    }
     @Override public void absoluteBaseline(int coordinate) { baseline = coordinate; }
 
     @Override public void transparentData(byte[] data) throws IOException {
