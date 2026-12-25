@@ -81,7 +81,9 @@ class ExternalAfpProbeTest {
     }
     private static io.github.carstenartur.afp.model.FontResource diagnosticFont(
             java.nio.charset.Charset charset, int size) {
-        var font = new java.awt.Font("SansSerif", java.awt.Font.PLAIN, size);
+        String family = System.getProperty("afp.external.diagnosticFamily", "SansSerif");
+        var font = new java.awt.Font(family, java.awt.Font.PLAIN, size);
+        System.out.println("AFP diagnostic requested family=" + family + " resolved=" + font.getFamily(java.util.Locale.ROOT));
         var context = new java.awt.font.FontRenderContext(null, true, true);
         var advances = new java.util.HashMap<Integer, Double>();
         for (int value = 0; value < 256; value++) {
@@ -92,6 +94,6 @@ class ExternalAfpProbeTest {
                     advances.put(cp, font.getStringBounds(glyph, context).getWidth());
             }
         }
-        return new io.github.carstenartur.afp.model.FontResource("SansSerif", charset, size, advances);
+        return new io.github.carstenartur.afp.model.FontResource(font.getFamily(java.util.Locale.ROOT), charset, size, advances);
     }
 }
