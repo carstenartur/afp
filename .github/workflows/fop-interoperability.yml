@@ -40,7 +40,7 @@ jobs:
         if: always()
         run: |
           test -s target/interoperability/basic.afp
-          mvn -B test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/diagnostic.log 2>&1 || {
+          mvn -B test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.assertFopBasic=true -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/diagnostic.log 2>&1 || {
             grep -E 'AFP diagnostic|AFP semantic|ERROR' target/interoperability/diagnostic.log || true
             exit 1
           }
