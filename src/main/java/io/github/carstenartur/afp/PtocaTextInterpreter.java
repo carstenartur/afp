@@ -94,6 +94,20 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
         baseline = next;
     }
 
+    @Override public void rule(boolean alongInline, int length, double width) throws IOException {
+        if (inline == null || baseline == null) throw new IOException("Rule requires explicit position");
+        if (length == 0 || width == 0) return;
+        // A stroke is centered by both renderers; PTOCA's current point is the rule edge.
+        double extent = length * (alongInline ? inlineScale : baselineScale);
+        double thickness = width * (alongInline ? baselineScale : inlineScale);
+        PageModel.Line line = alongInline
+                ? new PageModel.Line(inline, baseline + thickness / 2, inline + extent,
+                        baseline + thickness / 2, Math.abs(thickness), 0xff000000)
+                : new PageModel.Line(inline + thickness / 2, baseline, inline + thickness / 2,
+                        baseline + extent, Math.abs(thickness), 0xff000000);
+        addResolved(line);
+    }
+
     @Override public void transparentData(byte[] data) throws IOException {
         if (inline == null || baseline == null) {
             throw new IOException("Text requires explicit inline and baseline position");
@@ -130,6 +144,10 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
 
     private void addMark(PageModel.Text mark) {
         marks.add(mark);
+        addResolved(mark);
+    }
+
+    private void addResolved(PageModel.Mark mark) {
         resolved.add(orientation.equals(io.github.carstenartur.afp.model.Transform.IDENTITY) ? mark
                 : new PageModel.Positioned(mark,io.github.carstenartur.afp.model.GraphicsState.INITIAL.concatenate(orientation)));
     }

@@ -100,3 +100,32 @@ permitted authoritative sources; do not treat a substitute font as conformance.
 ## Java2D rendering hint experiment
 
 [CI run 51853690306](https://github.com/carstenartur/afp/actions/runs/51853690306), commit 146bb62: at 72 dpi, default Java2D ink IoU is 0.231675/0.214834 (pages 1/2). Explicit text antialiasing and fractional metrics together improve it to 0.404297/0.396947, absolute gains 0.172621/0.182113. Java CI and streaming load passed. Production defaults unchanged. Separate the two hints in a factorial experiment and benchmark equal workloads before choosing a production default; visual equivalence remains unproven.
+
+## FOP layout and image interoperability
+
+The interpreter accepts explicit PTOCA DIR/DBR rules, print-file-level inline IOCA
+image resources, and unrotated page-coordinate Include Object references with
+explicit object-area size and measurement units. The grammar recognizes the
+resource, image, text and environment envelopes rather than treating them as
+opaque fields. IOCA parameter framing is independent of IPD boundaries, and
+supports additive eight-bit grayscale and explicit eight-bit RGB components.
+The FOP fixture explicitly selects RGB for the RGB comparison and additionally
+exercises FOP's default grayscale output. Both compare image placement and
+the asymmetric pixel pattern against the independent PDF.
+
+References:
+- AFP Consortium PTOCA Reference, AFPC-0009-04, DIR/DBR and control sequence summary:
+  https://www.afpconsortium.org/uploads/1/1/8/4/118458708/ptoca-reference-04.pdf
+- MO:DCA Reference, AFPC-0004-10, resource groups, IOCA OEG, IOB and mapping options:
+  https://www.afpconsortium.org/uploads/1/1/8/4/118458708/modca-reference-10.pdf
+- IOCA Reference, edition 07, IDE Structure and image data:
+  https://www.afpconsortium.org/uploads/1/1/8/4/118458708/ioca-reference-07.pdf
+- FOP 2.11 AFP renderer configuration (default grayscale vs explicit color):
+  https://xmlgraphics.apache.org/fop/2.11/output.html
+
+This is not full AFP conformance: native FOCA glyph resources, additional
+resource types/scopes, nonidentity object orientations, additional mapping
+options and tiled/advanced IOCA formats remain outside this subset. The
+strict generated-font probe must fail with a typed unresolved-font error
+for the exact externally referenced resource; substitute font tests remain
+explicit diagnostics, not native FOCA rendering.

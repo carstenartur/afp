@@ -28,7 +28,7 @@ final class PageFontResources {
                         + (pair.section() == null || pair.section() == 0 ? "" : "/" + pair.section());
             };
             var resource=named.get(key);
-            if(resource==null) throw new IOException("Unresolved coded font: "+key);
+            if(resource==null) throw new UnresolvedFontException(key);
             if(local.putIfAbsent(entry.getKey(),resource)!=null)
                 throw new IOException("Duplicate local font mapping: "+entry.getKey());
         }

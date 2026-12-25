@@ -51,15 +51,11 @@ jobs:
           sha256sum target/interoperability/* | tee target/interoperability/SHA256SUMS
       - name: Probe generated AFP with our interpreter
         run: |
-          set +e
-          mvn -B surefire:test -Dtest=ExternalAfpProbeTest -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/probe.log 2>&1
-          result=$?
-          grep -E 'AFP field=|AFP descriptor=|AFP semantic status=|Tests run:|ERROR' target/interoperability/probe.log || true
-          echo "Probe exit code: $result"
-          if [ "$result" -ne 0 ]; then
-            grep -q "Unresolved coded font: C0H200B0/T1V10500" target/interoperability/probe.log || exit "$result"
-            echo "::warning::Known strict-mode gap: original FOP font resource unavailable"
-          fi
+          mvn -B surefire:test -Dtest=ExternalAfpProbeTest -Dafp.external.assertMissingFopFont=true -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/probe.log 2>&1 || {
+            cat target/interoperability/probe.log
+            exit 1
+          }
+          grep -E 'AFP strict missing resource verified|Tests run:' target/interoperability/probe.log
       - name: Diagnose subsequent compatibility gaps with substitute fonts
         if: always()
         run: |
@@ -136,8 +132,10 @@ jobs:
           mkdir -p "$root"
           cp src/test/resources/interoperability/fop-image.fo "$root/image.fo"
           python3 src/test/resources/interoperability/generate-reference-pattern.py "$root/reference-pattern.png"
+          cp src/test/resources/interoperability/fop-color.xconf "$root/color.xconf"
           cd "$root"
-          java -cp "$(cat "$RUNNER_TEMP/fop-runtime/classpath")" org.apache.fop.cli.Main -fo image.fo -afp image.afp
+          java -cp "$(cat "$RUNNER_TEMP/fop-runtime/classpath")" org.apache.fop.cli.Main -fo image.fo -afp gray.afp
+          java -cp "$(cat "$RUNNER_TEMP/fop-runtime/classpath")" org.apache.fop.cli.Main -c color.xconf -fo image.fo -afp image.afp
           java -cp "$(cat "$RUNNER_TEMP/fop-runtime/classpath")" org.apache.fop.cli.Main -fo image.fo -pdf image.pdf
           pdftoppm -r 72 -png image.pdf reference72
           pdfimages -list image.pdf > reference-images.txt
@@ -146,9 +144,15 @@ jobs:
             cat "$root/probe.log"
             exit 1
           }
+          mvn -B surefire:test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$root/gray.afp" -Dafp.external.rasterDirectory="$root/gray-raster" > "$root/gray-probe.log" 2>&1 || {
+            cat "$root/gray-probe.log"
+            exit 1
+          }
       - name: Compare independent image geometry and colors
         if: always()
-        run: python3 src/test/resources/interoperability/compare-image.py target/interoperability/image
+        run: |
+          python3 src/test/resources/interoperability/compare-image.py target/interoperability/image
+          python3 src/test/resources/interoperability/compare-image.py target/interoperability/image --gray
       - uses: actions/upload-artifact@v4
         if: always()
         with:

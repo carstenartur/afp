@@ -30,6 +30,10 @@ public final class PtocaReader {
         default void selectFont(int localId) throws IOException {
             throw new IOException("Local font selection unsupported by listener");
         }
+        /** Draws a rule without changing the presentation position. Width is in measurement units. */
+        default void rule(boolean inline, int length, double width) throws IOException {
+            throw new IOException("Rule drawing unsupported by listener");
+        }
         default void transparentData(byte[] data) throws IOException {}
         default void unknown(int function, byte[] parameters) throws IOException {
             throw new IOException("Unsupported PTOCA function: " + Integer.toHexString(function));
@@ -73,6 +77,14 @@ public final class PtocaReader {
                 case 0xf0 -> {
                     if (parameterLength != 1) throw new IOException("Invalid SCFL length");
                     listener.selectFont(Byte.toUnsignedInt(payload[parameterOffset]));
+                }
+                case 0xe4, 0xe6 -> {
+                    // PTOCA DIR/DBR: signed length, signed integral width plus fractional byte.
+                    if (parameterLength != 5) throw new IOException("Explicit rule width required");
+                    int ruleLength = (short) coordinate(payload, parameterOffset, 2);
+                    int wholeWidth = (short) coordinate(payload, parameterOffset + 2, 2);
+                    double width = wholeWidth + Byte.toUnsignedInt(payload[parameterOffset + 4]) / 256.0;
+                    listener.rule((function & 0xfe) == 0xe4, ruleLength, width);
                 }
                 case 0xda -> listener.transparentData(Arrays.copyOfRange(payload, parameterOffset, offset + length));
                 default -> listener.unknown(function, Arrays.copyOfRange(payload, parameterOffset, offset + length));

@@ -25,6 +25,18 @@ class ExternalAfpProbeTest {
         }
         fields.forEach((id, count) -> System.out.printf(java.util.Locale.ROOT,
                 "AFP field=%06x count=%d%n", id, count));
+        if (Boolean.getBoolean("afp.external.assertMissingFopFont")) {
+            try (var input = Files.newInputStream(file)) {
+                var error = org.junit.jupiter.api.Assertions.assertThrows(UnresolvedFontException.class,
+                        () -> new AfpPageReader().read(input, page ->
+                                org.junit.jupiter.api.Assertions.fail("Unexpected page without font resources")));
+                org.junit.jupiter.api.Assertions.assertTrue(java.util.Set.of(
+                        "C0H200B0/T1V10500", "C0H20000/T1V10500").contains(error.resourceName()),
+                        error.getMessage());
+                System.out.println("AFP strict missing resource verified: " + error.resourceName());
+            }
+            return;
+        }
         int[] pages = {0};
         boolean assertFopBasic = Boolean.getBoolean("afp.external.assertFopBasic");
         boolean assertLayout = Boolean.getBoolean("afp.external.assertLayout");
