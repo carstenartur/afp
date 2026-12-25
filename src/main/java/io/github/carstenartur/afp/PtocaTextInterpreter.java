@@ -12,6 +12,7 @@ import io.github.carstenartur.afp.render.PageModel;
 /** Explicitly configured initial text subset; no implicit font or code-page substitution. */
 public final class PtocaTextInterpreter implements PtocaReader.Listener {
     private Charset charset;
+    private java.nio.charset.CharsetDecoder decoder;
     private String fontFamily;
     private double fontSize;
     private final double inlineScale;
@@ -44,6 +45,7 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
         String fontFamily = font.family();
         double fontSize = font.size();
         this.charset = charset;
+        this.decoder = decoder(charset);
         this.fontFamily = Objects.requireNonNull(fontFamily);
         if (!Double.isFinite(fontSize) || fontSize <= 0 || !Double.isFinite(inlineScale)
                 || inlineScale <= 0 || !Double.isFinite(baselineScale) || baselineScale <= 0) {
@@ -63,7 +65,10 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
         var selected = localFonts.get(localId);
         if (selected == null) throw new IOException("Unresolved local font: " + localId);
         font = selected;
-        charset = selected.charset();
+        if (!charset.equals(selected.charset())) {
+            charset = selected.charset();
+            decoder = decoder(charset);
+        }
         fontFamily = selected.family();
         fontSize = selected.size();
     }
@@ -88,8 +93,7 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
         if (inline == null || baseline == null) {
             throw new IOException("Text requires explicit inline and baseline position");
         }
-        String text = charset.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(data)).toString();
+        String text = decoder.decode(ByteBuffer.wrap(data)).toString();
         var mark = new PageModel.Text(inline, baseline,text,fontFamily,fontSize,0xff000000);
         marks.add(mark);
         resolved.add(orientation.equals(io.github.carstenartur.afp.model.Transform.IDENTITY) ? mark
@@ -97,6 +101,11 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
         var advance = font.advance(text);
         inline = advance.isPresent() && Double.isFinite(inline + advance.getAsDouble())
                 ? inline + advance.getAsDouble() : null;
+    }
+
+    private static java.nio.charset.CharsetDecoder decoder(Charset charset) {
+        return charset.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT);
     }
 
     public List<PageModel.Text> marks() { return List.copyOf(marks); }
