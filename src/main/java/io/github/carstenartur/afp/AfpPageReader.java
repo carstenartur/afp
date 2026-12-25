@@ -63,7 +63,7 @@ public final class AfpPageReader implements DocumentReader {
                         }
                         case 0xd3a99b -> {
                             if (!inText) fail("Unexpected end presentation text");
-                            marks.addAll(text.marks());
+                            marks.addAll(text.resolvedMarks());
                             text = null;
                             inText = false;
                         }
