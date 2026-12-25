@@ -14,14 +14,30 @@ class PageStreamingLoadTest {
         var input = new GeneratedDocument(pages);
         int[] count = {0};
         var memory = ManagementFactory.getMemoryMXBean();
+        var pools = ManagementFactory.getMemoryPoolMXBeans().stream()
+                .filter(p -> p.getType() == java.lang.management.MemoryType.HEAP).toList();
+        pools.forEach(java.lang.management.MemoryPoolMXBean::resetPeakUsage);
         long before = memory.getHeapMemoryUsage().getUsed();
+        var threadBean = ManagementFactory.getThreadMXBean();
+        var allocation = threadBean instanceof com.sun.management.ThreadMXBean bean
+                && bean.isThreadAllocatedMemorySupported() && bean.isThreadAllocatedMemoryEnabled() ? bean : null;
+        long allocatedBefore = allocation == null ? -1 : allocation.getCurrentThreadAllocatedBytes();
         long start = System.nanoTime();
         new AfpPageReader().read(input, page -> {
             assertEquals(600.0, page.width());
             count[0]++;
         });
         long elapsed = System.nanoTime() - start;
+        long allocatedAfter = allocation == null ? -1 : allocation.getCurrentThreadAllocatedBytes();
         assertEquals(pages, count[0]);
+        for (var pool : pools) {
+            System.out.printf(java.util.Locale.ROOT, "AFP heapPool=%s peakUsed=%d%n",
+                    pool.getName(), pool.getPeakUsage().getUsed());
+        }
+        if (allocatedBefore >= 0 && allocatedAfter >= allocatedBefore) {
+            System.out.printf(java.util.Locale.ROOT, "AFP allocatedBytes=%d bytesPerPage=%.2f%n",
+                    allocatedAfter - allocatedBefore, (allocatedAfter - allocatedBefore) / (double) pages);
+        }
         System.out.printf(java.util.Locale.ROOT,
                 "AFP synthetic pages=%d elapsedMs=%.3f pagesPerSecond=%.1f heapBefore=%d heapAfter=%d%n",
                 pages, elapsed / 1e6, pages * 1e9 / elapsed, before, memory.getHeapMemoryUsage().getUsed());
