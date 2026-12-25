@@ -72,3 +72,7 @@ permitted authoritative sources; do not treat a substitute font as conformance.
 ## First complete diagnostic page traversal
 
 [CI run 51850568139](https://github.com/carstenartur/afp/actions/runs/51850568139), commit 1babf2d3ef4a3fba2a33ce379796c3a8f9e1243f: the generated two-page FOP document reports `AFP semantic status=accepted pages=2` with explicitly approximate AWT advances and unverified IBM500 substitution. Strict resource resolution still fails. Java CI passed; streaming load was cancelled. This establishes traversal of this fixture only, not text fidelity, rendering equivalence or AFP conformance.
+
+## Independent PDF word geometry baseline
+
+[CI run 51851476110](https://github.com/carstenartur/afp/actions/runs/51851476110), commit 91a3541: all 13 words match in order. First horizontal anchors differ by +0.008 pt on both pages. Page 1 maximum absolute horizontal error is 19.189 pt (last invoice word); page 2 maximum is 3.442 pt. Baseline minus PDF word bottom is -2.542 pt at both first anchors; these are different geometric quantities. Approximate AWT advances and unverified SVI semantics remain confounding factors. Do not treat successful traversal as layout equivalence. Next compare controlled Helvetica metrics and trace SVI parameters independently before changing production semantics.
