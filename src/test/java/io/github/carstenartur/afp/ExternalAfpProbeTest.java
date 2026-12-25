@@ -49,21 +49,7 @@ class ExternalAfpProbeTest {
                 pages[0]++;
                 if (raster != null) {
                     raster.render(page);
-                    var image = new java.awt.image.BufferedImage((int) Math.ceil(page.width()),
-                            (int) Math.ceil(page.height()), java.awt.image.BufferedImage.TYPE_INT_ARGB);
-                    var graphics = image.createGraphics();
-                    try {
-                        graphics.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING,
-                                java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                        graphics.setRenderingHint(java.awt.RenderingHints.KEY_FRACTIONALMETRICS,
-                                java.awt.RenderingHints.VALUE_FRACTIONALMETRICS_ON);
-                        new io.github.carstenartur.afp.render.Java2DRenderer(graphics).render(page);
-                    } finally {
-                        graphics.dispose();
-                    }
-                    if (!javax.imageio.ImageIO.write(image, "png", Path.of(rasterDirectory,
-                            "quality-" + pages[0] + ".png").toFile()))
-                        throw new IOException("PNG writer unavailable");
+                    RasterQualityExperiment.writeVariants(page, Path.of(rasterDirectory), pages[0]);
                 }
                 String svgDirectory = System.getProperty("afp.external.svgDirectory");
                 if (svgDirectory != null && assertFopBasic) {
