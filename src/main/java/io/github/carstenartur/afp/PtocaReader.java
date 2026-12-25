@@ -9,6 +9,9 @@ public final class PtocaReader {
     private PtocaReader() {}
 
     public interface Listener {
+        default void variableSpaceIncrement(int coordinate) throws IOException {
+            if (coordinate != 0) throw new IOException("Nonzero variable space increment unsupported");
+        }
         default void inlineMargin(int coordinate) throws IOException {
             throw new IOException("Inline margin unsupported by listener");
         }
@@ -56,7 +59,9 @@ public final class PtocaReader {
             int parameterOffset = offset + 2;
             int parameterLength = length - 2;
             switch (function & 0xfe) {
-                case 0xc4 -> listener.inlineMargin(coordinate(payload, parameterOffset, parameterLength));
+                case 0xc0 -> listener.inlineMargin(coordinate(payload, parameterOffset, parameterLength));
+                case 0xc4 -> listener.variableSpaceIncrement(coordinate(payload, parameterOffset, parameterLength));
+                case 0xf8 -> { /* NOP: parameter data is ignored by definition. */ }
                 case 0xc6 -> listener.absoluteInline(coordinate(payload, parameterOffset, parameterLength));
                 case 0xc8 -> listener.relativeInline((short) coordinate(payload, parameterOffset, parameterLength));
                 case 0xd2 -> listener.absoluteBaseline(coordinate(payload, parameterOffset, parameterLength));
