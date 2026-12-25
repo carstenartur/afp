@@ -10,7 +10,7 @@ public final class PtocaReader {
 
     public interface Listener {
         default void variableSpaceIncrement(int coordinate) throws IOException {
-            if (coordinate != 0) throw new IOException("Nonzero variable space increment unsupported");
+            if (coordinate != 0) throw new IOException("Nonzero variable space increment unsupported: " + coordinate);
         }
         default void inlineMargin(int coordinate) throws IOException {
             throw new IOException("Inline margin unsupported by listener");
