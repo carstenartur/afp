@@ -38,6 +38,12 @@ public final class Java2DRenderer implements PageRenderer {
                             graphics.draw(shape);
                         }
                     }
+                    case PageModel.Image image -> {
+                        var placement = new java.awt.geom.AffineTransform();
+                        placement.translate(image.x(), image.y());
+                        placement.scale(image.width()/image.pixelWidth(), image.height()/image.pixelHeight());
+                        graphics.drawImage(image.toBufferedImage(), placement, null);
+                    }
                     case PageModel.Positioned positioned -> {
                         var local = (Graphics2D) graphics.create();
                         try {
