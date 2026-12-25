@@ -35,7 +35,8 @@ class ExternalAfpProbeTest {
                 var first = DiagnosticFontFactory.diagnosticFont(charset, 12);
                 var second = DiagnosticFontFactory.diagnosticFont(charset, 10);
                 reader = new AfpPageReader(first, java.util.Map.of(), java.util.Map.of(
-                        "C0H200B0/T1V10500", first, "C0H20000/T1V10500", second));
+                        "C0H200B0/T1V10500", first, "C0H20000/T1V10500", second,
+                        "C0H200H0/T1V10500", DiagnosticFontFactory.diagnosticFont(charset, 18)));
                 System.out.println("AFP diagnostic substitute AWT fonts, approximate advances and unverified code page; not conformance evidence");
             }
             String rasterDirectory = System.getProperty("afp.external.rasterDirectory");
