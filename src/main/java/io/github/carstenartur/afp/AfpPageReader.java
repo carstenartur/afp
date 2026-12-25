@@ -68,6 +68,10 @@ public final class AfpPageReader implements DocumentReader {
                             try { page.descriptor(field); }
                             catch (IOException e) { throw new UncheckedIOException(e); }
                         }
+                        case 0xd3b19b -> {
+                            try { page.textDescriptor(field.body()); }
+                            catch (IOException e) { throw new UncheckedIOException(e); }
+                        }
                         case 0xd3ab8a -> {
                             if (!page.inEnvironment()) fail("Font mapping outside environment group");
                             try {
@@ -92,7 +96,7 @@ public final class AfpPageReader implements DocumentReader {
                         }
                         case 0xd3a89b -> {
                             if (font == null || !page.ready() || text != null || image != null) fail("Unsupported presentation text object");
-                            text = new TextObjectReader(font,page.geometry(),pageFonts);
+                            text = new TextObjectReader(font,page.textGeometry(),pageFonts);
                         }
                         case 0xd3ee9b -> {
                             if (text == null) fail("Unexpected presentation text data");
