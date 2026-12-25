@@ -35,3 +35,22 @@ Maintain two separate tracks:
 
 Unknown rights are not permission. Do not bypass access restrictions.
 Generated Apache FOP fixtures remain a separate reproducible test track.
+
+## First FOP interoperability failure
+
+[Diagnostic CI](https://github.com/carstenartur/afp/actions/runs/51847244819).
+The generated two-page document is structurally readable but rejected before
+the first page is delivered. MCF group bytes:
+
+```
+00220c028600c3f0c8f2f0f0c2f00c028500e3f1e5f1f0f5f0f00426000004240501
+00220c028600c3f0c8f2f0f0f0f00c028500e3f1e5f1f0f5f0f00426000004240502
+```
+
+PTD body: `0000096009600007c0000af60000`.
+
+The current MCF reader accepts only FQN type 0x84. The fixture uses
+types 0x86 and 0x85, triplet 0x26, and local identifier 0x24.
+Verify semantics against MO:DCA and PTOCA references before implementing
+typed mappings. Preserve character-set/code-page identity separately;
+do not silently substitute an arbitrary font or ignore unknown triplets.
