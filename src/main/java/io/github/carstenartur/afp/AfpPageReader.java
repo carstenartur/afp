@@ -40,6 +40,9 @@ public final class AfpPageReader implements DocumentReader {
                 private final java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> pageFonts = new java.util.HashMap<>();
                 private boolean inText;
                 private IocaImageReader image;
+                private ObjectAreaDescriptor areaDescriptor;
+                private ObjectAreaPosition areaPosition;
+                private boolean inObjectEnvironment, objectEnvironmentSeen, imageDataSeen;
                 private double inlineScale, baselineScale;
                 private boolean inPage;
                 private boolean inEnvironment;
@@ -85,15 +88,37 @@ public final class AfpPageReader implements DocumentReader {
                             if (!inPage || page == null || inEnvironment || inText || image != null)
                                 fail("Unexpected image object");
                             image = new IocaImageReader(16_000_000,true);
+                            areaDescriptor = null; areaPosition = null;
+                            inObjectEnvironment = false; objectEnvironmentSeen = false; imageDataSeen = false;
+                        }
+                        case 0xd3a8c7 -> {
+                            if (image == null || objectEnvironmentSeen || imageDataSeen) fail("Unexpected object environment");
+                            inObjectEnvironment = true; objectEnvironmentSeen = true;
+                        }
+                        case 0xd3a6c3 -> {
+                            if (!inObjectEnvironment || areaDescriptor != null) fail("Unexpected object area descriptor");
+                            try { areaDescriptor = ObjectAreaDescriptor.read(field.body()); }
+                            catch (IOException e) { throw new UncheckedIOException(e); }
+                        }
+                        case 0xd3acc3 -> {
+                            if (!inObjectEnvironment || areaPosition != null) fail("Unexpected object area position");
+                            try { areaPosition = ObjectAreaPosition.read(field.body()); }
+                            catch (IOException e) { throw new UncheckedIOException(e); }
+                        }
+                        case 0xd3a9c7 -> {
+                            if (!inObjectEnvironment || areaDescriptor == null || areaPosition == null)
+                                fail("Incomplete object environment");
+                            inObjectEnvironment = false;
                         }
                         case 0xd3eefb -> {
-                            if (image == null) fail("Image data outside image object");
+                            if (image == null || inObjectEnvironment) fail("Image data outside image content");
+                            imageDataSeen = true;
                             try { IocaParameterReader.read(field.body(),image); }
                             catch (IOException e) { throw new UncheckedIOException(e); }
                         }
                         case 0xd3a9fb -> {
-                            if (image == null) fail("Unexpected end image object");
-                            try { marks.add(image.finish(0,0)); }
+                            if (image == null || inObjectEnvironment) fail("Unexpected end image object");
+                            try { marks.add(areaDescriptor == null ? image.finish(0,0) : image.finish(areaDescriptor.resolve(areaPosition))); }
                             catch (IOException e) { throw new UncheckedIOException(e); }
                             image = null;
                         }
