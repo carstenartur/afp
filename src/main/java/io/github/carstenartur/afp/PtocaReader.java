@@ -9,6 +9,12 @@ public final class PtocaReader {
     private PtocaReader() {}
 
     public interface Listener {
+        default void variableSpaceIncrement(int coordinate) throws IOException {
+            if (coordinate != 0) throw new IOException("Nonzero variable space increment unsupported: " + coordinate);
+        }
+        default void inlineMargin(int coordinate) throws IOException {
+            throw new IOException("Inline margin unsupported by listener");
+        }
         default void absoluteInline(int coordinate) throws IOException {}
         default void relativeInline(int displacement) throws IOException {
             throw new IOException("Relative inline movement unsupported by listener");
@@ -23,6 +29,10 @@ public final class PtocaReader {
         }
         default void selectFont(int localId) throws IOException {
             throw new IOException("Local font selection unsupported by listener");
+        }
+        /** Draws a rule without changing the presentation position. Width is in measurement units. */
+        default void rule(boolean inline, int length, double width) throws IOException {
+            throw new IOException("Rule drawing unsupported by listener");
         }
         default void transparentData(byte[] data) throws IOException {}
         default void unknown(int function, byte[] parameters) throws IOException {
@@ -53,6 +63,9 @@ public final class PtocaReader {
             int parameterOffset = offset + 2;
             int parameterLength = length - 2;
             switch (function & 0xfe) {
+                case 0xc0 -> listener.inlineMargin(coordinate(payload, parameterOffset, parameterLength));
+                case 0xc4 -> listener.variableSpaceIncrement(coordinate(payload, parameterOffset, parameterLength));
+                case 0xf8 -> { /* NOP: parameter data is ignored by definition. */ }
                 case 0xc6 -> listener.absoluteInline(coordinate(payload, parameterOffset, parameterLength));
                 case 0xc8 -> listener.relativeInline((short) coordinate(payload, parameterOffset, parameterLength));
                 case 0xd2 -> listener.absoluteBaseline(coordinate(payload, parameterOffset, parameterLength));
@@ -64,6 +77,14 @@ public final class PtocaReader {
                 case 0xf0 -> {
                     if (parameterLength != 1) throw new IOException("Invalid SCFL length");
                     listener.selectFont(Byte.toUnsignedInt(payload[parameterOffset]));
+                }
+                case 0xe4, 0xe6 -> {
+                    // PTOCA DIR/DBR: signed length, signed integral width plus fractional byte.
+                    if (parameterLength != 5) throw new IOException("Explicit rule width required");
+                    int ruleLength = (short) coordinate(payload, parameterOffset, 2);
+                    int wholeWidth = (short) coordinate(payload, parameterOffset + 2, 2);
+                    double width = wholeWidth + Byte.toUnsignedInt(payload[parameterOffset + 4]) / 256.0;
+                    listener.rule((function & 0xfe) == 0xe4, ruleLength, width);
                 }
                 case 0xda -> listener.transparentData(Arrays.copyOfRange(payload, parameterOffset, offset + length));
                 default -> listener.unknown(function, Arrays.copyOfRange(payload, parameterOffset, offset + length));

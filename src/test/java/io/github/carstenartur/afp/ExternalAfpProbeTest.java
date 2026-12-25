@@ -1,0 +1,126 @@
+package io.github.carstenartur.afp;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.io.IOException;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+class ExternalAfpProbeTest {
+    @Test void inspectExternalDocument() throws IOException {
+        String source = System.getProperty("afp.external.file");
+        assumeTrue(source != null && !source.isBlank());
+        Path file = Path.of(source);
+        if (Files.size(file) > 64L * 1024 * 1024) throw new IOException("Probe file too large");
+        var fields = new java.util.TreeMap<Integer, Integer>();
+        try (var input = Files.newInputStream(file)) {
+            StructuredField field;
+            while ((field = StructuredField.read(input)) != null) {
+                fields.merge(field.identifier(), 1, Integer::sum);
+                if (Boolean.getBoolean("afp.external.generatedDiagnostics")
+                        && (field.identifier() == 0xd3ab8a || field.identifier() == 0xd3b19b))
+                    System.out.printf(java.util.Locale.ROOT, "AFP descriptor=%06x hex=%s%n",
+                            field.identifier(), java.util.HexFormat.of().formatHex(field.body()));
+            }
+        }
+        fields.forEach((id, count) -> System.out.printf(java.util.Locale.ROOT,
+                "AFP field=%06x count=%d%n", id, count));
+        if (Boolean.getBoolean("afp.external.assertMissingFopFont")) {
+            try (var input = Files.newInputStream(file)) {
+                var error = org.junit.jupiter.api.Assertions.assertThrows(UnresolvedFontException.class,
+                        () -> new AfpPageReader().read(input, page ->
+                                org.junit.jupiter.api.Assertions.fail("Unexpected page without font resources")));
+                org.junit.jupiter.api.Assertions.assertTrue(java.util.Set.of(
+                        "C0H200B0/T1V10500", "C0H20000/T1V10500").contains(error.resourceName()),
+                        error.getMessage());
+                System.out.println("AFP strict missing resource verified: " + error.resourceName());
+            }
+            return;
+        }
+        int[] pages = {0};
+        boolean assertFopBasic = Boolean.getBoolean("afp.external.assertFopBasic");
+        boolean assertLayout = Boolean.getBoolean("afp.external.assertLayout");
+        try (var input = Files.newInputStream(file)) {
+            AfpPageReader reader = new AfpPageReader();
+            if (Boolean.getBoolean("afp.external.diagnosticFonts")) {
+                var charset = java.nio.charset.Charset.forName("IBM500");
+                var first = DiagnosticFontFactory.diagnosticFont(charset, 12);
+                var second = DiagnosticFontFactory.diagnosticFont(charset, 10);
+                reader = new AfpPageReader(first, java.util.Map.of(), java.util.Map.of(
+                        "C0H200B0/T1V10500", first, "C0H20000/T1V10500", second,
+                        "C0H200H0/T1V10500", DiagnosticFontFactory.diagnosticFont(charset, 18)));
+                System.out.println("AFP diagnostic substitute AWT fonts, approximate advances and unverified code page; not conformance evidence");
+            }
+            String rasterDirectory = System.getProperty("afp.external.rasterDirectory");
+            io.github.carstenartur.afp.render.RasterRenderSession raster = rasterDirectory != null
+                    ? new io.github.carstenartur.afp.render.RasterRenderSession(4_000_000, image -> {
+                        Path directory = Path.of(rasterDirectory);
+                        Files.createDirectories(directory);
+                        if (!javax.imageio.ImageIO.write(image, "png", directory.resolve("page-" + pages[0] + ".png").toFile()))
+                            throw new IOException("PNG writer unavailable");
+                    }) : null;
+            reader.read(input, page -> {
+                pages[0]++;
+                if (assertLayout) LayoutFixtureAssertions.verify(page, pages[0]);
+                if (raster != null) {
+                    raster.render(page);
+                    RasterQualityExperiment.writeVariants(page, Path.of(rasterDirectory), pages[0]);
+                }
+                String svgDirectory = System.getProperty("afp.external.svgDirectory");
+                if (svgDirectory != null) {
+                    Path directory = Path.of(svgDirectory);
+                    Files.createDirectories(directory);
+                    try (var writer = Files.newBufferedWriter(directory.resolve("page-" + pages[0] + ".svg"))) {
+                        new io.github.carstenartur.afp.render.SvgRenderer(writer).render(page);
+                    }
+                }
+                if (assertFopBasic) {
+                org.junit.jupiter.api.Assertions.assertEquals(595.276, page.width(), 0.6, "A4 width in points");
+                org.junit.jupiter.api.Assertions.assertEquals(841.890, page.height(), 0.6, "A4 height in points");
+                var words = new java.util.ArrayList<String>();
+                for (var mark : page.marks()) {
+                    var base = mark instanceof io.github.carstenartur.afp.render.PageModel.Positioned positioned ? positioned.mark() : mark;
+                    if (base instanceof io.github.carstenartur.afp.render.PageModel.Text text) words.add(text.value());
+                }
+                String actual = String.join(" ", words).replaceAll("\\s+", " ");
+                switch (pages[0]) {
+                    case 1 -> {
+                        org.junit.jupiter.api.Assertions.assertTrue(actual.contains("AFP interoperability reference"), actual);
+                        org.junit.jupiter.api.Assertions.assertTrue(actual.contains("Invoice 001 - quantity 2 - amount 12.34"), actual);
+                    }
+                    case 2 -> org.junit.jupiter.api.Assertions.assertTrue(actual.contains("Second page"), actual);
+                    default -> org.junit.jupiter.api.Assertions.fail("Unexpected page " + pages[0]);
+                }
+                }
+                if (Boolean.getBoolean("afp.external.generatedDiagnostics")) {
+                    System.out.printf(java.util.Locale.ROOT,
+                            "AFP page=%d width=%.3f height=%.3f marks=%d%n",
+                            pages[0], page.width(), page.height(), page.marks().size());
+                    for (var mark : page.marks()) {
+                        var base = mark instanceof io.github.carstenartur.afp.render.PageModel.Positioned positioned
+                                ? positioned.mark() : mark;
+                        if (base instanceof io.github.carstenartur.afp.render.PageModel.Image image)
+                            System.out.printf(java.util.Locale.ROOT,
+                                    "AFP image x=%.3f y=%.3f width=%.3f height=%.3f pixels=%dx%d%n",
+                                    image.x(), image.y(), image.width(), image.height(),
+                                    image.pixelWidth(), image.pixelHeight());
+                        if (base instanceof io.github.carstenartur.afp.render.PageModel.Line line)
+                            System.out.printf(java.util.Locale.ROOT,
+                                    "AFP line x1=%.3f y1=%.3f x2=%.3f y2=%.3f width=%.3f%n",
+                                    line.x1(), line.y1(), line.x2(), line.y2(), line.width());
+                        if (base instanceof io.github.carstenartur.afp.render.PageModel.Text text)
+                            System.out.printf(java.util.Locale.ROOT,
+                                    "AFP text x=%.3f y=%.3f size=%.3f value=%s%n",
+                                    text.x(), text.y(), text.size(), text.value());
+                    }
+                }
+            });
+            System.out.println("AFP semantic status=accepted pages=" + pages[0]);
+            if (assertFopBasic || assertLayout) org.junit.jupiter.api.Assertions.assertEquals(2, pages[0]);
+        } catch (IOException e) {
+            System.out.println("AFP semantic status=rejected pages=" + pages[0]
+                    + " exception=" + e.getClass().getSimpleName());
+            throw e;
+        }
+    }
+}

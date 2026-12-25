@@ -12,9 +12,24 @@ import io.github.carstenartur.afp.internal.ModcaParserBaseListener;
 /** Streaming parser for the initial document/page structural subset. */
 public final class AfpParser {
     public void parse(InputStream input, AfpListener listener) throws IOException {
+        parse(input, listener, Mode.DOCUMENT);
+    }
+
+    /** Parse standalone CPC/CPI sequences using the same streaming grammar infrastructure. */
+    public void parseCodePageFields(InputStream input, AfpListener listener) throws IOException {
+        parse(input, listener, Mode.CODE_PAGE_FIELDS);
+    }
+
+    public void parseCodePageResource(InputStream input, AfpListener listener) throws IOException {
+        parse(input, listener, Mode.CODE_PAGE_RESOURCE);
+    }
+
+    private enum Mode { DOCUMENT, CODE_PAGE_FIELDS, CODE_PAGE_RESOURCE }
+
+    private void parse(InputStream input, AfpListener listener, Mode mode) throws IOException {
         Objects.requireNonNull(input);
         Objects.requireNonNull(listener);
-        var source = new Fields(input);
+        var source = new Fields(input, mode != Mode.DOCUMENT);
         var parser = new ModcaParser(new UnbufferedTokenStream<Token>(source));
         parser.setBuildParseTree(false);
         parser.removeErrorListeners();
@@ -38,11 +53,15 @@ public final class AfpParser {
             }
         });
         try {
-            parser.stream();
+            switch (mode) {
+                case DOCUMENT -> parser.stream();
+                case CODE_PAGE_FIELDS -> parser.codePageFields();
+                case CODE_PAGE_RESOURCE -> parser.codePageResource();
+            }
         } catch (UncheckedIOException e) {
             throw e.getCause();
         } catch (org.antlr.v4.runtime.misc.ParseCancellationException e) {
-            throw new IOException("Invalid AFP document/page structure", e);
+            throw new IOException("Invalid AFP structure: " + mode + "", e);
         }
     }
 
@@ -58,18 +77,50 @@ public final class AfpParser {
     private static final class Fields implements TokenSource {
         private final InputStream input;
         private TokenFactory<?> factory = CommonTokenFactory.DEFAULT;
-        Fields(InputStream input) { this.input = input; }
+        private final boolean codePage;
+        Fields(InputStream input, boolean codePage) { this.input = input; this.codePage = codePage; }
         @Override public Token nextToken() {
             try {
                 var field = StructuredField.read(input);
                 if (field == null) return new CommonToken(Token.EOF, "<EOF>");
-                int type = switch (field.identifier()) {
+                int type = codePage ? switch (field.identifier()) {
+                    case 0xd3a887 -> ModcaParser.BCP;
+                    case 0xd3a687 -> ModcaParser.CPD;
+                    case 0xd3a987 -> ModcaParser.ECP;
+                    case 0xd3a787 -> ModcaParser.CPC;
+                    case 0xd38c87 -> ModcaParser.CPI;
+                    default -> ModcaParser.OTHER;
+                } : switch (field.identifier()) {
                     case 0xd3a8a8 -> ModcaParser.BDT;
                     case 0xd3a9a8 -> ModcaParser.EDT;
                     case 0xd3a8ad -> ModcaParser.BNG;
                     case 0xd3a9ad -> ModcaParser.ENG;
                     case 0xd3a8af -> ModcaParser.BPG;
                     case 0xd3a9af -> ModcaParser.EPG;
+                    case 0xd3a8c6 -> ModcaParser.BRG;
+                    case 0xd3a9c6 -> ModcaParser.ERG;
+                    case 0xd3a8ce -> ModcaParser.BRS;
+                    case 0xd3a9ce -> ModcaParser.ERS;
+                    case 0xd3a8c9 -> ModcaParser.BAG;
+                    case 0xd3a9c9 -> ModcaParser.EAG;
+                    case 0xd3a89b -> ModcaParser.BPT;
+                    case 0xd3a99b -> ModcaParser.EPT;
+                    case 0xd3ee9b -> ModcaParser.PTX;
+                    case 0xd3a8fb -> ModcaParser.BIM;
+                    case 0xd3a9fb -> ModcaParser.EIM;
+                    case 0xd3eefb -> ModcaParser.IPD;
+                    case 0xd3a8c7 -> ModcaParser.BOG;
+                    case 0xd3a9c7 -> ModcaParser.EOG;
+                    case 0xd3afc3 -> ModcaParser.IOB;
+                    case 0xd3a6af -> ModcaParser.PGD;
+                    case 0xd3b19b -> ModcaParser.PTD;
+                    case 0xd3ab8a -> ModcaParser.MCF;
+                    case 0xd3a66b -> ModcaParser.OBD;
+                    case 0xd3a6c3 -> ModcaParser.OBD;
+                    case 0xd3ac6b -> ModcaParser.OBP;
+                    case 0xd3acc3 -> ModcaParser.OBP;
+                    case 0xd3abfb -> ModcaParser.MIO;
+                    case 0xd3a6fb -> ModcaParser.IDD;
                     default -> ModcaParser.OTHER;
                 };
                 return new FieldToken(type, field);

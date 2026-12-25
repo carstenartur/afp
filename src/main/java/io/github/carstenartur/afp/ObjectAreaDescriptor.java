@@ -7,10 +7,16 @@ import io.github.carstenartur.afp.model.ObjectArea;
 public record ObjectAreaDescriptor(int xUnits,int yUnits,int width,int height) {
     public static ObjectAreaDescriptor read(byte[] body) throws IOException {
         int x=0,y=0,w=0,h=0;
+        boolean identifierSeen=false;
         for(int p=0;p<body.length;) {
             int n=Byte.toUnsignedInt(body[p]);
             if(n<2 || n>body.length-p) throw new IOException("Invalid OAD triplet length");
             switch(Byte.toUnsignedInt(body[p+1])) {
+                case 0x43 -> {
+                    if (n!=3 || identifierSeen || body[p+2]!=1)
+                        throw new IOException("Unsupported object area identifier");
+                    identifierSeen=true;
+                }
                 case 0x4b -> {
                     if(n!=8 || x!=0 || body[p+2]!=0 || body[p+3]!=0)
                         throw new IOException("Unsupported measurement units");

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fo:root xmlns:fo="http://www.w3.org/1999/XSL/Format">
+  <fo:layout-master-set>
+    <fo:simple-page-master master-name="a4" page-width="210mm" page-height="297mm" margin="20mm">
+      <fo:region-body/>
+    </fo:simple-page-master>
+  </fo:layout-master-set>
+  <fo:page-sequence master-reference="a4">
+    <fo:flow flow-name="xsl-region-body" font-family="Helvetica" font-size="12pt">
+      <fo:block>Image reference</fo:block>
+      <fo:block space-before="12pt">
+        <fo:external-graphic src="url('reference-pattern.png')" content-width="72pt" content-height="48pt" scaling="non-uniform"/>
+      </fo:block>
+      <fo:block space-before="12pt" start-indent="24pt">
+        <fo:external-graphic src="url('reference-pattern.png')" content-width="144pt" content-height="96pt" scaling="non-uniform"/>
+      </fo:block>
+    </fo:flow>
+  </fo:page-sequence>
+</fo:root>

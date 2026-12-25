@@ -8,7 +8,8 @@ public record ObjectAreaPosition(int x,int y) {
         if(body.length!=24 || Byte.toUnsignedInt(body[0])!=1 || Byte.toUnsignedInt(body[1])!=23)
             throw new IOException("Unsupported object area position group");
         // Preserve only the explicit offset subset; other placement attributes require interpretation.
-        for(int i=8;i<body.length;i++) if(body[i]!=0)
+        boolean standardIdentity = body[10]==0x2d && body[21]==0x2d;
+        for(int i=8;i<body.length;i++) if(body[i]!=(standardIdentity && (i==10 || i==21)?0x2d:0))
             throw new IOException("Unsupported object area placement attributes");
         return new ObjectAreaPosition(signed24(body,2),signed24(body,5));
     }

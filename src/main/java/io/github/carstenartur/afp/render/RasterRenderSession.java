@@ -13,12 +13,32 @@ public final class RasterRenderSession implements PageRenderer {
         void accept(BufferedImage image) throws IOException;
     }
 
+    /** Explicit text rendering policy; DEFAULT preserves existing device defaults. */
+    public enum TextQuality {
+        DEFAULT, ANTIALIAS, FRACTIONAL, QUALITY;
+
+        void apply(java.awt.Graphics2D graphics) {
+            if (this == ANTIALIAS || this == QUALITY)
+                graphics.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING,
+                        java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            if (this == FRACTIONAL || this == QUALITY)
+                graphics.setRenderingHint(java.awt.RenderingHints.KEY_FRACTIONALMETRICS,
+                        java.awt.RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+        }
+    }
+
+    private final TextQuality textQuality;
     private final Receiver receiver;
     private final long maxPixels;
     private BufferedImage buffer;
     private boolean active;
 
     public RasterRenderSession(long maxPixels, Receiver receiver) {
+        this(maxPixels, TextQuality.DEFAULT, receiver);
+    }
+
+    public RasterRenderSession(long maxPixels, TextQuality textQuality, Receiver receiver) {
+        this.textQuality = Objects.requireNonNull(textQuality);
         if (maxPixels <= 0) throw new IllegalArgumentException("Invalid pixel limit");
         this.maxPixels = maxPixels;
         this.receiver = Objects.requireNonNull(receiver);
@@ -38,6 +58,7 @@ public final class RasterRenderSession implements PageRenderer {
                 graphics.setComposite(AlphaComposite.Clear);
                 graphics.fillRect(0, 0, width, height);
                 graphics.setComposite(AlphaComposite.SrcOver);
+                textQuality.apply(graphics);
                 new Java2DRenderer(graphics).render(page);
             } finally {
                 graphics.dispose();

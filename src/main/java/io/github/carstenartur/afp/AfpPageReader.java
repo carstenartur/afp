@@ -35,17 +35,26 @@ public final class AfpPageReader implements DocumentReader {
                          java.util.Map<String,io.github.carstenartur.afp.model.FontResource> namedFonts,
                          io.github.carstenartur.afp.model.DocumentLimits limits) {
         this.limits=java.util.Objects.requireNonNull(limits);
-        this.font = java.util.Objects.requireNonNull(font);
+        this.font = font;
         this.namedFonts = java.util.Map.copyOf(namedFonts);
         this.localFonts = java.util.Map.copyOf(localFonts);
         for (int id : this.localFonts.keySet()) {
             if (id < 1 || id > 254) throw new IllegalArgumentException("Invalid local font ID");
         }
     }
+    /** Strict reader with explicit resource mappings and no initial font. */
+    public static AfpPageReader withFontResources(
+            java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> localFonts,
+            java.util.Map<String,io.github.carstenartur.afp.model.FontResource> namedFonts,
+            io.github.carstenartur.afp.model.DocumentLimits limits) {
+        return new AfpPageReader(null, localFonts, namedFonts, limits);
+    }
+
     @Override public void read(InputStream input, PageRenderer receiver) throws IOException {
         try {
             new AfpParser().parse(input, new AfpListener() {
                 private final io.github.carstenartur.afp.model.DocumentBudget budget = limits.newBudget();
+                private final ExternalImageResources resources = new ExternalImageResources(budget);
                 private final PageEnvironment page = new PageEnvironment();
                 private TextObjectReader text;
                 private final java.util.ArrayList<PageModel.Mark> marks = new java.util.ArrayList<>();
@@ -56,6 +65,11 @@ public final class AfpPageReader implements DocumentReader {
                 }
                 @Override public void field(StructuredField field) {
                     if (field.flags() != 0) fail("Unsupported structured field flags");
+                    if (resources.active() || field.identifier()==0xd3a8c6) {
+                        try { resources.field(field); }
+                        catch (IOException e) { throw new UncheckedIOException(e); }
+                        return;
+                    }
                     switch (field.identifier()) {
                         case 0xd3a8a8, 0xd3a9a8, 0xd3a8ad, 0xd3a9ad, 0xd3a8af, 0xd3a9af, 0xd3eeee -> { }
                         case 0xd3a8c9 -> {
@@ -66,6 +80,10 @@ public final class AfpPageReader implements DocumentReader {
                         }
                         case 0xd3a6af -> {
                             try { page.descriptor(field); }
+                            catch (IOException e) { throw new UncheckedIOException(e); }
+                        }
+                        case 0xd3b19b -> {
+                            try { page.textDescriptor(field.body()); }
                             catch (IOException e) { throw new UncheckedIOException(e); }
                         }
                         case 0xd3ab8a -> {
@@ -79,7 +97,7 @@ public final class AfpPageReader implements DocumentReader {
                                 fail("Unexpected image object");
                             image = new ImageObjectReader(budget);
                         }
-                        case 0xd3a8c7, 0xd3a6c3, 0xd3acc3, 0xd3a9c7, 0xd3eefb, 0xd3a9fb -> {
+                        case 0xd3a8c7, 0xd3a6c3, 0xd3acc3, 0xd3a66b, 0xd3ac6b, 0xd3abfb, 0xd3a6fb, 0xd3a9c7, 0xd3eefb, 0xd3a9fb -> {
                             if (image == null) fail("Field outside image object");
                             try {
                                 if (field.identifier() == 0xd3a9fb) {
@@ -90,9 +108,14 @@ public final class AfpPageReader implements DocumentReader {
                                 }
                             } catch (IOException e) { throw new UncheckedIOException(e); }
                         }
+                        case 0xd3afc3 -> {
+                            if(!page.ready() || text!=null || image!=null) fail("Unexpected image include");
+                            try { marks.add(resources.include(ImageInclude.read(field.body(),page.geometry()))); }
+                            catch(IOException e) { throw new UncheckedIOException(e); }
+                        }
                         case 0xd3a89b -> {
-                            if (font == null || !page.ready() || text != null || image != null) fail("Unsupported presentation text object");
-                            text = new TextObjectReader(font,page.geometry(),pageFonts);
+                            if (!page.ready() || text != null || image != null) fail("Unsupported presentation text object");
+                            text = new TextObjectReader(font,page.textGeometry(),pageFonts);
                         }
                         case 0xd3ee9b -> {
                             if (text == null) fail("Unexpected presentation text data");

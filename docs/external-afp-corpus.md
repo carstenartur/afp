@@ -1,0 +1,131 @@
+# External AFP corpus
+
+Candidate sources (public access does not imply redistribution permission):
+
+- https://fileformats.archiveteam.org/wiki/AFP — linked zipped AFP sample.
+- https://readafp.com/inspect-sample/goca_demo — GOCA example, 677 bytes, 31 fields.
+- https://readafp.com/inspect-sample/overlay_demo — overlay example, 716 bytes, 21 fields.
+- https://github.com/yan74/afplib — samples and test data candidates.
+- https://github.com/afpdev/alpheusafpparser — test_dir candidate; repository GPL-3.0.
+- https://www.afpconsortium.org/freeafptools.html — independent tools directory.
+
+Before importing each binary, establish exact source URL and revision, fixture-specific
+license, SHA-256, expected page count and supported feature categories. Do not copy
+fixtures of uncertain provenance into the repository. Keep external downloads
+opt-in, bounded and checksum-verified. Record parser rejection separately from
+rendering differences; never silently skip unsupported content.
+
+Apache FOP generated fixtures complement rather than replace existing public files.
+No external binary has yet been imported or validated.
+
+## Fixture admission policy
+
+Maintain two separate tracks:
+
+1. Permanent regression corpus: admit only files with verified fixture-specific
+   redistribution rights compatible with this repository. Preserve notices,
+   attribution, source revision and checksum. Repository-level licensing alone
+   is insufficient where sample provenance is unclear.
+2. One-off external compatibility evaluation: use lawfully obtained files only
+   where applicable terms permit testing. Non-MIT licensing alone is not a
+   reason to exclude a file from this track. Do not commit the binaries, publish
+   their rendered contents, upload them to CI artifacts, or add automatic CI
+   downloads without separate permission. Record only permitted metadata,
+   feature coverage, error categories and aggregate results.
+
+Unknown rights are not permission. Do not bypass access restrictions.
+Generated Apache FOP fixtures remain a separate reproducible test track.
+
+## First FOP interoperability failure
+
+[Diagnostic CI](https://github.com/carstenartur/afp/actions/runs/51847244819).
+The generated two-page document is structurally readable but rejected before
+the first page is delivered. MCF group bytes:
+
+```
+00220c028600c3f0c8f2f0f0c2f00c028500e3f1e5f1f0f5f0f00426000004240501
+00220c028600c3f0c8f2f0f0f0f00c028500e3f1e5f1f0f5f0f00426000004240502
+```
+
+PTD body: `0000096009600007c0000af60000`.
+
+The current MCF reader accepts only FQN type 0x84. The fixture uses
+types 0x86 and 0x85, triplet 0x26, and local identifier 0x24.
+Verify semantics against MO:DCA and PTOCA references before implementing
+typed mappings. Preserve character-set/code-page identity separately;
+do not silently substitute an arbitrary font or ignore unknown triplets.
+
+## Typed mapping milestone
+
+[CI evidence](https://github.com/carstenartur/afp/actions/runs/51848050888)
+at revision 0702e1f3cac439b13f3f953191f45606fca7b82b:
+the generated document now reaches explicit resource lookup and fails with
+`Unresolved coded font: C0H200B0/T1V10500`, rather than rejecting the
+mapping syntax. Java CI and streaming load passed. No page was delivered.
+Next: establish actual code page mapping and character-set metrics from
+permitted authoritative sources; do not treat a substitute font as conformance.
+
+## Diagnostic progression
+
+[CI run](https://github.com/carstenartur/afp/actions/runs/51849271149): strict resource resolution still rejects missing fonts. The explicitly non-conformant substitute-font probe advances to unsupported field D3B19B (PTD). Neither probe delivers a page. Implement PTD semantics against the specification rather than ignoring the field. The generated PTD body is recorded above.
+
+## First complete diagnostic page traversal
+
+[CI run 51850568139](https://github.com/carstenartur/afp/actions/runs/51850568139), commit 1babf2d3ef4a3fba2a33ce379796c3a8f9e1243f: the generated two-page FOP document reports `AFP semantic status=accepted pages=2` with explicitly approximate AWT advances and unverified IBM500 substitution. Strict resource resolution still fails. Java CI passed; streaming load was cancelled. This establishes traversal of this fixture only, not text fidelity, rendering equivalence or AFP conformance.
+
+## Independent PDF word geometry baseline
+
+[CI run 51851476110](https://github.com/carstenartur/afp/actions/runs/51851476110), commit 91a3541: all 13 words match in order. First horizontal anchors differ by +0.008 pt on both pages. Page 1 maximum absolute horizontal error is 19.189 pt (last invoice word); page 2 maximum is 3.442 pt. Baseline minus PDF word bottom is -2.542 pt at both first anchors; these are different geometric quantities. Approximate AWT advances and unverified SVI semantics remain confounding factors. Do not treat successful traversal as layout equivalence. Next compare controlled Helvetica metrics and trace SVI parameters independently before changing production semantics.
+
+## Controlled substitute font experiment
+
+[CI run 51851725946](https://github.com/carstenartur/afp/actions/runs/51851725946), commit 9845c6d: Java resolved Liberation Sans explicitly. Both pages passed diagnostic content checks. Reconstructing PDF anchors from baseline positions and logged deltas gives maximum absolute horizontal errors of approximately 0.532 pt on page 1 and 0.021 pt on page 2, versus 19.189 and 3.442 pt with logical SansSerif. This is a roughly 97.2% reduction in worst error, without production interpreter changes. Values are reconstructed from rounded logs; direct automated comparison remains to be added. Substitute metrics and IBM500 are not proof of original AFP resource fidelity.
+
+## Automated horizontal geometry gate confirmed
+
+[CI run 51851990230](https://github.com/carstenartur/afp/actions/runs/51851990230), commit 13eeda6: direct automated PDF comparison confirms maximum absolute horizontal errors of 19.189/3.442 pt (SansSerif) and 0.532/0.021 pt (Liberation Sans), pages 1/2 respectively. All 13 words pass the 1 pt gate with Liberation Sans. Java CI and streaming load passed. Strict font resolution remains unresolved. This supersedes the earlier reconstructed estimates, not the stated conformance limitations.
+
+## Independent baseline geometry gate confirmed
+
+[CI run 51852348079](https://github.com/carstenartur/afp/actions/runs/51852348079), commit c071f1a: MuPDF character-origin comparison confirms maximum absolute baseline errors of 0.147 pt (page 1) and 0.058 pt (page 2). Horizontal maxima remain 0.532/0.021 pt. All 13 words pass both 1 pt gates with Liberation Sans; Java CI passed. Strict original font resolution still fails. This is diagnostic geometric agreement for the generated fixture, not visual equivalence or general AFP conformance.
+
+## SVG visual comparison baseline
+
+[CI run 51852791109](https://github.com/carstenartur/afp/actions/runs/51852791109), commit 2eb8e1a: PDF and SVG raster dimensions match exactly at 1191 x 1684 pixels (144 dpi). Page 1: 4608/2005644 differing luminance pixels, ink IoU 0.709302, reference bounds (113,115,460,163), SVG bounds (113,116,459,163). Page 2: 1195/2005644 differing luminance pixels, ink IoU 0.643113, reference bounds (114,115,254,138), SVG bounds (114,116,254,139). All bounding box edges differ by at most one pixel. Java CI and streaming load passed. These metrics do not establish visual equivalence; inspect generated crops and isolate rasterizer/font differences before setting a pixel-level quality gate.
+
+## Common final rasterizer experiment and backend inventory
+
+[CI run 51853162047](https://github.com/carstenartur/afp/actions/runs/51853162047): SVG converted to PDF by librsvg and rasterized by Poppler at 144 dpi gives ink IoU 0.722496 (page 1) and 0.961580 (page 2), versus 0.709302 and 0.643113 with direct SVG rasterization. The conversion changes more than the final rasterizer alone, so this is not a pure causal isolation. Production rendering source inventory identifies SvgRenderer, Java2DRenderer and RasterRenderSession; no dedicated PDF renderer is listed. Do not describe the librsvg PDF conversion as a native AFP PDF backend.
+
+## Java2D rendering hint experiment
+
+[CI run 51853690306](https://github.com/carstenartur/afp/actions/runs/51853690306), commit 146bb62: at 72 dpi, default Java2D ink IoU is 0.231675/0.214834 (pages 1/2). Explicit text antialiasing and fractional metrics together improve it to 0.404297/0.396947, absolute gains 0.172621/0.182113. Java CI and streaming load passed. Production defaults unchanged. Separate the two hints in a factorial experiment and benchmark equal workloads before choosing a production default; visual equivalence remains unproven.
+
+## FOP layout and image interoperability
+
+The interpreter accepts explicit PTOCA DIR/DBR rules, print-file-level inline IOCA
+image resources, and unrotated page-coordinate Include Object references with
+explicit object-area size and measurement units. The grammar recognizes the
+resource, image, text and environment envelopes rather than treating them as
+opaque fields. IOCA parameter framing is independent of IPD boundaries, and
+supports additive eight-bit grayscale and explicit eight-bit RGB components.
+The FOP fixture explicitly selects RGB for the RGB comparison and additionally
+exercises FOP's default grayscale output. Both compare image placement and
+the asymmetric pixel pattern against the independent PDF.
+
+References:
+- AFP Consortium PTOCA Reference, AFPC-0009-04, DIR/DBR and control sequence summary:
+  https://www.afpconsortium.org/uploads/1/1/8/4/118458708/ptoca-reference-04.pdf
+- MO:DCA Reference, AFPC-0004-10, resource groups, IOCA OEG, IOB and mapping options:
+  https://www.afpconsortium.org/uploads/1/1/8/4/118458708/modca-reference-10.pdf
+- IOCA Reference, edition 07, IDE Structure and image data:
+  https://www.afpconsortium.org/uploads/1/1/8/4/118458708/ioca-reference-07.pdf
+- FOP 2.11 AFP renderer configuration (default grayscale vs explicit color):
+  https://xmlgraphics.apache.org/fop/2.11/output.html
+
+This is not full AFP conformance: native FOCA glyph resources, additional
+resource types/scopes, nonidentity object orientations, additional mapping
+options and tiled/advanced IOCA formats remain outside this subset. The
+strict generated-font probe must fail with a typed unresolved-font error
+for the exact externally referenced resource; substitute font tests remain
+explicit diagnostics, not native FOCA rendering.

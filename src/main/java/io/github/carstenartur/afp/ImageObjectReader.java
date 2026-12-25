@@ -8,6 +8,7 @@ import io.github.carstenartur.afp.render.PageModel;
 final class ImageObjectReader {
     private final IocaImageReader image = new IocaImageReader(16_000_000, true);
     private final ObjectEnvironment environment = new ObjectEnvironment();
+    private final IocaParameterReader.Stream parameters = new IocaParameterReader.Stream(image);
 
     ImageObjectReader(DocumentBudget budget) {
         image.documentBudget(budget);
@@ -16,19 +17,24 @@ final class ImageObjectReader {
     void field(StructuredField field) throws IOException {
         switch (field.identifier()) {
             case 0xd3a8c7 -> environment.begin();
-            case 0xd3a6c3 -> environment.descriptor(field.body());
-            case 0xd3acc3 -> environment.position(field.body());
+            case 0xd3a6c3, 0xd3a66b -> environment.descriptor(field.body());
+            case 0xd3acc3, 0xd3ac6b -> environment.position(field.body());
+            case 0xd3abfb -> environment.mapping(field.body());
+            case 0xd3a6fb -> environment.imageDescriptor(field.body());
             case 0xd3a9c7 -> environment.end();
             case 0xd3eefb -> {
                 environment.data();
-                IocaParameterReader.read(field.body(), image);
+                parameters.accept(field.body());
             }
             default -> throw new IOException("Unexpected image field");
         }
     }
 
-    PageModel.Mark finish() throws IOException {
+    PageModel.Image finish() throws IOException {
+        parameters.finish();
         var area = environment.area();
+        if(environment.imageDescriptor()!=null && !environment.imageDescriptor().equals(image.imageSize()))
+            throw new IOException("Unsupported differing image presentation space");
         return area.isPresent() ? image.finish(area.get()) : image.finish(0, 0);
     }
 }
