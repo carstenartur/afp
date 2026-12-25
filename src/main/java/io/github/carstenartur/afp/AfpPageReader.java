@@ -8,17 +8,25 @@ import io.github.carstenartur.afp.render.DocumentReader;
 import io.github.carstenartur.afp.render.PageModel;
 import io.github.carstenartur.afp.render.PageRenderer;
 
-/** Strict initial semantic subset: blank pages with explicit inch-based geometry. */
+/** Strict initial semantic subset with optional externally configured text metrics. */
 public final class AfpPageReader implements DocumentReader {
+    private final io.github.carstenartur.afp.model.FontResource font;
+    public AfpPageReader() { this.font = null; }
+    public AfpPageReader(io.github.carstenartur.afp.model.FontResource font) {
+        this.font = java.util.Objects.requireNonNull(font);
+    }
     @Override public void read(InputStream input, PageRenderer receiver) throws IOException {
         try {
             new AfpParser().parse(input, new AfpListener() {
                 private PageModel page;
+                private PtocaTextInterpreter text;
+                private boolean inText;
+                private double inlineScale, baselineScale;
                 private boolean inPage;
                 private boolean inEnvironment;
                 private boolean environmentSeen;
                 @Override public void beginPage() {
-                    page = null; inPage = true; inEnvironment = false; environmentSeen = false;
+                    page = null; text = null; inText = false; inPage = true; inEnvironment = false; environmentSeen = false;
                 }
                 @Override public void field(StructuredField field) {
                     if (field.flags() != 0) fail("Unsupported structured field flags");
@@ -39,14 +47,30 @@ public final class AfpPageReader implements DocumentReader {
                             int xu = number(b,2,2), yu = number(b,4,2);
                             int x = number(b,6,3), y = number(b,9,3);
                             if (xu == 0 || yu == 0 || x == 0 || y == 0 || x > 0x7fffff || y > 0x7fffff) fail("Invalid page geometry");
-                            page = new PageModel(720.0*x/xu,720.0*y/yu,List.of());
+                            inlineScale = 720.0/xu; baselineScale = 720.0/yu;
+                            page = new PageModel(inlineScale*x,baselineScale*y,List.of());
+                        }
+                        case 0xd3a89b -> {
+                            if (font == null || page == null || inEnvironment || inText || !inPage) fail("Unsupported presentation text object");
+                            if (text != null) fail("Multiple presentation text objects not supported");
+                            text = new PtocaTextInterpreter(font,inlineScale,baselineScale);
+                            inText = true;
+                        }
+                        case 0xd3ee9b -> {
+                            if (!inText) fail("Unexpected presentation text data");
+                            try { PtocaReader.read(field.body(),text); }
+                            catch (IOException e) { throw new UncheckedIOException(e); }
+                        }
+                        case 0xd3a99b -> {
+                            if (!inText) fail("Unexpected end presentation text");
+                            inText = false;
                         }
                         default -> fail("Unsupported field: " + Integer.toHexString(field.identifier()));
                     }
                 }
                 @Override public void endPage() {
-                    if (page == null || inEnvironment) fail("Missing page geometry or unclosed environment");
-                    try { receiver.render(page); } catch (IOException e) { throw new UncheckedIOException(e); }
+                    if (page == null || inEnvironment || inText) fail("Missing page geometry or unclosed environment");
+                    try { receiver.render(text == null ? page : new PageModel(page.width(),page.height(),List.copyOf(text.marks()))); } catch (IOException e) { throw new UncheckedIOException(e); }
                     inPage = false;
                 }
             });
