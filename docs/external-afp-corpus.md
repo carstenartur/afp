@@ -92,3 +92,7 @@ permitted authoritative sources; do not treat a substitute font as conformance.
 ## SVG visual comparison baseline
 
 [CI run 51852791109](https://github.com/carstenartur/afp/actions/runs/51852791109), commit 2eb8e1a: PDF and SVG raster dimensions match exactly at 1191 x 1684 pixels (144 dpi). Page 1: 4608/2005644 differing luminance pixels, ink IoU 0.709302, reference bounds (113,115,460,163), SVG bounds (113,116,459,163). Page 2: 1195/2005644 differing luminance pixels, ink IoU 0.643113, reference bounds (114,115,254,138), SVG bounds (114,116,254,139). All bounding box edges differ by at most one pixel. Java CI and streaming load passed. These metrics do not establish visual equivalence; inspect generated crops and isolate rasterizer/font differences before setting a pixel-level quality gate.
+
+## Common final rasterizer experiment and backend inventory
+
+[CI run 51853162047](https://github.com/carstenartur/afp/actions/runs/51853162047): SVG converted to PDF by librsvg and rasterized by Poppler at 144 dpi gives ink IoU 0.722496 (page 1) and 0.961580 (page 2), versus 0.709302 and 0.643113 with direct SVG rasterization. The conversion changes more than the final rasterizer alone, so this is not a pure causal isolation. Production rendering source inventory identifies SvgRenderer, Java2DRenderer and RasterRenderSession; no dedicated PDF renderer is listed. Do not describe the librsvg PDF conversion as a native AFP PDF backend.
