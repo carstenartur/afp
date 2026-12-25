@@ -11,14 +11,15 @@ import io.github.carstenartur.afp.render.PageModel;
 
 /** Explicitly configured initial text subset; no implicit font or code-page substitution. */
 public final class PtocaTextInterpreter implements PtocaReader.Listener {
-    private final Charset charset;
-    private final String fontFamily;
-    private final double fontSize;
+    private Charset charset;
+    private String fontFamily;
+    private double fontSize;
     private final double inlineScale;
     private final double baselineScale;
     private final List<PageModel.Text> marks = new ArrayList<>();
     private Double inline;
-    private final io.github.carstenartur.afp.model.FontResource font;
+    private io.github.carstenartur.afp.model.FontResource font;
+    private java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> localFonts = java.util.Map.of();
     private Double baseline;
     private final List<PageModel.Mark> resolved = new ArrayList<>();
     private io.github.carstenartur.afp.model.Transform orientation = io.github.carstenartur.afp.model.Transform.IDENTITY;
@@ -51,6 +52,20 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
         this.fontSize = fontSize;
         this.inlineScale = inlineScale;
         this.baselineScale = baselineScale;
+    }
+
+    /** Explicit external mapping; AFP resource mapping is a separate concern. */
+    public void localFonts(java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> fonts) {
+        localFonts = java.util.Map.copyOf(fonts);
+    }
+
+    @Override public void selectFont(int localId) throws IOException {
+        var selected = localFonts.get(localId);
+        if (selected == null) throw new IOException("Unresolved local font: " + localId);
+        font = selected;
+        charset = selected.charset();
+        fontFamily = selected.family();
+        fontSize = selected.size();
     }
 
     @Override public void absoluteInline(int coordinate) { inline = coordinate * inlineScale; }
