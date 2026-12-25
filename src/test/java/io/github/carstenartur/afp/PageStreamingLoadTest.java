@@ -11,17 +11,18 @@ class PageStreamingLoadTest {
     @Test void streamsGeneratedPages() throws IOException {
         int pages = Integer.getInteger("afp.load.pages", 10000);
         assertTrue(pages > 0);
+        boolean text = Boolean.getBoolean("afp.load.text");
         int warmups = Integer.getInteger("afp.load.warmups", 0);
         int repetitions = Integer.getInteger("afp.load.repetitions", 1);
         assertTrue(warmups >= 0 && repetitions > 0);
         for (int i = 0; i < warmups; i++) {
-            new AfpPageReader().read(new GeneratedDocument(pages), page -> {});
+            reader(text).read(new GeneratedDocument(pages, text), page -> {});
         }
-        for (int i = 0; i < repetitions; i++) measure(pages);
+        for (int i = 0; i < repetitions; i++) measure(pages, text);
     }
 
-    private static void measure(int pages) throws IOException {
-        var input = new GeneratedDocument(pages);
+    private static void measure(int pages, boolean text) throws IOException {
+        var input = new GeneratedDocument(pages, text);
         int[] count = {0};
         var memory = ManagementFactory.getMemoryMXBean();
         var pools = ManagementFactory.getMemoryPoolMXBeans().stream()
@@ -33,8 +34,9 @@ class PageStreamingLoadTest {
                 && bean.isThreadAllocatedMemorySupported() && bean.isThreadAllocatedMemoryEnabled() ? bean : null;
         long allocatedBefore = allocation == null ? -1 : allocation.getCurrentThreadAllocatedBytes();
         long start = System.nanoTime();
-        new AfpPageReader().read(input, page -> {
+        reader(text).read(input, page -> {
             assertEquals(600.0, page.width());
+            assertEquals(text ? 1 : 0, page.marks().size());
             count[0]++;
         });
         long elapsed = System.nanoTime() - start;
@@ -53,6 +55,12 @@ class PageStreamingLoadTest {
                 pages, elapsed / 1e6, pages * 1e9 / elapsed, before, memory.getHeapMemoryUsage().getUsed());
     }
 
+    private static AfpPageReader reader(boolean text) {
+        if (!text) return new AfpPageReader();
+        return new AfpPageReader(new io.github.carstenartur.afp.model.FontResource(
+                "Serif", java.nio.charset.StandardCharsets.UTF_8, 12, java.util.Map.of()));
+    }
+
     /** Holds only one encoded page plus the document delimiters. */
     private static final class GeneratedDocument extends InputStream {
         private final byte[] page;
@@ -62,7 +70,7 @@ class PageStreamingLoadTest {
         private int remaining;
         private boolean ended;
 
-        GeneratedDocument(int pages) throws IOException {
+        GeneratedDocument(int pages, boolean text) throws IOException {
             remaining = pages;
             current = encode(0xd3a8a8);
             end = encode(0xd3a9a8);
@@ -72,6 +80,12 @@ class PageStreamingLoadTest {
             new StructuredField(0xd3a6af, 0, 0,
                     new byte[]{0,0,0,120,0,(byte)240,0,0,100,0,0,100,0,0,0}).write(out);
             out.write(encode(0xd3a9c9));
+            if (text) {
+                out.write(encode(0xd3a89b));
+                new StructuredField(0xd3ee9b, 0, 0, new byte[]{0x2b,(byte)0xd3,4,(byte)0xc7,0,10,
+                        4,(byte)0xd3,0,20,3,(byte)0xda,65}).write(out);
+                out.write(encode(0xd3a99b));
+            }
             out.write(encode(0xd3a9af));
             page = out.toByteArray();
         }
