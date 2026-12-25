@@ -12,13 +12,20 @@ import io.github.carstenartur.afp.render.PageRenderer;
 public final class AfpPageReader implements DocumentReader {
     private final io.github.carstenartur.afp.model.FontResource font;
     private final java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> localFonts;
-    public AfpPageReader() { this.font = null; this.localFonts = java.util.Map.of(); }
+    private final java.util.Map<String,io.github.carstenartur.afp.model.FontResource> namedFonts;
+    public AfpPageReader() { this.font = null; this.localFonts = java.util.Map.of(); this.namedFonts = java.util.Map.of(); }
     public AfpPageReader(io.github.carstenartur.afp.model.FontResource font) {
         this(font,java.util.Map.of());
     }
     public AfpPageReader(io.github.carstenartur.afp.model.FontResource font,
                          java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> localFonts) {
+        this(font,localFonts,java.util.Map.of());
+    }
+    public AfpPageReader(io.github.carstenartur.afp.model.FontResource font,
+                         java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> localFonts,
+                         java.util.Map<String,io.github.carstenartur.afp.model.FontResource> namedFonts) {
         this.font = java.util.Objects.requireNonNull(font);
+        this.namedFonts = java.util.Map.copyOf(namedFonts);
         this.localFonts = java.util.Map.copyOf(localFonts);
         for (int id : this.localFonts.keySet()) {
             if (id < 1 || id > 254) throw new IllegalArgumentException("Invalid local font ID");
@@ -30,13 +37,14 @@ public final class AfpPageReader implements DocumentReader {
                 private PageModel page;
                 private PtocaTextInterpreter text;
                 private final java.util.ArrayList<PageModel.Mark> marks = new java.util.ArrayList<>();
+                private final java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> pageFonts = new java.util.HashMap<>();
                 private boolean inText;
                 private double inlineScale, baselineScale;
                 private boolean inPage;
                 private boolean inEnvironment;
                 private boolean environmentSeen;
                 @Override public void beginPage() {
-                    page = null; marks.clear(); text = null; inText = false; inPage = true; inEnvironment = false; environmentSeen = false;
+                    page = null; pageFonts.clear(); pageFonts.putAll(localFonts); marks.clear(); text = null; inText = false; inPage = true; inEnvironment = false; environmentSeen = false;
                 }
                 @Override public void field(StructuredField field) {
                     if (field.flags() != 0) fail("Unsupported structured field flags");
@@ -60,10 +68,22 @@ public final class AfpPageReader implements DocumentReader {
                             inlineScale = 720.0/xu; baselineScale = 720.0/yu;
                             page = new PageModel(inlineScale*x,baselineScale*y,List.of());
                         }
+                        case 0xd3ab8a -> {
+                            if (!inEnvironment) fail("Font mapping outside environment group");
+                            try {
+                                var mappings = CodedFontMapping.read(field.body(),java.nio.charset.Charset.forName("IBM037"));
+                                for (var entry : mappings.entrySet()) {
+                                    var resource = namedFonts.get(entry.getValue());
+                                    if (resource == null) fail("Unresolved coded font: " + entry.getValue());
+                                    if (pageFonts.putIfAbsent(entry.getKey(),resource)!=null)
+                                        fail("Duplicate local font mapping: " + entry.getKey());
+                                }
+                            } catch (IOException e) { throw new UncheckedIOException(e); }
+                        }
                         case 0xd3a89b -> {
                             if (font == null || page == null || inEnvironment || inText || !inPage) fail("Unsupported presentation text object");
                             text = new PtocaTextInterpreter(font,inlineScale,baselineScale);
-                            text.localFonts(localFonts);
+                            text.localFonts(pageFonts);
                             inText = true;
                         }
                         case 0xd3ee9b -> {
