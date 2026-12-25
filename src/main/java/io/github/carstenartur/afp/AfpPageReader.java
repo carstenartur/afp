@@ -47,13 +47,12 @@ public final class AfpPageReader implements DocumentReader {
             new AfpParser().parse(input, new AfpListener() {
                 private final io.github.carstenartur.afp.model.DocumentBudget budget = limits.newBudget();
                 private final PageEnvironment page = new PageEnvironment();
-                private PtocaTextInterpreter text;
+                private TextObjectReader text;
                 private final java.util.ArrayList<PageModel.Mark> marks = new java.util.ArrayList<>();
                 private PageFontResources pageFonts;
-                private boolean inText;
                 private ImageObjectReader image;
                 @Override public void beginPage() {
-                    page.beginPage(); image = null; pageFonts = new PageFontResources(localFonts,namedFonts); marks.clear(); text = null; inText = false;
+                    page.beginPage(); image = null; pageFonts = new PageFontResources(localFonts,namedFonts); marks.clear(); text = null;
                 }
                 @Override public void field(StructuredField field) {
                     if (field.flags() != 0) fail("Unsupported structured field flags");
@@ -76,7 +75,7 @@ public final class AfpPageReader implements DocumentReader {
                             } catch (IOException e) { throw new UncheckedIOException(e); }
                         }
                         case 0xd3a8fb -> {
-                            if (!page.ready() || inText || image != null)
+                            if (!page.ready() || text != null || image != null)
                                 fail("Unexpected image object");
                             image = new ImageObjectReader(budget);
                         }
@@ -92,27 +91,24 @@ public final class AfpPageReader implements DocumentReader {
                             } catch (IOException e) { throw new UncheckedIOException(e); }
                         }
                         case 0xd3a89b -> {
-                            if (font == null || !page.ready() || inText || image != null) fail("Unsupported presentation text object");
-                            text = new PtocaTextInterpreter(font,page.geometry().inlineScale(),page.geometry().baselineScale());
-                            text.localFonts(pageFonts.snapshot());
-                            inText = true;
+                            if (font == null || !page.ready() || text != null || image != null) fail("Unsupported presentation text object");
+                            text = new TextObjectReader(font,page.geometry(),pageFonts);
                         }
                         case 0xd3ee9b -> {
-                            if (!inText) fail("Unexpected presentation text data");
-                            try { PtocaReader.read(field.body(),text); }
+                            if (text == null) fail("Unexpected presentation text data");
+                            try { text.data(field.body()); }
                             catch (IOException e) { throw new UncheckedIOException(e); }
                         }
                         case 0xd3a99b -> {
-                            if (!inText) fail("Unexpected end presentation text");
-                            marks.addAll(text.resolvedMarks());
+                            if (text == null) fail("Unexpected end presentation text");
+                            text.finish(marks);
                             text = null;
-                            inText = false;
                         }
                         default -> fail("Unsupported field: " + Integer.toHexString(field.identifier()));
                     }
                 }
                 @Override public void endPage() {
-                    if (!page.ready() || inText || image != null) fail("Missing page geometry or unclosed environment");
+                    if (!page.ready() || text != null || image != null) fail("Missing page geometry or unclosed environment");
                     try { receiver.render(new PageModel(page.geometry().width(),page.geometry().height(),marks)); } catch (IOException e) { throw new UncheckedIOException(e); }
                     page.endPage();
                 }
