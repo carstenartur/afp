@@ -14,6 +14,9 @@ public final class PtocaReader {
             throw new IOException("Relative inline movement unsupported by listener");
         }
         default void absoluteBaseline(int coordinate) throws IOException {}
+        default void relativeBaseline(int displacement) throws IOException {
+            throw new IOException("Relative baseline movement unsupported by listener");
+        }
         default void transparentData(byte[] data) throws IOException {}
         default void unknown(int function, byte[] parameters) throws IOException {
             throw new IOException("Unsupported PTOCA function: " + Integer.toHexString(function));
@@ -45,6 +48,7 @@ public final class PtocaReader {
                 case 0xc6 -> listener.absoluteInline(coordinate(parameters));
                 case 0xc8 -> listener.relativeInline((short) coordinate(parameters));
                 case 0xd2 -> listener.absoluteBaseline(coordinate(parameters));
+                case 0xd4 -> listener.relativeBaseline((short) coordinate(parameters));
                 case 0xda -> listener.transparentData(parameters);
                 default -> listener.unknown(function, parameters);
             }
