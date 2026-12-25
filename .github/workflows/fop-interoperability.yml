@@ -20,6 +20,8 @@ jobs:
           java-version: '25'
           cache: maven
       - run: sudo apt-get update && sudo apt-get install -y fop poppler-utils fonts-liberation mupdf-tools librsvg2-bin python3-pil
+      - name: Validate comparator syntax
+        run: python3 -m compileall -q src/test/resources/interoperability
       - name: Compile test classes once
         run: mvn -B test-compile
       - name: Inventory production rendering implementations
@@ -63,7 +65,7 @@ jobs:
         run: |
           set -e
           for variant in diagnostic liberation; do
-          python3 src/test/resources/interoperability/compare-font-anchors.py - "$variant"
+          python3 src/test/resources/interoperability/compare-font-anchors.py "$variant"
           done
       - name: Compare PDF character origins with AFP word baselines
         if: always()
