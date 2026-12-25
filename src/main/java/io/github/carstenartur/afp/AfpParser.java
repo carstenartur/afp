@@ -1,0 +1,83 @@
+package io.github.carstenartur.afp;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.util.Objects;
+import org.antlr.v4.runtime.*;
+import org.antlr.v4.runtime.tree.TerminalNode;
+import io.github.carstenartur.afp.internal.ModcaParser;
+import io.github.carstenartur.afp.internal.ModcaParserBaseListener;
+
+/** Streaming parser for the initial document/page structural subset. */
+public final class AfpParser {
+    public void parse(InputStream input, AfpListener listener) throws IOException {
+        Objects.requireNonNull(input);
+        Objects.requireNonNull(listener);
+        var source = new Fields(input);
+        var parser = new ModcaParser(new UnbufferedTokenStream<Token>(source));
+        parser.setBuildParseTree(false);
+        parser.removeErrorListeners();
+        parser.setErrorHandler(new BailErrorStrategy());
+        parser.addParseListener(new ModcaParserBaseListener() {
+            @Override public void visitTerminal(TerminalNode node) {
+                if (!(node.getSymbol() instanceof FieldToken token)) return;
+                switch (token.getType()) {
+                    case ModcaParser.BDT -> listener.beginDocument();
+                    case ModcaParser.BPG -> listener.beginPage();
+                    default -> { }
+                }
+                listener.field(token.field);
+                switch (token.getType()) {
+                    case ModcaParser.EDT -> listener.endDocument();
+                    case ModcaParser.EPG -> listener.endPage();
+                    default -> { }
+                }
+            }
+        });
+        try {
+            parser.stream();
+        } catch (UncheckedIOException e) {
+            throw e.getCause();
+        } catch (org.antlr.v4.runtime.misc.ParseCancellationException e) {
+            throw new IOException("Invalid AFP document/page structure", e);
+        }
+    }
+
+    private static final class FieldToken extends CommonToken {
+        private static final long serialVersionUID = 1L;
+        private final transient StructuredField field;
+        FieldToken(int type, StructuredField field) {
+            super(type, Integer.toHexString(field.identifier()));
+            this.field = field;
+        }
+    }
+
+    private static final class Fields implements TokenSource {
+        private final InputStream input;
+        private TokenFactory<?> factory = CommonTokenFactory.DEFAULT;
+        Fields(InputStream input) { this.input = input; }
+        @Override public Token nextToken() {
+            try {
+                var field = StructuredField.read(input);
+                if (field == null) return new CommonToken(Token.EOF, "<EOF>");
+                int type = switch (field.identifier()) {
+                    case 0xd3a8a8 -> ModcaParser.BDT;
+                    case 0xd3a9a8 -> ModcaParser.EDT;
+                    case 0xd3a8af -> ModcaParser.BPG;
+                    case 0xd3a9af -> ModcaParser.EPG;
+                    default -> ModcaParser.OTHER;
+                };
+                return new FieldToken(type, field);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        @Override public int getLine() { return 1; }
+        @Override public int getCharPositionInLine() { return -1; }
+        @Override public CharStream getInputStream() { return null; }
+        @Override public String getSourceName() { return "AFP stream"; }
+        @Override public TokenFactory<?> getTokenFactory() { return factory; }
+        @Override public void setTokenFactory(TokenFactory<?> factory) { this.factory = factory; }
+    }
+}
