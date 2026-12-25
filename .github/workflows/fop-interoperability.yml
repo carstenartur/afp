@@ -4,7 +4,7 @@ on:
   pull_request:
     paths:
       - 'src/main/**'
-      - 'src/test/java/**/ExternalAfpProbeTest.java'
+      - 'src/test/java/**'
       - 'src/test/resources/interoperability/**'
       - '.github/workflows/fop-interoperability.yml'
 permissions:
@@ -20,6 +20,8 @@ jobs:
           java-version: '25'
           cache: maven
       - run: sudo apt-get update && sudo apt-get install -y fop poppler-utils fonts-liberation mupdf-tools librsvg2-bin python3-pil
+      - name: Compile test classes once
+        run: mvn -B test-compile
       - name: Inventory production rendering implementations
         run: find src/main/java -type f | sort | grep -Ei 'render|pdf|raster|image'
       - name: Generate reference documents
@@ -37,7 +39,7 @@ jobs:
       - name: Probe generated AFP with our interpreter
         run: |
           set +e
-          mvn -B test -Dtest=ExternalAfpProbeTest -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/probe.log 2>&1
+          mvn -B surefire:test -Dtest=ExternalAfpProbeTest -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/probe.log 2>&1
           result=$?
           grep -E 'AFP field=|AFP descriptor=|AFP semantic status=|Tests run:|ERROR' target/interoperability/probe.log || true
           echo "Probe exit code: $result"
@@ -46,7 +48,7 @@ jobs:
         if: always()
         run: |
           test -s target/interoperability/basic.afp
-          mvn -B test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.assertFopBasic=true -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/diagnostic.log 2>&1 || {
+          mvn -B surefire:test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.assertFopBasic=true -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/diagnostic.log 2>&1 || {
             grep -E 'AFP diagnostic|AFP semantic|AFP page=|AFP text |ERROR' target/interoperability/diagnostic.log || true
             exit 1
           }
@@ -54,95 +56,19 @@ jobs:
       - name: Compare Helvetica-compatible substitute metrics
         if: always()
         run: |
-          mvn -B test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.svgDirectory="$PWD/target/interoperability/svg" -Dafp.external.rasterDirectory="$PWD/target/interoperability/raster" -Dafp.external.assertFopBasic=true -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/liberation.log 2>&1
+          mvn -B surefire:test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.svgDirectory="$PWD/target/interoperability/svg" -Dafp.external.rasterDirectory="$PWD/target/interoperability/raster" -Dafp.external.assertFopBasic=true -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/liberation.log 2>&1
           grep -E 'AFP diagnostic|AFP page=|AFP text |AFP semantic' target/interoperability/liberation.log
       - name: Compare both diagnostic font runs against PDF reference
         if: always()
         run: |
           set -e
           for variant in diagnostic liberation; do
-          python3 - "$variant" <<'PY'
-          import pathlib, re, sys, xml.etree.ElementTree as ET
-          variant = sys.argv[1]
-          print(f'Font experiment: {variant}')
-          root = pathlib.Path("target/interoperability")
-          pdf = ET.parse(root / "reference-text.html")
-          pages = pdf.findall(".//{*}page")
-          anchors = {}
-          all_marks = {}
-          current = None
-          for line in (root / (variant + ".log")).read_text().splitlines():
-              page = re.search(r"AFP page=(\d+)", line)
-              if page:
-                  current = int(page.group(1))
-              mark = re.search(r"AFP text x=([\d.]+) y=([\d.]+) size=([\d.]+) value=(.*)", line)
-              if mark and current is not None:
-                  all_marks.setdefault(current, []).append(mark.groups())
-                  anchors.setdefault(current, mark.groups())
-          assert len(pages) == len(anchors) == 2, "Missing reference or AFP anchors"
-          for index, page in enumerate(pages, 1):
-              word = page.find(".//{*}word")
-              x, y, size, value = anchors[index]
-              assert value.split()[0] == word.text, "First word mismatch"
-              dx = float(x) - float(word.attrib["xMin"])
-              dy = float(y) - float(word.attrib["yMax"])
-              print(f"Page {index}: horizontal delta={dx:.3f} pt; baseline minus PDF word bottom={dy:.3f} pt")
-              assert abs(dx) <= 1.0, "Horizontal anchor differs by more than 1 pt"
-              words = page.findall(".//{*}word")
-              marks = all_marks[index]
-              assert [m[3] for m in marks] == [w.text for w in words], "Word sequence mismatch"
-              deltas = []
-              baseline_offsets = []
-              for mark, word in zip(marks, words):
-                  delta = float(mark[0]) - float(word.attrib["xMin"])
-                  deltas.append(delta)
-                  baseline_offsets.append(float(mark[1]) - float(word.attrib['yMax']))
-                  print(f"Page {index} word {word.text!r}: horizontal delta={delta:.3f} pt")
-              print(f"Page {index}: words={len(words)} max_abs_dx={max(map(abs, deltas)):.3f} pt")
-              print(f"Page {index}: baseline-minus-word-bottom range={min(baseline_offsets):.3f}..{max(baseline_offsets):.3f} pt")
-              if variant == "liberation":
-                  assert max(map(abs, deltas)) <= 1.0, "Liberation word placement exceeds 1 pt"
-          PY
+          python3 src/test/resources/interoperability/compare-font-anchors.py - "$variant"
           done
       - name: Compare PDF character origins with AFP word baselines
         if: always()
         run: |
-          python3 - <<'PY'
-          import pathlib, re, xml.etree.ElementTree as ET
-          root = pathlib.Path("target/interoperability")
-          pages = ET.parse(root / "reference-structured.xml").findall(".//page")
-          actual = {}
-          for line in (root / "liberation.log").read_text().splitlines():
-              page = re.search(r"AFP page=(\d+)", line)
-              if page:
-                  current = int(page.group(1))
-                  actual[current] = []
-              mark = re.search(r"AFP text x=([\d.]+) y=([\d.]+) size=([\d.]+) value=(.*)", line)
-              if mark:
-                  actual[current].append(mark.groups())
-          assert len(pages) == len(actual) == 2
-          for index, page in enumerate(pages, 1):
-              words = []
-              for line in page.findall(".//line"):
-                  word = ""
-                  origin = None
-                  for char in line.findall(".//char"):
-                      c = char.attrib["c"]
-                      if c.isspace():
-                          if word:
-                              words.append((word, origin))
-                          word, origin = "", None
-                      else:
-                          if not word:
-                              origin = float(char.attrib["y"])
-                          word += c
-                  if word:
-                      words.append((word, origin))
-              assert [w[0] for w in words] == [m[3] for m in actual[index]], "MuPDF word sequence mismatch"
-              errors = [abs(float(m[1]) - w[1]) for m, w in zip(actual[index], words)]
-              print(f"Page {index}: maximum baseline error={max(errors):.3f} pt")
-              assert max(errors) <= 1.0, "Baseline error exceeds 1 pt"
-          PY
+          python3 src/test/resources/interoperability/compare-baselines.py -
       - name: Rasterize SVG and reference PDF for visual comparison
         if: always()
         run: |
@@ -151,40 +77,7 @@ jobs:
           for page in 1 2; do
             rsvg-convert --dpi-x 144 --dpi-y 144 target/interoperability/svg/page-$page.svg -o target/interoperability/visual/svg-$page.png
           done
-          python3 - <<'PY'
-          from PIL import Image, ImageChops
-          from pathlib import Path
-          root = Path("target/interoperability/visual")
-          for page in (1, 2):
-              reference = Image.open(root / f"reference-{page}.png").convert("RGB")
-              svg = Image.open(root / f"svg-{page}.png").convert("RGBA")
-              white = Image.new("RGBA", svg.size, "white")
-              white.alpha_composite(svg)
-              rendered = white.convert("RGB")
-              print(f"Page {page}: reference={reference.size} SVG={rendered.size}")
-              width = max(reference.width, rendered.width)
-              height = max(reference.height, rendered.height)
-              a = Image.new("RGB", (width, height), "white")
-              b = a.copy()
-              a.paste(reference, (0, 0))
-              b.paste(rendered, (0, 0))
-              diff = ImageChops.difference(a, b)
-              diff.save(root / f"difference-{page}.png")
-              ink_a = a.convert("L").point(lambda v: 255 if v < 200 else 0)
-              ink_b = b.convert("L").point(lambda v: 255 if v < 200 else 0)
-              union = ImageChops.lighter(ink_a, ink_b)
-              intersection = ImageChops.darker(ink_a, ink_b)
-              union_count = union.histogram()[255]
-              intersection_count = intersection.histogram()[255]
-              assert union_count and ink_a.getbbox() and ink_b.getbbox(), "Blank page in visual comparison"
-              print(f"Page {page}: ink IoU={intersection_count/union_count:.6f}; reference bounds={ink_a.getbbox()}; SVG bounds={ink_b.getbbox()}")
-              crop = union.getbbox()
-              a.crop(crop).save(root / f"reference-crop-{page}.png")
-              b.crop(crop).save(root / f"svg-crop-{page}.png")
-              diff.crop(crop).save(root / f"difference-crop-{page}.png")
-              changed = sum(count for value, count in enumerate(diff.convert("L").histogram()) if value > 0)
-              print(f"Page {page}: differing luminance pixels={changed}/{width*height}")
-          PY
+          python3 src/test/resources/interoperability/compare-svg.py -
       - name: Compare PDF and SVG through common PDF rasterizer
         if: always()
         run: |
@@ -192,55 +85,12 @@ jobs:
             rsvg-convert -f pdf target/interoperability/svg/page-$page.svg -o target/interoperability/visual/svg-$page.pdf
             pdftoppm -r 144 -singlefile -png target/interoperability/visual/svg-$page.pdf target/interoperability/visual/common-$page
           done
-          python3 - <<'PY'
-          from PIL import Image, ImageChops
-          from pathlib import Path
-          root = Path("target/interoperability/visual")
-          for page in (1, 2):
-              a = Image.open(root / f"reference-{page}.png").convert("L")
-              b = Image.open(root / f"common-{page}.png").convert("L")
-              assert a.size == b.size, (a.size, b.size)
-              a = a.point(lambda v: 255 if v < 200 else 0)
-              b = b.point(lambda v: 255 if v < 200 else 0)
-              union = ImageChops.lighter(a, b).histogram()[255]
-              intersection = ImageChops.darker(a, b).histogram()[255]
-              assert union > 0
-              print(f"Page {page}: common Poppler rasterizer ink IoU={intersection/union:.6f}")
-          PY
+          python3 src/test/resources/interoperability/compare-common-raster.py -
       - name: Compare production Java2D raster at native resolution
         if: always()
         run: |
           pdftoppm -r 72 -png target/interoperability/basic.pdf target/interoperability/visual/reference72
-          python3 - <<'PY'
-          from PIL import Image, ImageChops
-          from pathlib import Path
-          root = Path("target/interoperability")
-          for page in (1, 2):
-              a = Image.open(root / f"visual/reference72-{page}.png").convert("RGB")
-              rgba = Image.open(root / f"raster/page-{page}.png").convert("RGBA")
-              white = Image.new("RGBA", rgba.size, "white")
-              white.alpha_composite(rgba)
-              b = white.convert("RGB")
-              assert a.size == b.size, (a.size, b.size)
-              diff = ImageChops.difference(a, b)
-              diff.save(root / f"visual/java2d-difference-{page}.png")
-              a = a.convert("L").point(lambda v: 255 if v < 200 else 0)
-              b = b.convert("L").point(lambda v: 255 if v < 200 else 0)
-              assert a.getbbox() and b.getbbox(), "Blank raster page"
-              union = ImageChops.lighter(a, b).histogram()[255]
-              intersection = ImageChops.darker(a, b).histogram()[255]
-              print(f"Page {page}: Java2D 72dpi ink IoU={intersection/union:.6f}; reference bounds={a.getbbox()}; raster bounds={b.getbbox()}")
-              for variant in ("default", "antialias", "fractional", "quality"):
-                  quality = Image.open(root / f"raster/{variant}-{page}.png").convert("RGBA")
-                  white = Image.new("RGBA", quality.size, "white")
-                  white.alpha_composite(quality)
-                  q = white.convert("L").point(lambda v: 255 if v < 200 else 0)
-                  assert q.size == a.size and q.getbbox()
-                  q_union = ImageChops.lighter(a, q).histogram()[255]
-                  q_intersection = ImageChops.darker(a, q).histogram()[255]
-                  print(f"Page {page}: Java2D {variant} ink IoU={q_intersection/q_union:.6f}; delta={q_intersection/q_union-intersection/union:+.6f}; bounds={q.getbbox()}")
-                  ImageChops.difference(a, q).save(root / f"visual/java2d-{variant}-mask-difference-{page}.png")
-          PY
+          python3 src/test/resources/interoperability/compare-raster-quality.py -
       - name: Generate and probe independent layout fixture
         if: always()
         run: |
@@ -250,7 +100,7 @@ jobs:
           pdftoppm -r 72 -png target/interoperability/layout/layout.pdf target/interoperability/layout/reference72
           pdfinfo -f 1 -l 2 target/interoperability/layout/layout.pdf > target/interoperability/layout/reference-info.txt
           pdftotext -bbox-layout target/interoperability/layout/layout.pdf target/interoperability/layout/reference-text.html
-          mvn -B test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.generatedDiagnostics=true -Dafp.external.assertLayout=true -Dafp.external.rasterDirectory="$PWD/target/interoperability/layout/raster" -Dafp.external.svgDirectory="$PWD/target/interoperability/layout/svg" -Dafp.external.file="$PWD/target/interoperability/layout/layout.afp" > target/interoperability/layout/probe.log 2>&1 || {
+          mvn -B surefire:test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.generatedDiagnostics=true -Dafp.external.assertLayout=true -Dafp.external.rasterDirectory="$PWD/target/interoperability/layout/raster" -Dafp.external.svgDirectory="$PWD/target/interoperability/layout/svg" -Dafp.external.file="$PWD/target/interoperability/layout/layout.afp" > target/interoperability/layout/probe.log 2>&1 || {
             grep -E 'AFP semantic|AFP field=|ERROR' target/interoperability/layout/probe.log || true
             exit 1
           }
@@ -258,68 +108,11 @@ jobs:
       - name: Verify mixed-layout anchors against independent PDF
         if: always()
         run: |
-          python3 - <<'PY'
-          import pathlib, re, xml.etree.ElementTree as ET
-          root = pathlib.Path("target/interoperability/layout")
-          pages = ET.parse(root / "reference-text.html").findall(".//{*}page")
-          assert len(pages) == 2
-          actual = {}
-          current = None
-          for line in (root / "probe.log").read_text().splitlines():
-              page = re.search(r"AFP page=(\d+)", line)
-              if page:
-                  current = int(page.group(1))
-              mark = re.search(r"AFP text x=([\d.]+) y=([\d.]+) size=([\d.]+) value=(.*)", line)
-              if mark and current is not None:
-                  actual.setdefault(current, []).append(mark.groups())
-          for index, names in enumerate((("Layout", "Centered", "Right", "Indented", "Item", "Amount", "Example", "42.50"), ("Landscape", "Second")), 1):
-              words = pages[index-1].findall(".//{*}word")
-              for name in names:
-                  ref = [w for w in words if w.text == name]
-                  marks = [m for m in actual[index] if m[3].split() and m[3].split()[0] == name]
-                  assert len(ref) == len(marks) == 1, (index, name)
-                  delta = float(marks[0][0]) - float(ref[0].attrib["xMin"])
-                  print(f"Layout page {index} anchor {name}: dx={delta:.3f} pt")
-                  assert abs(delta) <= 1.0, (index, name, delta)
-          PY
+          python3 src/test/resources/interoperability/compare-layout-anchors.py -
       - name: Compare mixed-layout table rule coverage
         if: always()
         run: |
-          python3 - <<'PY'
-          from PIL import Image
-          from pathlib import Path
-          root = Path("target/interoperability/layout")
-          ref = Image.open(root / "reference72-1.png").convert("L")
-          def runs(image, horizontal):
-              width, height = image.size
-              result = []
-              for fixed in range(height if horizontal else width):
-                  start = None
-                  length = width if horizontal else height
-                  for moving in range(length + 1):
-                      dark = moving < length and image.getpixel((moving, fixed) if horizontal else (fixed, moving)) < 220
-                      if dark and start is None:
-                          start = moving
-                      if not dark and start is not None:
-                          if moving - start >= (100 if horizontal else 20):
-                              result.append((fixed, start, moving))
-                          start = None
-              return result
-          for variant in ("default", "antialias", "fractional", "quality"):
-              rgba = Image.open(root / f"raster/{variant}-1.png").convert("RGBA")
-              white = Image.new("RGBA", rgba.size, "white")
-              white.alpha_composite(rgba)
-              actual = white.convert("L")
-              assert actual.size == ref.size
-              for horizontal in (True, False):
-                  expected = runs(ref, horizontal)
-                  observed = runs(actual, horizontal)
-                  assert expected, ("Missing reference rules", horizontal)
-                  matched = sum(any(abs(f-g) <= 1 and abs(a-c) <= 2 and abs(b-d) <= 2
-                                    for g,c,d in observed) for f,a,b in expected)
-                  print(f"{variant}: horizontal={horizontal} matched={matched}/{len(expected)}")
-                  assert matched == len(expected), (variant, horizontal, expected, observed)
-          PY
+          python3 src/test/resources/interoperability/compare-table-rules.py -
       - name: Generate independent image fixture
         if: always()
         run: |
@@ -333,7 +126,7 @@ jobs:
           pdftoppm -r 72 -png image.pdf reference72
           pdfimages -list image.pdf > reference-images.txt
           cd "$GITHUB_WORKSPACE"
-          mvn -B test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$root/image.afp" -Dafp.external.rasterDirectory="$root/raster" -Dafp.external.svgDirectory="$root/svg" > "$root/probe.log" 2>&1 || {
+          mvn -B surefire:test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$root/image.afp" -Dafp.external.rasterDirectory="$root/raster" -Dafp.external.svgDirectory="$root/svg" > "$root/probe.log" 2>&1 || {
             cat "$root/probe.log"
             exit 1
           }
