@@ -24,8 +24,8 @@ class AfpImagePlacementTest {
             field(out,0xd3acc3,position);
             field(out,0xd3a9c7,new byte[0]);
         }
-        field(out,0xd3eefb,new byte[]{(byte)0x91,0,(byte)0x94,9,0,2,(byte)208,2,(byte)208,0,8,0,2,
-                (byte)0x95,2,3,1,(byte)0xfe,(byte)0x92,0,2,(byte)0x80,1,(byte)0x93,0});
+        field(out,0xd3eefb,new byte[]{0x70,0,(byte)0x91,1,(byte)0xff,(byte)0x94,9,0,2,(byte)208,2,(byte)208,0,8,0,2,
+                (byte)0x95,2,3,1,(byte)0xfe,(byte)0x92,0,2,(byte)0x80,1,(byte)0x93,0,0x71,0});
         field(out,0xd3a9fb,new byte[0]);
     }
     private static byte[] fixture() throws IOException {
