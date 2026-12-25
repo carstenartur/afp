@@ -12,9 +12,18 @@ import io.github.carstenartur.afp.internal.ModcaParserBaseListener;
 /** Streaming parser for the initial document/page structural subset. */
 public final class AfpParser {
     public void parse(InputStream input, AfpListener listener) throws IOException {
+        parse(input, listener, false);
+    }
+
+    /** Parse standalone CPC/CPI sequences using the same streaming grammar infrastructure. */
+    public void parseCodePageFields(InputStream input, AfpListener listener) throws IOException {
+        parse(input, listener, true);
+    }
+
+    private void parse(InputStream input, AfpListener listener, boolean codePage) throws IOException {
         Objects.requireNonNull(input);
         Objects.requireNonNull(listener);
-        var source = new Fields(input);
+        var source = new Fields(input, codePage);
         var parser = new ModcaParser(new UnbufferedTokenStream<Token>(source));
         parser.setBuildParseTree(false);
         parser.removeErrorListeners();
@@ -38,7 +47,8 @@ public final class AfpParser {
             }
         });
         try {
-            parser.stream();
+            if (codePage) parser.codePageFields();
+            else parser.stream();
         } catch (UncheckedIOException e) {
             throw e.getCause();
         } catch (org.antlr.v4.runtime.misc.ParseCancellationException e) {
@@ -58,12 +68,17 @@ public final class AfpParser {
     private static final class Fields implements TokenSource {
         private final InputStream input;
         private TokenFactory<?> factory = CommonTokenFactory.DEFAULT;
-        Fields(InputStream input) { this.input = input; }
+        private final boolean codePage;
+        Fields(InputStream input, boolean codePage) { this.input = input; this.codePage = codePage; }
         @Override public Token nextToken() {
             try {
                 var field = StructuredField.read(input);
                 if (field == null) return new CommonToken(Token.EOF, "<EOF>");
-                int type = switch (field.identifier()) {
+                int type = codePage ? switch (field.identifier()) {
+                    case 0xd3a787 -> ModcaParser.CPC;
+                    case 0xd38c87 -> ModcaParser.CPI;
+                    default -> ModcaParser.OTHER;
+                } : switch (field.identifier()) {
                     case 0xd3a8a8 -> ModcaParser.BDT;
                     case 0xd3a9a8 -> ModcaParser.EDT;
                     case 0xd3a8ad -> ModcaParser.BNG;
