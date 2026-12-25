@@ -76,3 +76,7 @@ permitted authoritative sources; do not treat a substitute font as conformance.
 ## Independent PDF word geometry baseline
 
 [CI run 51851476110](https://github.com/carstenartur/afp/actions/runs/51851476110), commit 91a3541: all 13 words match in order. First horizontal anchors differ by +0.008 pt on both pages. Page 1 maximum absolute horizontal error is 19.189 pt (last invoice word); page 2 maximum is 3.442 pt. Baseline minus PDF word bottom is -2.542 pt at both first anchors; these are different geometric quantities. Approximate AWT advances and unverified SVI semantics remain confounding factors. Do not treat successful traversal as layout equivalence. Next compare controlled Helvetica metrics and trace SVI parameters independently before changing production semantics.
+
+## Controlled substitute font experiment
+
+[CI run 51851725946](https://github.com/carstenartur/afp/actions/runs/51851725946), commit 9845c6d: Java resolved Liberation Sans explicitly. Both pages passed diagnostic content checks. Reconstructing PDF anchors from baseline positions and logged deltas gives maximum absolute horizontal errors of approximately 0.532 pt on page 1 and 0.021 pt on page 2, versus 19.189 and 3.442 pt with logical SansSerif. This is a roughly 97.2% reduction in worst error, without production interpreter changes. Values are reconstructed from rounded logs; direct automated comparison remains to be added. Substitute metrics and IBM500 are not proof of original AFP resource fidelity.
