@@ -337,6 +337,9 @@ jobs:
             cat "$root/probe.log"
             exit 1
           }
+      - name: Compare independent image geometry and colors
+        if: always()
+        run: python3 src/test/resources/interoperability/compare-image.py target/interoperability/image
       - uses: actions/upload-artifact@v4
         if: always()
         with:
