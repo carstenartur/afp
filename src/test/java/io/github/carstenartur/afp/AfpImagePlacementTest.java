@@ -28,7 +28,7 @@ class AfpImagePlacementTest {
                 (byte)0x95,2,3,1,(byte)0xfe,(byte)0x92,0,2,(byte)0x80,1,(byte)0x93,0});
         field(out,0xd3a9fb,new byte[0]);
     }
-    @Test void placementDoesNotLeakIntoNextImage() throws IOException {
+    private static byte[] fixture() throws IOException {
         var input=new ByteArrayInputStream(AfpFixtures.textPage(List.of(new AfpFixtures.Line(100,200,new byte[]{(byte)0xc1}))));
         var out=new ByteArrayOutputStream();
         StructuredField f;
@@ -36,9 +36,12 @@ class AfpImagePlacementTest {
             if(f.identifier()==0xd3a9af) { image(out,true); image(out,false); }
             f.write(out);
         }
+        return out.toByteArray();
+    }
+    @Test void placementDoesNotLeakIntoNextImage() throws IOException {
         var pages=new ArrayList<PageModel>();
         new AfpPageReader(new FontResource("Serif",Charset.forName("IBM037"),12,Map.of()))
-                .read(new ByteArrayInputStream(out.toByteArray()),pages::add);
+                .read(new ByteArrayInputStream(fixture()),pages::add);
         var first=assertInstanceOf(PageModel.Image.class,pages.getFirst().marks().get(1));
         var second=assertInstanceOf(PageModel.Image.class,pages.getFirst().marks().get(2));
         assertEquals(10.0,first.x()); assertEquals(20.0,first.y());
@@ -46,5 +49,32 @@ class AfpImagePlacementTest {
         assertEquals(0.0,second.x()); assertEquals(0.0,second.y());
         assertEquals(8.0,second.width()); assertEquals(2.0,second.height());
         assertArrayEquals(first.argb(),second.argb());
+    }
+    @Test void rendersPositionedImagePixels() throws IOException {
+        var raster=new java.awt.image.BufferedImage(612,792,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        var graphics=raster.createGraphics();
+        try {
+            new AfpPageReader(new FontResource("Serif",Charset.forName("IBM037"),12,Map.of()))
+                    .read(new ByteArrayInputStream(fixture()),new io.github.carstenartur.afp.render.Java2DRenderer(graphics));
+        } finally { graphics.dispose(); }
+        assertEquals(0xff000000,raster.getRGB(15,25));
+        assertEquals(0xffffffff,raster.getRGB(35,25));
+        assertEquals(0xff000000,raster.getRGB(85,55));
+        assertEquals(0,raster.getRGB(100,100));
+    }
+    @Test void rendersImageGeometryInSvg() throws Exception {
+        var svg=new StringWriter();
+        new AfpPageReader(new FontResource("Serif",Charset.forName("IBM037"),12,Map.of()))
+                .read(new ByteArrayInputStream(fixture()),new io.github.carstenartur.afp.render.SvgRenderer(svg));
+        var factory=javax.xml.parsers.DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        var doc=factory.newDocumentBuilder().parse(new org.xml.sax.InputSource(new StringReader(svg.toString())));
+        var images=doc.getElementsByTagNameNS("http://www.w3.org/2000/svg","image");
+        assertEquals(2,images.getLength());
+        var first=(org.w3c.dom.Element)images.item(0);
+        assertEquals(10.0,Double.parseDouble(first.getAttribute("x")));
+        assertEquals(20.0,Double.parseDouble(first.getAttribute("y")));
+        assertEquals(80.0,Double.parseDouble(first.getAttribute("width")));
+        assertEquals(40.0,Double.parseDouble(first.getAttribute("height")));
     }
 }
