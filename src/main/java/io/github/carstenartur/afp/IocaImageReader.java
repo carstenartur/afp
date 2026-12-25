@@ -6,7 +6,7 @@ import io.github.carstenartur.afp.render.PageModel;
 /** Strict initial IOCA content reader. Only explicitly supported raw bilevel encoding is accepted. */
 public final class IocaImageReader implements IocaParameterReader.Listener {
     private final int maxPixels;
-    private final boolean oneIsBlack;
+    private final io.github.carstenartur.afp.model.RasterCodecRegistry<IocaImageEncoding> codecs;
     private IocaImageSize size;
     private IocaImageEncoding encoding;
     private IocaImageContent content;
@@ -20,7 +20,9 @@ public final class IocaImageReader implements IocaParameterReader.Listener {
         size=supplied;
         if(supplied!=null) encoding=new IocaImageEncoding(3,1);
         if(maxPixels<=0) throw new IllegalArgumentException("Invalid pixel limit");
-        this.maxPixels=maxPixels; this.oneIsBlack=oneIsBlack;
+        this.maxPixels=maxPixels;
+        codecs=new io.github.carstenartur.afp.model.RasterCodecRegistry<>(java.util.Map.of(
+                new IocaImageEncoding(3,1),io.github.carstenartur.afp.model.BilevelRaster.codec(oneIsBlack)));
     }
     @Override public void parameter(int id,byte[] body) throws IOException {
         switch(id) {
@@ -51,7 +53,7 @@ public final class IocaImageReader implements IocaParameterReader.Listener {
             }
             case 0xfe92 -> {
                 if(state!=State.CONTENT || size==null || encoding==null) throw new IOException("Missing image descriptors");
-                if(content==null) content=new IocaImageContent(size.width(),size.height(),oneIsBlack,maxPixels);
+                if(content==null) content=new IocaImageContent(size.width(),size.height(),codecs.require(encoding),maxPixels);
                 content.append(body);
             }
             case 0x93 -> {
