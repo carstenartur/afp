@@ -9,18 +9,22 @@ public final class FocaCodePageFields {
 
     public static FocaCodePageResource read(InputStream input) throws IOException {
         var builder = new FocaCodePageResource.Builder();
-        int count = 0;
-        StructuredField field;
-        while ((field = StructuredField.read(input)) != null) {
-            if (++count > 257) throw new IOException("Too many code page fields");
-            if (field.flags() != 0) throw new IOException("Unsupported code page field flags");
-            switch (field.identifier()) {
-                case 0xd3a787 -> builder.control(field.body());
-                case 0xd38c87 -> builder.index(field.body());
-                default -> throw new IOException("Unsupported code page field: "
-                        + Integer.toHexString(field.identifier()));
+        new AfpParser().parseCodePageFields(input, new AfpListener() {
+            private int count;
+            @Override public void field(StructuredField field) {
+                try {
+                    if (++count > 257) throw new IOException("Too many code page fields");
+                    if (field.flags() != 0) throw new IOException("Unsupported code page field flags");
+                    switch (field.identifier()) {
+                        case 0xd3a787 -> builder.control(field.body());
+                        case 0xd38c87 -> builder.index(field.body());
+                        default -> throw new IOException("Unsupported code page field");
+                    }
+                } catch (IOException e) {
+                    throw new java.io.UncheckedIOException(e);
+                }
             }
-        }
+        });
         return builder.finish();
     }
 }
