@@ -36,6 +36,8 @@ class PageStreamingLoadTest {
         var allocation = threadBean instanceof com.sun.management.ThreadMXBean bean
                 && bean.isThreadAllocatedMemorySupported() && bean.isThreadAllocatedMemoryEnabled() ? bean : null;
         long allocatedBefore = allocation == null ? -1 : allocation.getCurrentThreadAllocatedBytes();
+        String backend = System.getProperty("afp.load.backend", "none");
+        assertTrue(java.util.Set.of("none", "svg", "java2d").contains(backend));
         long start = System.nanoTime();
         reader(text).read(input, page -> {
             assertEquals(600.0, page.width());
@@ -45,11 +47,30 @@ class PageStreamingLoadTest {
                 assertEquals(8, raster.pixelWidth());
                 assertEquals(2, raster.pixelHeight());
             }
+            switch (backend) {
+                case "svg" -> {
+                    var output = new java.io.StringWriter();
+                    new io.github.carstenartur.afp.render.SvgRenderer(output).render(page);
+                    assertTrue(output.toString().endsWith("</svg>\n"));
+                }
+                case "java2d" -> {
+                    var target = new java.awt.image.BufferedImage((int) Math.ceil(page.width()),
+                            (int) Math.ceil(page.height()), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                    var graphics = target.createGraphics();
+                    try {
+                        new io.github.carstenartur.afp.render.Java2DRenderer(graphics).render(page);
+                    } finally {
+                        graphics.dispose();
+                    }
+                }
+                default -> { }
+            }
             count[0]++;
         });
         long elapsed = System.nanoTime() - start;
         long allocatedAfter = allocation == null ? -1 : allocation.getCurrentThreadAllocatedBytes();
         assertEquals(pages, count[0]);
+        System.out.println("AFP backend=" + backend);
         for (var pool : pools) {
             System.out.printf(java.util.Locale.ROOT, "AFP heapPool=%s peakUsed=%d%n",
                     pool.getName(), pool.getPeakUsage().getUsed());
