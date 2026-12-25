@@ -27,4 +27,17 @@ class FocaCodePageIndexTest {
         assertThrows(IOException.class, () -> FocaCodePageIndex.parse(new byte[9], 10));
         assertThrows(IOException.class, () -> FocaCodePageIndex.parse(new byte[10], 254));
     }
+    @Test void accumulatesFieldsAndRejectsDuplicateWithoutPartialMutation() throws IOException {
+        var builder = new FocaCodePageIndex.Builder();
+        builder.add(group("GLYPH001", 0, 65), 10);
+        var original = builder.snapshot();
+        byte[] mixed = new byte[20];
+        System.arraycopy(group("GLYPH002", 0, 66), 0, mixed, 0, 10);
+        System.arraycopy(group("GLYPH003", 0, 65), 0, mixed, 10, 10);
+        assertThrows(IOException.class, () -> builder.add(mixed, 10));
+        assertEquals(original, builder.snapshot());
+        builder.add(group("GLYPH002", 0, 66), 10);
+        assertEquals(2, builder.snapshot().size());
+        assertEquals(1, original.size());
+    }
 }
