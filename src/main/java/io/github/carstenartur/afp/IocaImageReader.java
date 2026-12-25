@@ -44,6 +44,10 @@ public final class IocaImageReader implements IocaParameterReader.Listener {
     }
     public PageModel.Image finish(double x,double y) throws IOException {
         if(state!=2) throw new IOException("Unclosed image content");
-        return content.finish(x,y,size.pointWidth(),size.pointHeight());
+        return finish(new io.github.carstenartur.afp.model.ObjectArea(x,y,size.pointWidth(),size.pointHeight()));
+    }
+    public PageModel.Image finish(io.github.carstenartur.afp.model.ObjectArea area) throws IOException {
+        if(state!=2) throw new IOException("Unclosed image content");
+        return content.finish(area.x(),area.y(),area.width(),area.height());
     }
 }
