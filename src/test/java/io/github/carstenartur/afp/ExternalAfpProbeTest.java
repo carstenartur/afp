@@ -40,6 +40,8 @@ class ExternalAfpProbeTest {
             reader.read(input, page -> {
                 pages[0]++;
                 if (assertFopBasic) {
+                org.junit.jupiter.api.Assertions.assertEquals(595.276, page.width(), 0.6, "A4 width in points");
+                org.junit.jupiter.api.Assertions.assertEquals(841.890, page.height(), 0.6, "A4 height in points");
                 var words = new java.util.ArrayList<String>();
                 for (var mark : page.marks()) {
                     var base = mark instanceof io.github.carstenartur.afp.render.PageModel.Positioned positioned ? positioned.mark() : mark;
