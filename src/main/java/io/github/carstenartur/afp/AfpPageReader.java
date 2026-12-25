@@ -39,12 +39,13 @@ public final class AfpPageReader implements DocumentReader {
                 private final java.util.ArrayList<PageModel.Mark> marks = new java.util.ArrayList<>();
                 private final java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> pageFonts = new java.util.HashMap<>();
                 private boolean inText;
+                private IocaImageReader image;
                 private double inlineScale, baselineScale;
                 private boolean inPage;
                 private boolean inEnvironment;
                 private boolean environmentSeen;
                 @Override public void beginPage() {
-                    page = null; pageFonts.clear(); pageFonts.putAll(localFonts); marks.clear(); text = null; inText = false; inPage = true; inEnvironment = false; environmentSeen = false;
+                    page = null; image = null; pageFonts.clear(); pageFonts.putAll(localFonts); marks.clear(); text = null; inText = false; inPage = true; inEnvironment = false; environmentSeen = false;
                 }
                 @Override public void field(StructuredField field) {
                     if (field.flags() != 0) fail("Unsupported structured field flags");
@@ -80,8 +81,24 @@ public final class AfpPageReader implements DocumentReader {
                                 }
                             } catch (IOException e) { throw new UncheckedIOException(e); }
                         }
+                        case 0xd3a8fb -> {
+                            if (!inPage || page == null || inEnvironment || inText || image != null)
+                                fail("Unexpected image object");
+                            image = new IocaImageReader(16_000_000,true);
+                        }
+                        case 0xd3eefb -> {
+                            if (image == null) fail("Image data outside image object");
+                            try { IocaParameterReader.read(field.body(),image); }
+                            catch (IOException e) { throw new UncheckedIOException(e); }
+                        }
+                        case 0xd3a9fb -> {
+                            if (image == null) fail("Unexpected end image object");
+                            try { marks.add(image.finish(0,0)); }
+                            catch (IOException e) { throw new UncheckedIOException(e); }
+                            image = null;
+                        }
                         case 0xd3a89b -> {
-                            if (font == null || page == null || inEnvironment || inText || !inPage) fail("Unsupported presentation text object");
+                            if (font == null || page == null || inEnvironment || inText || image != null || !inPage) fail("Unsupported presentation text object");
                             text = new PtocaTextInterpreter(font,inlineScale,baselineScale);
                             text.localFonts(pageFonts);
                             inText = true;
@@ -101,7 +118,7 @@ public final class AfpPageReader implements DocumentReader {
                     }
                 }
                 @Override public void endPage() {
-                    if (page == null || inEnvironment || inText) fail("Missing page geometry or unclosed environment");
+                    if (page == null || inEnvironment || inText || image != null) fail("Missing page geometry or unclosed environment");
                     try { receiver.render(new PageModel(page.width(),page.height(),marks)); } catch (IOException e) { throw new UncheckedIOException(e); }
                     inPage = false;
                 }
