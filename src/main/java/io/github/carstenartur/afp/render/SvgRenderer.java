@@ -1,0 +1,57 @@
+package io.github.carstenartur.afp.render;
+
+import java.io.IOException;
+import java.io.Writer;
+import java.util.Locale;
+import java.util.Objects;
+
+/** Writes one standalone SVG document per render call to a caller-owned writer. */
+public final class SvgRenderer implements PageRenderer {
+    private final Writer output;
+    private boolean written;
+
+    public SvgRenderer(Writer output) {
+        this.output = Objects.requireNonNull(output);
+    }
+
+    @Override public void render(PageModel page) throws IOException {
+        if (written) throw new IOException("SVG backend accepts one page per writer");
+        written = true;
+        output.write("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + page.width()
+                + "pt\" height=\"" + page.height() + "pt\" viewBox=\"0 0 "
+                + page.width() + " " + page.height() + "\">\n");
+        for (var mark : page.marks()) {
+            switch (mark) {
+                case PageModel.Text text -> output.write("<text x=\"" + text.x()
+                        + "\" y=\"" + text.y() + "\" font-family=\"" + escape(text.fontFamily())
+                        + "\" font-size=\"" + text.size() + "\" fill=\"" + color(text.argb())
+                        + "\" fill-opacity=\"" + opacity(text.argb()) + "\">"
+                        + escape(text.value()) + "</text>\n");
+                case PageModel.Line line -> output.write("<line x1=\"" + line.x1()
+                        + "\" y1=\"" + line.y1() + "\" x2=\"" + line.x2()
+                        + "\" y2=\"" + line.y2() + "\" stroke-width=\"" + line.width()
+                        + "\" stroke=\"" + color(line.argb()) + "\" stroke-opacity=\""
+                        + opacity(line.argb()) + "\"/>\n");
+            }
+        }
+        output.write("</svg>\n");
+    }
+
+    private static String color(int argb) {
+        return String.format(Locale.ROOT, "#%06x", argb & 0xffffff);
+    }
+
+    private static double opacity(int argb) { return (argb >>> 24) / 255.0; }
+
+    private static String escape(String text) throws IOException {
+        for (int cp : text.codePoints().toArray()) {
+            if (!(cp == 9 || cp == 10 || cp == 13 || cp >= 32 && cp <= 0xd7ff
+                    || cp >= 0xe000 && cp <= 0xfffd || cp >= 0x10000 && cp <= 0x10ffff)) {
+                throw new IOException("Invalid XML character");
+            }
+        }
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\"", "&quot;").replace("'", "&apos;")
+                .replace("\r", "&#13;").replace("\n", "&#10;").replace("\t", "&#9;");
+    }
+}
