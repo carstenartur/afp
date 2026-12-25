@@ -37,7 +37,7 @@ class PageStreamingLoadTest {
                 && bean.isThreadAllocatedMemorySupported() && bean.isThreadAllocatedMemoryEnabled() ? bean : null;
         long allocatedBefore = allocation == null ? -1 : allocation.getCurrentThreadAllocatedBytes();
         String backend = System.getProperty("afp.load.backend", "none");
-        assertTrue(java.util.Set.of("none", "svg", "java2d", "java2d-reuse").contains(backend));
+        assertTrue(java.util.Set.of("none", "svg", "java2d", "java2d-reuse", "java2d-session").contains(backend));
         var session = new RenderSession(backend);
         long start = System.nanoTime();
         reader(text).read(input, page -> {
@@ -86,6 +86,7 @@ class PageStreamingLoadTest {
 
     private static final class RenderSession {
         private final String backend;
+        private final io.github.carstenartur.afp.render.RasterRenderSession production = new io.github.carstenartur.afp.render.RasterRenderSession(20_000_000L, image -> {});
         private java.awt.image.BufferedImage reusable;
         private java.awt.image.BufferedImage lastRaster;
         RenderSession(String backend) { this.backend = backend; }
@@ -96,6 +97,7 @@ class PageStreamingLoadTest {
             new io.github.carstenartur.afp.render.SvgRenderer(output).render(page);
             assertTrue(output.toString().endsWith("</svg>\n"));
         }
+        case "java2d-session" -> production.render(page);
         case "java2d", "java2d-reuse" -> {
             int width = (int) Math.ceil(page.width()), height = (int) Math.ceil(page.height());
             boolean reuse = backend.equals("java2d-reuse");
