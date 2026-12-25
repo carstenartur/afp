@@ -10,6 +10,24 @@ public final class FocaCodePageIndex {
     private FocaCodePageIndex() {}
     public record Entry(String glyphId, int usageFlags) {}
 
+    /** Accumulates multiple CPI fields atomically within one single-byte resource. */
+    public static final class Builder {
+        private final Map<Integer, Entry> entries = new LinkedHashMap<>();
+
+        public void add(byte[] body, int groupLength) throws IOException {
+            var next = parse(body, groupLength);
+            for (int code : next.keySet()) {
+                if (entries.containsKey(code))
+                    throw new IOException("Duplicate CPI code across fields: " + code);
+            }
+            entries.putAll(next);
+        }
+
+        public Map<Integer, Entry> snapshot() {
+            return Map.copyOf(entries);
+        }
+    }
+
     public static Map<Integer, Entry> parse(byte[] body, int groupLength) throws IOException {
         if (groupLength != 10) throw new IOException("Unsupported CPI group format");
         if (body.length == 0 || body.length > 2560 || body.length % 10 != 0)
