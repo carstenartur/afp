@@ -34,6 +34,7 @@ public final class AfpPageReader implements DocumentReader {
     @Override public void read(InputStream input, PageRenderer receiver) throws IOException {
         try {
             new AfpParser().parse(input, new AfpListener() {
+                private final io.github.carstenartur.afp.model.DocumentBudget budget = new io.github.carstenartur.afp.model.DocumentBudget(100_000_000L,64_000_000L);
                 private PageModel page;
                 private PtocaTextInterpreter text;
                 private final java.util.ArrayList<PageModel.Mark> marks = new java.util.ArrayList<>();
@@ -88,6 +89,7 @@ public final class AfpPageReader implements DocumentReader {
                             if (!inPage || page == null || inEnvironment || inText || image != null)
                                 fail("Unexpected image object");
                             image = new IocaImageReader(16_000_000,true);
+                            image.documentBudget(budget);
                             areaDescriptor = null; areaPosition = null;
                             inObjectEnvironment = false; objectEnvironmentSeen = false; imageDataSeen = false;
                         }
