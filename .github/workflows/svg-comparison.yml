@@ -1,0 +1,30 @@
+name: SVG comparison
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src/main/java/io/github/carstenartur/afp/render/SvgRenderer.java'
+      - '.github/workflows/svg-comparison.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Compare SVG variants
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/svg-baseline" 2d33f72dc8965406ce5fc8d19b11e701b7137253
+          cp "$RUNNER_TEMP/svg-baseline/src/test/java/io/github/carstenartur/afp/PageStreamingLoadTest.java" src/test/java/io/github/carstenartur/afp/PageStreamingLoadTest.java
+          for variant in baseline optimized optimized baseline; do
+            echo "SVG variant=$variant"
+            if [[ "$variant" == baseline ]]; then dir="$RUNNER_TEMP/svg-baseline"; else dir="$GITHUB_WORKSPACE"; fi
+            (cd "$dir" && mvn -B test -Dtest=PageStreamingLoadTest -Dafp.load.backend=svg -Dafp.load.pages=10000 -Dafp.load.text=true -Dafp.load.image=true -Dafp.load.lines=40 -Dafp.load.warmups=3 -Dafp.load.repetitions=5 '-DargLine=-Xmx128m -Djava.awt.headless=true')
+          done

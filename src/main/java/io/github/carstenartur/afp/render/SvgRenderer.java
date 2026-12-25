@@ -2,7 +2,6 @@ package io.github.carstenartur.afp.render;
 
 import java.io.IOException;
 import java.io.Writer;
-import java.util.Locale;
 import java.util.Objects;
 
 /** Writes one standalone SVG document per render call to a caller-owned writer. */
@@ -93,13 +92,15 @@ public final class SvgRenderer implements PageRenderer {
     }
 
     private static String color(int argb) {
-        return String.format(Locale.ROOT, "#%06x", argb & 0xffffff);
+        return "#" + Integer.toHexString(0x1000000 | (argb & 0xffffff)).substring(1);
     }
 
     private static double opacity(int argb) { return (argb >>> 24) / 255.0; }
 
     private static String escape(String text) throws IOException {
-        for (int cp : text.codePoints().toArray()) {
+        for (int offset = 0; offset < text.length();) {
+            int cp = text.codePointAt(offset);
+            offset += Character.charCount(cp);
             if (!(cp == 9 || cp == 10 || cp == 13 || cp >= 32 && cp <= 0xd7ff
                     || cp >= 0xe000 && cp <= 0xfffd || cp >= 0x10000 && cp <= 0x10ffff)) {
                 throw new IOException("Invalid XML character");
