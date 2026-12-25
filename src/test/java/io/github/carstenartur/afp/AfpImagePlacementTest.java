@@ -50,6 +50,17 @@ class AfpImagePlacementTest {
         assertEquals(8.0,second.width()); assertEquals(2.0,second.height());
         assertArrayEquals(first.argb(),second.argb());
     }
+    @Test void cumulativeBudgetRejectsSecondImageAndResetsBetweenReads() throws IOException {
+        var font=new FontResource("Serif",Charset.forName("IBM037"),12,Map.of());
+        var limited=new AfpPageReader(font,Map.of(),Map.of(),new io.github.carstenartur.afp.model.DocumentLimits(31,100));
+        assertThrows(IOException.class,()->limited.read(new ByteArrayInputStream(fixture()),page->fail("Unexpected page")));
+        var exact=new AfpPageReader(font,Map.of(),Map.of(),new io.github.carstenartur.afp.model.DocumentLimits(32,4));
+        for(int i=0;i<2;i++) {
+            var pages=new ArrayList<PageModel>();
+            exact.read(new ByteArrayInputStream(fixture()),pages::add);
+            assertEquals(1,pages.size());
+        }
+    }
     @Test void rendersPositionedImagePixels() throws IOException {
         var raster=new java.awt.image.BufferedImage(612,792,java.awt.image.BufferedImage.TYPE_INT_ARGB);
         var graphics=raster.createGraphics();
