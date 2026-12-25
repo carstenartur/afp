@@ -13,7 +13,7 @@ public record PageModel(double width, double height, List<Mark> marks) {
     }
 
     /** Initial display-list subset. More mark types require explicit backend support. */
-    public sealed interface Mark permits Text, Line, Path {}
+    public sealed interface Mark permits Text, Line, Path, Positioned {}
 
     /** Baseline position; font family is a resolved logical name, not an AFP identifier. */
     public record Text(double x, double y, String value, String fontFamily, double size, int argb)
@@ -55,6 +55,15 @@ public record PageModel(double width, double height, List<Mark> marks) {
             if (strokeWidth <= 0 || fillArgb == null && strokeArgb == null) {
                 throw new IllegalArgumentException("Invalid path paint");
             }
+        }
+    }
+
+    /** Absolute page-space state; paint is carried by the enclosed mark. */
+    public record Positioned(Mark mark, io.github.carstenartur.afp.model.GraphicsState state) implements Mark {
+        public Positioned {
+            Objects.requireNonNull(mark);
+            Objects.requireNonNull(state);
+            if (mark instanceof Positioned) throw new IllegalArgumentException("Nested positioned mark");
         }
     }
 
