@@ -11,14 +11,12 @@ import java.util.Map;
 import io.github.carstenartur.afp.render.PageModel;
 
 /** AFPC-0007-06, fixed-metric single-byte raster fonts with one 0-degree orientation. */
-public final class FocaRasterFont {
+public final class FocaRasterFont implements FocaFace {
     private static final Charset NAMES = Charset.forName("IBM500");
     private final String key;
     private final FocaCodePageResource page;
     private final Map<String,Glyph> glyphs;
     private final double spaceAdvance;
-
-    record Glyph(PageModel.Image mask, double advance) {}
 
     private FocaRasterFont(String key, FocaCodePageResource page, Map<String,Glyph> glyphs, double spaceAdvance) {
         this.key = key;
@@ -31,6 +29,12 @@ public final class FocaRasterFont {
 
     /** Caller retains ownership of both complete, standalone resource streams. */
     public static FocaRasterFont read(InputStream characterSet, InputStream codePage) throws IOException {
+        return read(characterSet,page(codePage),null);
+    }
+
+    record NamedPage(String name,FocaCodePageResource resource) {}
+
+    static NamedPage page(InputStream codePage) throws IOException {
         var cp = new CodePage();
         new AfpParser().parseCodePageResource(codePage, cp);
         var page = cp.builder.finish();
@@ -38,6 +42,12 @@ public final class FocaRasterFont {
         if (page.control().spaceSection()!=0 || (page.control().useFlags() & ~0x88)!=0)
             throw new IOException("Unsupported code page section or flags");
 
+        return new NamedPage(cp.name,page);
+    }
+
+    static FocaRasterFont read(InputStream characterSet, NamedPage cp,
+                               io.github.carstenartur.afp.model.DocumentBudget budget) throws IOException {
+        var page=cp.resource();
         String name = name(next(characterSet,0xd3a889),0);
         byte[] descriptor = next(characterSet,0xd3a689);
         if (descriptor.length!=80) throw new IOException("Unsupported font descriptor");
@@ -100,6 +110,7 @@ public final class FocaRasterFont {
                 throw new IOException("Unsupported fixed glyph metrics");
             PageModel.Image mask=null;
             if (top!=0) {
+                if (budget!=null) budget.reserveRaster(w,h);
                 int[] argb=new int[w*h];
                 for (int j=0;j<argb.length;j++)
                     if ((bits[start+j/8] & (0x80 >>> (j%8)))!=0) argb[j]=0xff000000;
@@ -111,18 +122,8 @@ public final class FocaRasterFont {
         return new FocaRasterFont(name+"/"+cp.name,page,glyphs,u16(orientation,8)*sx);
     }
 
-    Glyph resolve(int code, Double variableSpace) throws IOException {
-        var control=page.control();
-        var entry=page.entries().get(code);
-        int flags=entry==null ? control.defaultFlags() : entry.usageFlags();
-        if ((flags & ~0x60)!=0) throw new IOException("Invalid or unsupported FOCA character: "+code);
-        if (code==control.spaceCode() && (control.useFlags()&8)!=0)
-            return new Glyph(null,(flags&0x20)!=0 ? 0 : variableSpace==null ? spaceAdvance : variableSpace);
-        if (flags==0x60) return new Glyph(null,0);
-        String id=entry==null ? control.defaultGlyphId() : entry.glyphId();
-        var glyph=glyphs.get(id);
-        if (glyph==null) throw new IOException("Missing FOCA glyph: "+id);
-        return new Glyph((flags&0x40)!=0 ? null : glyph.mask(),(flags&0x20)!=0 ? 0 : glyph.advance());
+    @Override public Glyph resolve(int code, Double variableSpace) throws IOException {
+        return FocaFace.lookup(page,glyphs,spaceAdvance,code,variableSpace);
     }
 
     /** Resolve an unscaled, single-section BCF/CFC/CFI/ECF alias. */
@@ -144,7 +145,7 @@ public final class FocaRasterFont {
         return 720.0/units;
     }
     private static int u16(byte[] b,int i) { return Byte.toUnsignedInt(b[i])*256+Byte.toUnsignedInt(b[i+1]); }
-    private static String name(byte[] b,int i) throws IOException {
+    static String name(byte[] b,int i) throws IOException {
         if (b.length<i+8) throw new IOException("Truncated FOCA name");
         String value=new String(b,i,8,NAMES).stripTrailing();
         if (value.isBlank() || value.codePoints().anyMatch(Character::isISOControl))

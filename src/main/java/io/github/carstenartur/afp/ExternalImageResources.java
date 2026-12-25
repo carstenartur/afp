@@ -7,18 +7,24 @@ import java.util.Map;
 import io.github.carstenartur.afp.model.DocumentBudget;
 import io.github.carstenartur.afp.render.PageModel;
 
-/** Print-file-level inline IOCA resources; lifetime is one AFP stream. */
+/** Print-file-level inline IOCA and FOCA resources; lifetime is one AFP stream. */
 final class ExternalImageResources {
     private final DocumentBudget budget;
     private final Map<String,PageModel.Image> images=new HashMap<>();
+    final InlineFonts fonts;
+    private int type;
     private String group,resource,imageName;
     private ImageObjectReader reader;
     private PageModel.Image resolved;
 
-    ExternalImageResources(DocumentBudget budget) { this.budget=budget; }
+    ExternalImageResources(DocumentBudget budget) { this.budget=budget; fonts=new InlineFonts(budget); }
     boolean active() { return group!=null; }
 
     void field(StructuredField field) throws IOException {
+        if (resource!=null && type!=6 && field.identifier()!=0xd3a9ce) {
+            fonts.append(field);
+            return;
+        }
         byte[] b=field.body();
         switch(field.identifier()) {
             case 0xd3a8c6 -> {
@@ -32,18 +38,20 @@ final class ExternalImageResources {
             case 0xd3a8ce -> {
                 if(resource!=null || b.length<10 || b[8]!=0 || b[9]!=0)
                     throw new IOException("Invalid resource envelope");
-                boolean imageType=false;
+                boolean hasType=false;
                 for(int p=10;p<b.length;) {
                     int n=Byte.toUnsignedInt(b[p]);
                     if(n<2 || n>b.length-p) throw new IOException("Invalid resource triplet");
-                    if(imageType || n!=10 || b[p+1]!=0x21 || b[p+2]!=6
+                    if(hasType || n!=10 || b[p+1]!=0x21
                             || !Arrays.equals(b,p+3,p+n,new byte[7],0,7))
                         throw new IOException("Unsupported resource type or attributes");
-                    imageType=true; p+=n;
+                    type=Byte.toUnsignedInt(b[p+2]);
+                    hasType=true; p+=n;
                 }
-                if(!imageType) throw new IOException("Missing resource image type");
+                if(!hasType) throw new IOException("Missing resource type");
                 resource=ImageInclude.name(b);
-                if(images.containsKey(resource)) throw new IOException("Duplicate image resource: "+resource);
+                if(type!=6) fonts.begin(type,resource);
+                else if(images.containsKey(resource)) throw new IOException("Duplicate image resource: "+resource);
             }
             case 0xd3a8fb -> {
                 if(resource==null || reader!=null || resolved!=null) throw new IOException("Unexpected resource image");
@@ -54,6 +62,12 @@ final class ExternalImageResources {
                 resolved=reader.finish(); reader=null; imageName=null;
             }
             case 0xd3a9ce -> {
+                if(type!=6) {
+                    if(!ImageInclude.name(b).equals(resource)) throw new IOException("Mismatched font envelope");
+                    fonts.end();
+                    resource=null;
+                    return;
+                }
                 if(resolved==null || !ImageInclude.name(b).equals(resource))
                     throw new IOException("Incomplete or mismatched resource envelope");
                 images.put(resource,resolved); resource=null; resolved=null;

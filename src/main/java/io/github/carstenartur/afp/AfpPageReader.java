@@ -78,7 +78,7 @@ public final class AfpPageReader implements DocumentReader {
                 private PageFontResources pageFonts;
                 private ImageObjectReader image;
                 @Override public void beginPage() {
-                    page.beginPage(); image = null; pageFonts = new PageFontResources(localFonts,namedFonts,rasterFonts,budget); marks.clear(); text = null;
+                    page.beginPage(); image = null; pageFonts = new PageFontResources(localFonts,namedFonts,rasterFonts,budget); pageFonts.inline(resources.fonts); marks.clear(); text = null;
                 }
                 @Override public void field(StructuredField field) {
                     if (field.flags() != 0) fail("Unsupported structured field flags");

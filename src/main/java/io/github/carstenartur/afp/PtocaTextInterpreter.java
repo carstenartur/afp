@@ -15,6 +15,15 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
     private java.nio.charset.CharsetDecoder decoder;
     private String fontFamily;
     private double fontSize;
+    private double objectWidth,objectHeight;
+    void dimensions(double width,double height) { objectWidth=width; objectHeight=height; }
+
+    @Override public void textOrientation(int i,int b) throws IOException {
+        if ((i+5400)%21600!=b || i%5400!=0 || objectWidth<=0 || objectHeight<=0)
+            throw new IOException("Unsupported text axes or missing object dimensions");
+        orientation(io.github.carstenartur.afp.model.OrthogonalAxes.fromCorner(i,b,objectWidth,objectHeight));
+    }
+
     private final double inlineScale;
     private final double baselineScale;
     private final List<PageModel.Text> marks = new ArrayList<>();
@@ -22,12 +31,12 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
     private double inlineMargin;
     private double variableSpaceIncrement;
     private boolean spaceSet;
-    private java.util.Map<Integer,FocaRasterFont> rasterFonts=java.util.Map.of();
-    private FocaRasterFont rasterFont;
+    private java.util.Map<Integer,FocaFace> nativeFonts=java.util.Map.of();
+    private FocaFace activeFace;
     private io.github.carstenartur.afp.model.DocumentBudget budget;
-    void rasterFonts(java.util.Map<Integer,FocaRasterFont> fonts,
+    void nativeFonts(java.util.Map<Integer,FocaFace> fonts,
                      io.github.carstenartur.afp.model.DocumentBudget budget) {
-        this.rasterFonts=fonts;
+        this.nativeFonts=fonts;
         this.budget=budget;
     }
     private io.github.carstenartur.afp.model.FontResource font;
@@ -66,9 +75,9 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
     }
 
     @Override public void selectFont(int localId) throws IOException {
-        var nativeFont=rasterFonts.get(localId);
+        var nativeFont=nativeFonts.get(localId);
         if (nativeFont!=null) {
-            rasterFont=nativeFont;
+            activeFace=nativeFont;
             return;
         }
         var selected = localFonts.get(localId);
@@ -77,7 +86,7 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
     }
 
     private void configureFont(io.github.carstenartur.afp.model.FontResource selected) {
-        rasterFont=null;
+        activeFace=null;
         font = selected;
         if (!selected.charset().equals(charset)) {
             charset = selected.charset();
@@ -128,14 +137,17 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
         if (inline == null || baseline == null) {
             throw new IOException("Text requires explicit inline and baseline position");
         }
-        if (rasterFont!=null) {
+        if (activeFace!=null) {
             double x=inline;
             var pending=new ArrayList<PageModel.Mark>();
             for (byte value:data) {
-                var glyph=rasterFont.resolve(Byte.toUnsignedInt(value),spaceSet ? variableSpaceIncrement : null);
+                var glyph=activeFace.resolve(Byte.toUnsignedInt(value),spaceSet ? variableSpaceIncrement : null);
                 var mask=glyph.mask();
                 if (mask!=null) {
-                    budget.reserveRaster(mask.pixelWidth(),mask.pixelHeight());
+                    if (mask instanceof PageModel.Image image)
+                        budget.reserveRaster(image.pixelWidth(),image.pixelHeight());
+                    else if (mask instanceof PageModel.Path path)
+                        budget.reserveOutlineSegments(path.segments().size());
                     var translation=new io.github.carstenartur.afp.model.Transform(1,0,0,1,x,baseline);
                     var state=io.github.carstenartur.afp.model.GraphicsState.INITIAL
                             .concatenate(orientation.compose(translation));

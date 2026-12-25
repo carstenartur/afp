@@ -91,6 +91,25 @@ public final class AfpParser {
                     case 0xd38c87 -> ModcaParser.CPI;
                     default -> ModcaParser.OTHER;
                 } : switch (field.identifier()) {
+                    case 0xd3a887 -> ModcaParser.BCP;
+                    case 0xd3a687 -> ModcaParser.CPD;
+                    case 0xd3a987 -> ModcaParser.ECP;
+                    case 0xd3a787 -> ModcaParser.CPC;
+                    case 0xd38c87 -> ModcaParser.CPI;
+                    case 0xd3a889 -> ModcaParser.BFN;
+                    case 0xd3a689 -> ModcaParser.FND;
+                    case 0xd3a789 -> ModcaParser.FNC;
+                    case 0xd3a289 -> ModcaParser.FNM;
+                    case 0xd3ae89 -> ModcaParser.FNO;
+                    case 0xd3ac89 -> ModcaParser.FNP;
+                    case 0xd38c89 -> ModcaParser.FNI;
+                    case 0xd3ab89 -> ModcaParser.FNN;
+                    case 0xd3ee89 -> ModcaParser.FNG;
+                    case 0xd3a989 -> ModcaParser.EFN;
+                    case 0xd3a88a -> ModcaParser.BCF;
+                    case 0xd3a78a -> ModcaParser.CFC;
+                    case 0xd38c8a -> ModcaParser.CFI;
+                    case 0xd3a98a -> ModcaParser.ECF;
                     case 0xd3a8a8 -> ModcaParser.BDT;
                     case 0xd3a9a8 -> ModcaParser.EDT;
                     case 0xd3a8ad -> ModcaParser.BNG;

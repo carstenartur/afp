@@ -47,10 +47,36 @@ against the per-read pixel budget.
 The initial profile uses 8-byte names without triplets, 80-byte FND,
 22-byte FNC, variable boxes of whole-byte width, fixed 240/300 dpi metrics,
 nonnegative baseline offsets, one zero-degree orientation, SBCS and unscaled
-aliases. FND and FNP are checked structurally only. Inline font envelopes,
-outline fonts, double-byte sections and rotation remain open. Tests use an
+aliases. FND and FNP are checked structurally only. The raster profile excludes
+double-byte sections and pre-rotated font strikes. Tests use an
 original synthetic mask. Independent font files are needed to verify actual
 printer parity. The FOP fixtures have external references only.
 
 See AFPC-0007-06, printed pages 125–164 and 168–174, for envelope, index,
 pattern, orientation and positioning fields.
+
+## Print-file resources and orientation
+
+AfpPageReader accepts named BRS resources in a BRG before the documents.
+Types 40, 41 and 42 (hex) hold a font character set, code page and coded
+font respectively. Each name must match the inner envelope. The first MCF
+reference resolves the inline pair before external mappings. An incomplete
+inline pair fails. Caches last for one read. Encoded fields count against
+the document byte limit. Raster decoding and placements consume pixels.
+
+For Type 1 outlines the supported subset of AFPC-0007-06 (printed pages
+146–168) uses one filled PFB in FNG, ASCII FNN names, 1000 relative units
+and the FND nominal size. FNI supplies advances. FontBox applies the Type 1
+charstrings and the reader transforms paths with the font matrix. The
+per-read limit of one million path segments counts decoding and placement.
+Both renderers receive the same positioned geometry. STO accepts inline
+angles 0, 90, 180 and 270 degrees with baseline axes offset by 90 degrees.
+Reposition both coordinates after STO. Each face has one zero-degree FNO.
+Multiple strikes, arbitrary angles and TrueType/OpenType remain unsupported.
+
+FontBox is a separate Apache-2.0 Maven dependency. Preserve its LICENSE
+and NOTICE when redistributing it. Java CI uses the system package
+fonts-urw-base35 for the optional local Nimbus Sans test. The test builds
+its synthetic FOCA wrapper in memory. No URW font or derived AFP fixture
+is distributed. Check rights separately before sharing output derived
+from input fonts. Independent printer comparisons remain outstanding.

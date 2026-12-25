@@ -10,13 +10,15 @@ import io.github.carstenartur.afp.model.FontResource;
 final class PageFontResources {
     private Map<Integer,FontResource> local;
     private boolean mutable;
+    private InlineFonts inline;
+    void inline(InlineFonts fonts) { inline=fonts; }
     private final Map<String,FontResource> named;
     private final Map<String,FocaRasterFont> rasterFonts;
-    private final Map<Integer,FocaRasterFont> selected=new HashMap<>();
+    private final Map<Integer,FocaFace> selected=new HashMap<>();
     private final io.github.carstenartur.afp.model.DocumentBudget budget;
     void configure(PtocaTextInterpreter interpreter) {
         interpreter.localFonts(snapshot());
-        interpreter.rasterFonts(Map.copyOf(selected),budget);
+        interpreter.nativeFonts(Map.copyOf(selected),budget);
     }
     PageFontResources(Map<Integer,FontResource> defaults, Map<String,FontResource> named,
                       Map<String,FocaRasterFont> rasterFonts, io.github.carstenartur.afp.model.DocumentBudget budget) {
@@ -42,7 +44,8 @@ final class PageFontResources {
             };
             if (selected.containsKey(entry.getKey()) || local.containsKey(entry.getKey()))
                 throw new IOException("Duplicate local font mapping: "+entry.getKey());
-            var raster=rasterFonts.get(key);
+            FocaFace raster=inline==null ? null : inline.resolve(key);
+            if (raster==null) raster=rasterFonts.get(key);
             if (raster!=null) {
                 selected.put(entry.getKey(),raster);
                 continue;
