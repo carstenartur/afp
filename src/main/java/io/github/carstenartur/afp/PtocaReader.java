@@ -21,6 +21,9 @@ public final class PtocaReader {
         default void textOrientation(int inlineAngle, int baselineAngle) throws IOException {
             throw new IOException("Text orientation unsupported by listener");
         }
+        default void selectFont(int localId) throws IOException {
+            throw new IOException("Local font selection unsupported by listener");
+        }
         default void transparentData(byte[] data) throws IOException {}
         default void unknown(int function, byte[] parameters) throws IOException {
             throw new IOException("Unsupported PTOCA function: " + Integer.toHexString(function));
@@ -56,6 +59,10 @@ public final class PtocaReader {
                 case 0xf6 -> {
                     if (parameters.length != 4) throw new IOException("Invalid STO length");
                     listener.textOrientation(angle(parameters,0),angle(parameters,2));
+                }
+                case 0xf0 -> {
+                    if (parameters.length != 1) throw new IOException("Invalid SCFL length");
+                    listener.selectFont(Byte.toUnsignedInt(parameters[0]));
                 }
                 case 0xda -> listener.transparentData(parameters);
                 default -> listener.unknown(function, parameters);
