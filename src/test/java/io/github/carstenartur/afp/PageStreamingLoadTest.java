@@ -19,7 +19,7 @@ class PageStreamingLoadTest {
         int repetitions = Integer.getInteger("afp.load.repetitions", 1);
         assertTrue(warmups >= 0 && repetitions > 0);
         for (int i = 0; i < warmups; i++) {
-            reader(text).read(new GeneratedDocument(pages, text, image, lines), page -> {});
+            reader(text).read(new GeneratedDocument(pages, text, image, lines), page -> render(page, System.getProperty("afp.load.backend", "none")));
         }
         for (int i = 0; i < repetitions; i++) measure(pages, text, image, lines);
     }
@@ -47,24 +47,7 @@ class PageStreamingLoadTest {
                 assertEquals(8, raster.pixelWidth());
                 assertEquals(2, raster.pixelHeight());
             }
-            switch (backend) {
-                case "svg" -> {
-                    var output = new java.io.StringWriter();
-                    new io.github.carstenartur.afp.render.SvgRenderer(output).render(page);
-                    assertTrue(output.toString().endsWith("</svg>\n"));
-                }
-                case "java2d" -> {
-                    var target = new java.awt.image.BufferedImage((int) Math.ceil(page.width()),
-                            (int) Math.ceil(page.height()), java.awt.image.BufferedImage.TYPE_INT_ARGB);
-                    var graphics = target.createGraphics();
-                    try {
-                        new io.github.carstenartur.afp.render.Java2DRenderer(graphics).render(page);
-                    } finally {
-                        graphics.dispose();
-                    }
-                }
-                default -> { }
-            }
+            render(page, backend);
             count[0]++;
         });
         long elapsed = System.nanoTime() - start;
@@ -82,6 +65,27 @@ class PageStreamingLoadTest {
         System.out.printf(java.util.Locale.ROOT,
                 "AFP synthetic pages=%d elapsedMs=%.3f pagesPerSecond=%.1f heapBefore=%d heapAfter=%d%n",
                 pages, elapsed / 1e6, pages * 1e9 / elapsed, before, memory.getHeapMemoryUsage().getUsed());
+    }
+
+    private static void render(io.github.carstenartur.afp.render.PageModel page, String backend) throws IOException {
+    switch (backend) {
+        case "svg" -> {
+            var output = new java.io.StringWriter();
+            new io.github.carstenartur.afp.render.SvgRenderer(output).render(page);
+            assertTrue(output.toString().endsWith("</svg>\n"));
+        }
+        case "java2d" -> {
+            var target = new java.awt.image.BufferedImage((int) Math.ceil(page.width()),
+                    (int) Math.ceil(page.height()), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            var graphics = target.createGraphics();
+            try {
+                new io.github.carstenartur.afp.render.Java2DRenderer(graphics).render(page);
+            } finally {
+                graphics.dispose();
+            }
+        }
+        default -> { }
+    }
     }
 
     private static AfpPageReader reader(boolean text) {
