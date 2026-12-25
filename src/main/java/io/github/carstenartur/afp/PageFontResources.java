@@ -16,14 +16,19 @@ final class PageFontResources {
         this.named=Map.copyOf(named);
     }
     void map(byte[] body) throws IOException {
-        var mappings=CodedFontMapping.read(body,Charset.forName("IBM037"));
+        var mappings=CodedFontMapping.readReferences(body,Charset.forName("IBM037"));
         if (!mutable) {
             local = new HashMap<>(local);
             mutable = true;
         }
         for(var entry:mappings.entrySet()) {
-            var resource=named.get(entry.getValue());
-            if(resource==null) throw new IOException("Unresolved coded font: "+entry.getValue());
+            String key = switch (entry.getValue()) {
+                case CodedFontMapping.CodedFontReference coded -> coded.name();
+                case CodedFontMapping.CharacterSetReference pair -> pair.characterSet() + "/" + pair.codePage()
+                        + (pair.section() == null || pair.section() == 0 ? "" : "/" + pair.section());
+            };
+            var resource=named.get(key);
+            if(resource==null) throw new IOException("Unresolved coded font: "+key);
             if(local.putIfAbsent(entry.getKey(),resource)!=null)
                 throw new IOException("Duplicate local font mapping: "+entry.getKey());
         }
