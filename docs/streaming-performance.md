@@ -40,3 +40,23 @@ Raw logs are retained as workflow artifacts.
 Do not claim a throughput improvement until this comparison is evaluated.
 Future workloads should cover text, raster images, resource mapping and
 real documents; rendering should be measured separately from parsing.
+
+## Controlled comparison result
+
+[Successful ABBA workflow](https://github.com/carstenartur/afp/actions/runs/51841036688)
+compared baseline 2569844a11c60330d633e4d5cc4e9d0248e7d661 against
+the optimized revision 5e11f9ed6d7ece8c5f5fd29fbc9a4e3597805216.
+
+| Metric | Baseline | Optimized |
+| --- | ---: | ---: |
+| Measured passes | 20 | 20 |
+| Median ms per million pages | 307.683 | 290.925 |
+| Minimum ms | 299.353 | 285.745 |
+| Maximum ms | 324.047 | 302.452 |
+| Median allocated bytes/page | 1480.00 | 1400.00 |
+
+Observed median elapsed time decreased 5.45%, equivalent to a 5.76%
+increase in throughput. Allocation decreased 5.41% (80 bytes/page).
+These results concern synthetic empty pages on one hosted runner, not
+production AFP workloads or rendering. Independent repeated runner
+sessions and richer workloads are needed before generalizing.
