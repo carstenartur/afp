@@ -60,3 +60,23 @@ increase in throughput. Allocation decreased 5.41% (80 bytes/page).
 These results concern synthetic empty pages on one hosted runner, not
 production AFP workloads or rendering. Independent repeated runner
 sessions and richer workloads are needed before generalizing.
+
+## JFR-guided optimization comparison
+
+[Controlled comparison](https://github.com/carstenartur/afp/actions/runs/51842242065)
+at optimized revision 3586531d9775c56683d06fcd17033122842a17d8.
+The structural baseline is 2569844a11c60330d633e4d5cc4e9d0248e7d661;
+the mixed baseline is 26cc86a54f43cc972c2d6825d2086949f8f6f542.
+Each profile compares 20 measured passes per variant on its own runner.
+
+| Profile | Baseline median ms | Optimized median ms | Baseline bytes/page | Optimized bytes/page |
+| --- | ---: | ---: | ---: | ---: |
+| Structure (1 million pages) | 251.474 | 222.542 | 1464.17 | 1208.00 |
+| Mixed (100,000 pages, 40 lines and one 8x2 image per page) | 1418.472 | 1196.646 | 60616.03 | 44920.03 |
+
+Median elapsed time decreased 11.50% and 15.64%, respectively.
+Allocation decreased 17.50% and 25.89%. Baselines differ by profile,
+so these are not additive improvements or a comparison between profiles.
+Regular CI, all 16 load scenarios and JFR profiling also passed for
+the optimized revision. Results do not establish production rendering
+performance or AFP specification conformance.
