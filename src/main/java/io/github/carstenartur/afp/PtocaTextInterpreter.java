@@ -17,12 +17,21 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
     private final double inlineScale;
     private final double baselineScale;
     private final List<PageModel.Text> marks = new ArrayList<>();
-    private Integer inline;
+    private Double inline;
+    private final io.github.carstenartur.afp.model.FontResource font;
     private Integer baseline;
 
     public PtocaTextInterpreter(Charset charset, String fontFamily, double fontSize,
                                 double inlineScale, double baselineScale) {
-        this.charset = Objects.requireNonNull(charset);
+        this(new io.github.carstenartur.afp.model.FontResource(fontFamily, charset, fontSize, java.util.Map.of()), inlineScale, baselineScale);
+    }
+
+    public PtocaTextInterpreter(io.github.carstenartur.afp.model.FontResource font, double inlineScale, double baselineScale) {
+        this.font = Objects.requireNonNull(font);
+        Charset charset = font.charset();
+        String fontFamily = font.family();
+        double fontSize = font.size();
+        this.charset = charset;
         this.fontFamily = Objects.requireNonNull(fontFamily);
         if (!Double.isFinite(fontSize) || fontSize <= 0 || !Double.isFinite(inlineScale)
                 || inlineScale <= 0 || !Double.isFinite(baselineScale) || baselineScale <= 0) {
@@ -33,7 +42,7 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
         this.baselineScale = baselineScale;
     }
 
-    @Override public void absoluteInline(int coordinate) { inline = coordinate; }
+    @Override public void absoluteInline(int coordinate) { inline = coordinate * inlineScale; }
     @Override public void absoluteBaseline(int coordinate) { baseline = coordinate; }
 
     @Override public void transparentData(byte[] data) throws IOException {
@@ -42,10 +51,11 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
         }
         String text = charset.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(data)).toString();
-        marks.add(new PageModel.Text(inline*inlineScale, baseline*baselineScale,
+        marks.add(new PageModel.Text(inline, baseline*baselineScale,
                 text,fontFamily,fontSize,0xff000000));
-        // No font metrics yet: require a fresh inline position for the next run.
-        inline = null;
+        var advance = font.advance(text);
+        inline = advance.isPresent() && Double.isFinite(inline + advance.getAsDouble())
+                ? inline + advance.getAsDouble() : null;
     }
 
     public List<PageModel.Text> marks() { return List.copyOf(marks); }
