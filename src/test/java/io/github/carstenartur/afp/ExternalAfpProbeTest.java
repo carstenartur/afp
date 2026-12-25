@@ -39,7 +39,7 @@ class ExternalAfpProbeTest {
                 System.out.println("AFP diagnostic substitute AWT fonts, approximate advances and unverified code page; not conformance evidence");
             }
             String rasterDirectory = System.getProperty("afp.external.rasterDirectory");
-            io.github.carstenartur.afp.render.RasterRenderSession raster = rasterDirectory != null && (assertFopBasic || assertLayout)
+            io.github.carstenartur.afp.render.RasterRenderSession raster = rasterDirectory != null
                     ? new io.github.carstenartur.afp.render.RasterRenderSession(4_000_000, image -> {
                         Path directory = Path.of(rasterDirectory);
                         Files.createDirectories(directory);
@@ -54,7 +54,7 @@ class ExternalAfpProbeTest {
                     RasterQualityExperiment.writeVariants(page, Path.of(rasterDirectory), pages[0]);
                 }
                 String svgDirectory = System.getProperty("afp.external.svgDirectory");
-                if (svgDirectory != null && (assertFopBasic || assertLayout)) {
+                if (svgDirectory != null) {
                     Path directory = Path.of(svgDirectory);
                     Files.createDirectories(directory);
                     try (var writer = Files.newBufferedWriter(directory.resolve("page-" + pages[0] + ".svg"))) {
@@ -86,6 +86,11 @@ class ExternalAfpProbeTest {
                     for (var mark : page.marks()) {
                         var base = mark instanceof io.github.carstenartur.afp.render.PageModel.Positioned positioned
                                 ? positioned.mark() : mark;
+                        if (base instanceof io.github.carstenartur.afp.render.PageModel.Image image)
+                            System.out.printf(java.util.Locale.ROOT,
+                                    "AFP image x=%.3f y=%.3f width=%.3f height=%.3f pixels=%dx%d%n",
+                                    image.x(), image.y(), image.width(), image.height(),
+                                    image.pixelWidth(), image.pixelHeight());
                         if (base instanceof io.github.carstenartur.afp.render.PageModel.Line line)
                             System.out.printf(java.util.Locale.ROOT,
                                     "AFP line x1=%.3f y1=%.3f x2=%.3f y2=%.3f width=%.3f%n",
