@@ -19,6 +19,7 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
     private final double baselineScale;
     private final List<PageModel.Text> marks = new ArrayList<>();
     private Double inline;
+    private double inlineMargin;
     private io.github.carstenartur.afp.model.FontResource font;
     private java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> localFonts = java.util.Map.of();
     private Double baseline;
@@ -72,6 +73,8 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
         fontFamily = selected.family();
         fontSize = selected.size();
     }
+
+    @Override public void inlineMargin(int coordinate) { inlineMargin = coordinate * inlineScale; }
 
     @Override public void absoluteInline(int coordinate) { inline = coordinate * inlineScale; }
     @Override public void relativeInline(int displacement) throws IOException {
