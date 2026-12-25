@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fo:root xmlns:fo="http://www.w3.org/1999/XSL/Format">
+  <fo:layout-master-set>
+    <fo:simple-page-master master-name="portrait" page-width="210mm" page-height="297mm" margin="20mm">
+      <fo:region-body/>
+    </fo:simple-page-master>
+    <fo:simple-page-master master-name="landscape" page-width="297mm" page-height="210mm" margin="15mm">
+      <fo:region-body/>
+    </fo:simple-page-master>
+  </fo:layout-master-set>
+  <fo:page-sequence master-reference="portrait">
+    <fo:flow flow-name="xsl-region-body" font-family="Helvetica" font-size="12pt">
+      <fo:block font-size="18pt" space-after="12pt">Layout reference</fo:block>
+      <fo:block text-align="center" space-after="6pt">Centered text</fo:block>
+      <fo:block text-align="end" space-after="6pt">Right aligned text</fo:block>
+      <fo:block font-size="10pt" start-indent="12mm" space-after="8pt">Indented text 12345</fo:block>
+      <fo:table table-layout="fixed" width="100%">
+        <fo:table-column column-width="50%"/>
+        <fo:table-column column-width="50%"/>
+        <fo:table-body>
+          <fo:table-row>
+            <fo:table-cell border="0.5pt solid black" padding="3pt"><fo:block>Item</fo:block></fo:table-cell>
+            <fo:table-cell border="0.5pt solid black" padding="3pt"><fo:block>Amount</fo:block></fo:table-cell>
+          </fo:table-row>
+          <fo:table-row>
+            <fo:table-cell border="0.5pt solid black" padding="3pt"><fo:block>Example</fo:block></fo:table-cell>
+            <fo:table-cell border="0.5pt solid black" padding="3pt"><fo:block>42.50</fo:block></fo:table-cell>
+          </fo:table-row>
+        </fo:table-body>
+      </fo:table>
+    </fo:flow>
+  </fo:page-sequence>
+  <fo:page-sequence master-reference="landscape">
+    <fo:flow flow-name="xsl-region-body" font-family="Helvetica" font-size="12pt">
+      <fo:block>Landscape reference</fo:block>
+      <fo:block space-before="12pt" font-size="10pt">Second layout and independent page geometry</fo:block>
+    </fo:flow>
+  </fo:page-sequence>
+</fo:root>
