@@ -50,22 +50,23 @@ public final class PtocaReader {
             if (length < 2 || length > payload.length - offset) {
                 throw new IOException("Invalid PTOCA control sequence length at " + offset);
             }
-            byte[] parameters = Arrays.copyOfRange(payload, offset+2, offset+length);
+            int parameterOffset = offset + 2;
+            int parameterLength = length - 2;
             switch (function & 0xfe) {
-                case 0xc6 -> listener.absoluteInline(coordinate(parameters));
-                case 0xc8 -> listener.relativeInline((short) coordinate(parameters));
-                case 0xd2 -> listener.absoluteBaseline(coordinate(parameters));
-                case 0xd4 -> listener.relativeBaseline((short) coordinate(parameters));
+                case 0xc6 -> listener.absoluteInline(coordinate(payload, parameterOffset, parameterLength));
+                case 0xc8 -> listener.relativeInline((short) coordinate(payload, parameterOffset, parameterLength));
+                case 0xd2 -> listener.absoluteBaseline(coordinate(payload, parameterOffset, parameterLength));
+                case 0xd4 -> listener.relativeBaseline((short) coordinate(payload, parameterOffset, parameterLength));
                 case 0xf6 -> {
-                    if (parameters.length != 4) throw new IOException("Invalid STO length");
-                    listener.textOrientation(angle(parameters,0),angle(parameters,2));
+                    if (parameterLength != 4) throw new IOException("Invalid STO length");
+                    listener.textOrientation(angle(payload,parameterOffset),angle(payload,parameterOffset+2));
                 }
                 case 0xf0 -> {
-                    if (parameters.length != 1) throw new IOException("Invalid SCFL length");
-                    listener.selectFont(Byte.toUnsignedInt(parameters[0]));
+                    if (parameterLength != 1) throw new IOException("Invalid SCFL length");
+                    listener.selectFont(Byte.toUnsignedInt(payload[parameterOffset]));
                 }
-                case 0xda -> listener.transparentData(parameters);
-                default -> listener.unknown(function, parameters);
+                case 0xda -> listener.transparentData(Arrays.copyOfRange(payload, parameterOffset, offset + length));
+                default -> listener.unknown(function, Arrays.copyOfRange(payload, parameterOffset, offset + length));
             }
             offset += length;
             chained = (function & 1) != 0;
@@ -81,8 +82,8 @@ public final class PtocaReader {
         return degrees*60+minutes;
     }
 
-    private static int coordinate(byte[] parameters) throws IOException {
-        if (parameters.length != 2) throw new IOException("Invalid PTOCA coordinate length");
-        return Byte.toUnsignedInt(parameters[0]) << 8 | Byte.toUnsignedInt(parameters[1]);
+    private static int coordinate(byte[] payload, int parameterOffset, int parameterLength) throws IOException {
+        if (parameterLength != 2) throw new IOException("Invalid PTOCA coordinate length");
+        return Byte.toUnsignedInt(parameters[0]) << 8 | Byte.toUnsignedInt(payload[parameterOffset + 1]);
     }
 }
