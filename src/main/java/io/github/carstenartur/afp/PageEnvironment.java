@@ -20,9 +20,13 @@ final class PageEnvironment {
     }
 
     void descriptor(byte[] body) throws IOException {
+        descriptor(new StructuredField(0xd3a6af, 0, 0, body));
+    }
+
+    void descriptor(StructuredField field) throws IOException {
         if (state != State.ENVIRONMENT || geometry != null)
             throw new IOException("Unexpected page descriptor");
-        geometry = PageGeometry.read(body);
+        geometry = field.pageGeometry();
     }
 
     void endEnvironment() {
