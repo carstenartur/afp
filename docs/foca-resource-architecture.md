@@ -46,9 +46,9 @@ against the per-read pixel budget.
 
 The initial profile uses 8-byte names without triplets, 80-byte FND,
 22-byte FNC, variable boxes of whole-byte width, fixed 240/300 dpi metrics,
-nonnegative baseline offsets, one zero-degree orientation, SBCS and unscaled
+nonnegative baseline offsets, up to four orthogonal strikes, SBCS and unscaled
 aliases. FND and FNP are checked structurally only. The raster profile excludes
-double-byte sections and pre-rotated font strikes. Tests use an
+double-byte sections and kerning data. Tests use an
 original synthetic mask. Independent font files are needed to verify actual
 printer parity. The FOP fixtures have external references only.
 
@@ -69,10 +69,43 @@ For Type 1 outlines the supported subset of AFPC-0007-06 (printed pages
 and the FND nominal size. FNI supplies advances. FontBox applies the Type 1
 charstrings and the reader transforms paths with the font matrix. The
 per-read limit of one million path segments counts decoding and placement.
-Both renderers receive the same positioned geometry. STO accepts inline
-angles 0, 90, 180 and 270 degrees with baseline axes offset by 90 degrees.
-Reposition both coordinates after STO. Each face has one zero-degree FNO.
-Multiple strikes, arbitrary angles and TrueType/OpenType remain unsupported.
+Both renderers receive the same positioned geometry. The Type 1 profile uses a single zero-degree FNO.
+
+## Character rotation and text axes
+
+MCF triplet X'26' specifies character rotation in the font. The raster
+reader selects the matching FNO group and uses bits 0–2 of its flags
+to select the FNI table (AFPC-0007-06, pp. 168–172). A missing strike
+fails explicitly. The mask already has the requested orientation.
+
+PTOCA STO independently sets the inline and baseline directions. All
+eight orthogonal axis pairs preserve the physical point when both
+coordinates are known. Reversing baseline progression leaves the glyph
+upright relative to the inline axis. See PTOCA Reference, edition 03,
+STO, figures 12–13. Arbitrary angles are available through the Java API
+without extending the on-wire STO syntax.
+
+```java
+reader.read(input, page -> renderer.render(
+        page.rotated(33.5, page.width()/2, page.height()/2)));
+```
+
+This rotates all marks and clips clockwise in a fixed viewport.
+PtocaTextInterpreter.rotation(degrees, pivotX, pivotY) sets a free text
+transform before positioning a run. Coordinates are in points.
+
+## Embedded TrueType and OpenType
+
+The supported FOP 2.11 profile carries single TrueType or OpenType/CFF
+objects in BRS/BOC/OCD/EOC/ERS. MDR maps the Unicode resource name to
+a page-local identifier and size in twentieths of a point. The reader
+uses Java's physical font API for UTF-16BE TRN code points, horizontal
+advances and contours. It never registers the font globally. See
+*Using OpenType Fonts in an AFP System*, font referencing and mapping.
+Collections, linked fonts, nonzero MDR character rotation, vertical
+metrics, shaping and complex-text control sequences remain outside this
+profile. The FOP interoperability job generates two temporary documents
+and deletes them before uploading the separate reference corpus.
 
 FontBox is a separate Apache-2.0 Maven dependency. Preserve its LICENSE
 and NOTICE when redistributing it. Java CI uses the system package

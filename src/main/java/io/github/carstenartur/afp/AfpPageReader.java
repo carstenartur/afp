@@ -103,6 +103,11 @@ public final class AfpPageReader implements DocumentReader {
                             try { page.textDescriptor(field.body()); }
                             catch (IOException e) { throw new UncheckedIOException(e); }
                         }
+                        case 0xd3abc3 -> {
+                            if (!page.inEnvironment()) fail("MDR outside environment group");
+                            try { pageFonts.mapObjects(field.body(),resources.objects); }
+                            catch (IOException e) { throw new UncheckedIOException(e); }
+                        }
                         case 0xd3ab8a -> {
                             if (!page.inEnvironment()) fail("Font mapping outside environment group");
                             try {

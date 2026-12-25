@@ -133,6 +133,10 @@ public final class AfpParser {
                     case 0xd3afc3 -> ModcaParser.IOB;
                     case 0xd3a6af -> ModcaParser.PGD;
                     case 0xd3b19b -> ModcaParser.PTD;
+                    case 0xd3abc3 -> ModcaParser.MDR;
+                    case 0xd3a892 -> ModcaParser.BOC;
+                    case 0xd3ee92 -> ModcaParser.OCD;
+                    case 0xd3a992 -> ModcaParser.EOC;
                     case 0xd3ab8a -> ModcaParser.MCF;
                     case 0xd3a66b -> ModcaParser.OBD;
                     case 0xd3a6c3 -> ModcaParser.OBD;

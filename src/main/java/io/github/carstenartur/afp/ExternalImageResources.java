@@ -12,17 +12,18 @@ final class ExternalImageResources {
     private final DocumentBudget budget;
     private final Map<String,PageModel.Image> images=new HashMap<>();
     final InlineFonts fonts;
+    final DataObjectFonts objects;
     private int type;
     private String group,resource,imageName;
     private ImageObjectReader reader;
     private PageModel.Image resolved;
 
-    ExternalImageResources(DocumentBudget budget) { this.budget=budget; fonts=new InlineFonts(budget); }
+    ExternalImageResources(DocumentBudget budget) { this.budget=budget; fonts=new InlineFonts(budget); objects=new DataObjectFonts(budget); }
     boolean active() { return group!=null; }
 
     void field(StructuredField field) throws IOException {
         if (resource!=null && type!=6 && field.identifier()!=0xd3a9ce) {
-            fonts.append(field);
+            if (type==0x92) objects.field(field); else fonts.append(field);
             return;
         }
         byte[] b=field.body();
@@ -47,9 +48,11 @@ final class ExternalImageResources {
                         throw new IOException("Unsupported resource type or attributes");
                     type=Byte.toUnsignedInt(b[p+2]);
                     hasType=true; p+=n;
+                    if (type==0x92) { objects.begin(b); break; }
                 }
                 if(!hasType) throw new IOException("Missing resource type");
                 resource=ImageInclude.name(b);
+                if(type==0x92) return;
                 if(type!=6) fonts.begin(type,resource);
                 else if(images.containsKey(resource)) throw new IOException("Duplicate image resource: "+resource);
             }
@@ -64,7 +67,7 @@ final class ExternalImageResources {
             case 0xd3a9ce -> {
                 if(type!=6) {
                     if(!ImageInclude.name(b).equals(resource)) throw new IOException("Mismatched font envelope");
-                    fonts.end();
+                    if (type==0x92) objects.end(); else fonts.end();
                     resource=null;
                     return;
                 }

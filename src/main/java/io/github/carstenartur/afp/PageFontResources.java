@@ -30,6 +30,9 @@ final class PageFontResources {
     PageFontResources(Map<Integer,FontResource> defaults, Map<String,FontResource> named) {
         this(defaults,named,Map.of(),io.github.carstenartur.afp.model.DocumentLimits.DEFAULT.newBudget());
     }
+    void mapObjects(byte[] body,DataObjectFonts objects) throws IOException {
+        objects.map(body,selected,local.keySet());
+    }
     void map(byte[] body) throws IOException {
         var mappings=CodedFontMapping.readReferences(body,Charset.forName("IBM037"));
         if (!mutable) {
@@ -39,17 +42,18 @@ final class PageFontResources {
         for(var entry:mappings.entrySet()) {
             String key = switch (entry.getValue()) {
                 case CodedFontMapping.CodedFontReference coded -> coded.name();
-                case CodedFontMapping.CharacterSetReference pair -> pair.characterSet() + "/" + pair.codePage()
-                        + (pair.section() == null || pair.section() == 0 ? "" : "/" + pair.section());
+                case CodedFontMapping.CharacterSetReference pair -> pair.characterSet() + "/" + pair.codePage();
             };
             if (selected.containsKey(entry.getKey()) || local.containsKey(entry.getKey()))
                 throw new IOException("Duplicate local font mapping: "+entry.getKey());
+            int angle=entry.getValue().rotation()==null ? 0 : entry.getValue().rotation();
             FocaFace raster=inline==null ? null : inline.resolve(key);
             if (raster==null) raster=rasterFonts.get(key);
             if (raster!=null) {
-                selected.put(entry.getKey(),raster);
+                selected.put(entry.getKey(),raster.atRotation(angle));
                 continue;
             }
+            if (angle!=0) throw new IOException("Character rotation requires native metrics");
             var resource=named.get(key);
             if(resource==null) throw new UnresolvedFontException(key);
             local.put(entry.getKey(),resource);
