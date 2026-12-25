@@ -42,6 +42,14 @@ public final class AfpPageReader implements DocumentReader {
             if (id < 1 || id > 254) throw new IllegalArgumentException("Invalid local font ID");
         }
     }
+    /** Strict reader with explicit resource mappings and no initial font. */
+    public static AfpPageReader withFontResources(
+            java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> localFonts,
+            java.util.Map<String,io.github.carstenartur.afp.model.FontResource> namedFonts,
+            io.github.carstenartur.afp.model.DocumentLimits limits) {
+        return new AfpPageReader(null, localFonts, namedFonts, limits);
+    }
+
     @Override public void read(InputStream input, PageRenderer receiver) throws IOException {
         try {
             new AfpParser().parse(input, new AfpListener() {
