@@ -64,3 +64,7 @@ the generated document now reaches explicit resource lookup and fails with
 mapping syntax. Java CI and streaming load passed. No page was delivered.
 Next: establish actual code page mapping and character-set metrics from
 permitted authoritative sources; do not treat a substitute font as conformance.
+
+## Diagnostic progression
+
+[CI run](https://github.com/carstenartur/afp/actions/runs/51849271149): strict resource resolution still rejects missing fonts. The explicitly non-conformant substitute-font probe advances to unsupported field D3B19B (PTD). Neither probe delivers a page. Implement PTD semantics against the specification rather than ignoring the field. The generated PTD body is recorded above.
