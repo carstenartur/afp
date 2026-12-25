@@ -21,7 +21,10 @@ public record FontResource(String family, Charset charset, double size, Map<Inte
     /** Returns empty when any required advance is unknown. */
     public java.util.OptionalDouble advance(String text) {
         double sum = 0;
-        for (int cp : text.codePoints().toArray()) {
+        if (!text.isEmpty() && advances.isEmpty()) return java.util.OptionalDouble.empty();
+        for (int offset = 0; offset < text.length();) {
+            int cp = text.codePointAt(offset);
+            offset += Character.charCount(cp);
             Double width = advances.get(cp);
             if (width == null) return java.util.OptionalDouble.empty();
             sum += width;
