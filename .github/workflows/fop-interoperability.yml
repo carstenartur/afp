@@ -36,6 +36,15 @@ jobs:
           grep -E 'AFP field=|AFP descriptor=|AFP semantic status=|Tests run:|ERROR' target/interoperability/probe.log || true
           echo "Probe exit code: $result"
           exit "$result"
+      - name: Diagnose subsequent compatibility gaps with substitute fonts
+        if: always()
+        run: |
+          test -s target/interoperability/basic.afp
+          mvn -B test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/diagnostic.log 2>&1 || {
+            grep -E 'AFP diagnostic|AFP semantic|ERROR' target/interoperability/diagnostic.log || true
+            exit 1
+          }
+          grep -E 'AFP diagnostic|AFP semantic' target/interoperability/diagnostic.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
