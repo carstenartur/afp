@@ -80,3 +80,7 @@ permitted authoritative sources; do not treat a substitute font as conformance.
 ## Controlled substitute font experiment
 
 [CI run 51851725946](https://github.com/carstenartur/afp/actions/runs/51851725946), commit 9845c6d: Java resolved Liberation Sans explicitly. Both pages passed diagnostic content checks. Reconstructing PDF anchors from baseline positions and logged deltas gives maximum absolute horizontal errors of approximately 0.532 pt on page 1 and 0.021 pt on page 2, versus 19.189 and 3.442 pt with logical SansSerif. This is a roughly 97.2% reduction in worst error, without production interpreter changes. Values are reconstructed from rounded logs; direct automated comparison remains to be added. Substitute metrics and IBM500 are not proof of original AFP resource fidelity.
+
+## Automated horizontal geometry gate confirmed
+
+[CI run 51851990230](https://github.com/carstenartur/afp/actions/runs/51851990230), commit 13eeda6: direct automated PDF comparison confirms maximum absolute horizontal errors of 19.189/3.442 pt (SansSerif) and 0.532/0.021 pt (Liberation Sans), pages 1/2 respectively. All 13 words pass the 1 pt gate with Liberation Sans. Java CI and streaming load passed. Strict font resolution remains unresolved. This supersedes the earlier reconstructed estimates, not the stated conformance limitations.
