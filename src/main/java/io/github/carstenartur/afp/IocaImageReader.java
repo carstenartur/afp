@@ -13,13 +13,15 @@ public final class IocaImageReader implements IocaParameterReader.Listener {
     private enum State { INITIAL, SEGMENT, CONTENT, CONTENT_ENDED, SEGMENT_ENDED }
     private State state=State.INITIAL;
     private boolean ideSeen;
+    private int ideSize=1;
     public IocaImageReader(int maxPixels,boolean oneIsBlack) {
         this(maxPixels,oneIsBlack,null);
     }
     IocaImageReader(int maxPixels,boolean oneIsBlack,IocaImageSize supplied) {
         this(new io.github.carstenartur.afp.model.RasterLimits(maxPixels,maxPixels),
                 new io.github.carstenartur.afp.model.RasterCodecRegistry<>(java.util.Map.of(
-                new IocaImageEncoding(3,1),io.github.carstenartur.afp.model.BilevelRaster.codec(oneIsBlack))));
+                new IocaImageEncoding(3,1),io.github.carstenartur.afp.model.BilevelRaster.codec(oneIsBlack),
+                new IocaImageEncoding(0x83,1),new io.github.carstenartur.afp.model.JpegRasterCodec())));
         size=supplied;
         if(supplied!=null) encoding=new IocaImageEncoding(3,1);
     }
@@ -39,8 +41,8 @@ public final class IocaImageReader implements IocaParameterReader.Listener {
                 state=State.SEGMENT_ENDED;
             }
             case 0x96 -> {
-                if(state!=State.CONTENT || ideSeen || content!=null || body.length!=1 || body[0]!=1) throw new IOException("Unsupported IDE size");
-                ideSeen=true;
+                if(state!=State.CONTENT || ideSeen || content!=null || body.length!=1 || (body[0]!=1 && body[0]!=8 && body[0]!=24)) throw new IOException("Unsupported IDE size");
+                ideSeen=true; ideSize=Byte.toUnsignedInt(body[0]);
             }
             case 0x91 -> {
                 if(state!=State.SEGMENT || body.length!=1 || body[0]!=(byte)0xff) throw new IOException("Unexpected begin image content");
@@ -57,6 +59,9 @@ public final class IocaImageReader implements IocaParameterReader.Listener {
             }
             case 0xfe92 -> {
                 if(state!=State.CONTENT || size==null || encoding==null) throw new IOException("Missing image descriptors");
+                if(encoding.compression()==3 && ideSize!=1) throw new IOException("Unsupported raw IDE size");
+                if(encoding.compression()==0x83 && (!ideSeen || (ideSize!=8 && ideSize!=24)))
+                    throw new IOException("Unsupported JPEG IDE size");
                 if(content==null) content=new IocaImageContent(size.width(),size.height(),codecs.require(encoding),limits,encoding.equals(new IocaImageEncoding(3,1)));
                 content.append(body);
             }
