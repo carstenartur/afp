@@ -26,6 +26,27 @@ public final class Java2DRenderer implements PageRenderer {
                                 .deriveFont((float) text.size()));
                         graphics.drawString(text.value(), (float) text.x(), (float) text.y());
                     }
+                    case PageModel.Path path -> {
+                        var shape = new java.awt.geom.Path2D.Double();
+                        for (var segment : path.segments()) {
+                            switch (segment) {
+                                case PageModel.Move m -> shape.moveTo(m.x(), m.y());
+                                case PageModel.To t -> shape.lineTo(t.x(), t.y());
+                                case PageModel.Quad q -> shape.quadTo(q.cx(), q.cy(), q.x(), q.y());
+                                case PageModel.Cubic c -> shape.curveTo(c.cx1(), c.cy1(), c.cx2(), c.cy2(), c.x(), c.y());
+                                case PageModel.Close ignored -> shape.closePath();
+                            }
+                        }
+                        if (path.fillArgb() != null) {
+                            graphics.setColor(new Color(path.fillArgb(), true));
+                            graphics.fill(shape);
+                        }
+                        if (path.strokeArgb() != null) {
+                            graphics.setColor(new Color(path.strokeArgb(), true));
+                            graphics.setStroke(new BasicStroke((float) path.strokeWidth(), BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 4));
+                            graphics.draw(shape);
+                        }
+                    }
                     case PageModel.Line line -> {
                         graphics.setColor(new Color(line.argb(), true));
                         graphics.setStroke(new BasicStroke((float) line.width()));
