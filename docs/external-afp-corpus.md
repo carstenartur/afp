@@ -54,3 +54,13 @@ types 0x86 and 0x85, triplet 0x26, and local identifier 0x24.
 Verify semantics against MO:DCA and PTOCA references before implementing
 typed mappings. Preserve character-set/code-page identity separately;
 do not silently substitute an arbitrary font or ignore unknown triplets.
+
+## Typed mapping milestone
+
+[CI evidence](https://github.com/carstenartur/afp/actions/runs/51848050888)
+at revision 0702e1f3cac439b13f3f953191f45606fca7b82b:
+the generated document now reaches explicit resource lookup and fails with
+`Unresolved coded font: C0H200B0/T1V10500`, rather than rejecting the
+mapping syntax. Java CI and streaming load passed. No page was delivered.
+Next: establish actual code page mapping and character-set metrics from
+permitted authoritative sources; do not treat a substitute font as conformance.
