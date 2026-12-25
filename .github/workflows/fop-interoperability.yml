@@ -48,6 +48,33 @@ jobs:
             exit 1
           }
           grep -E 'AFP diagnostic|AFP semantic|AFP page=|AFP text ' target/interoperability/diagnostic.log
+      - name: Compare first text anchors against PDF reference
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, xml.etree.ElementTree as ET
+          root = pathlib.Path("target/interoperability")
+          pdf = ET.parse(root / "reference-text.html")
+          pages = pdf.findall(".//{*}page")
+          anchors = {}
+          current = None
+          for line in (root / "diagnostic.log").read_text().splitlines():
+              page = re.search(r"AFP page=(\d+)", line)
+              if page:
+                  current = int(page.group(1))
+              mark = re.search(r"AFP text x=([\d.]+) y=([\d.]+) size=([\d.]+) value=(.*)", line)
+              if mark and current is not None and current not in anchors:
+                  anchors[current] = mark.groups()
+          assert len(pages) == len(anchors) == 2, "Missing reference or AFP anchors"
+          for index, page in enumerate(pages, 1):
+              word = page.find(".//{*}word")
+              x, y, size, value = anchors[index]
+              assert value.split()[0] == word.text, "First word mismatch"
+              dx = float(x) - float(word.attrib["xMin"])
+              dy = float(y) - float(word.attrib["yMax"])
+              print(f"Page {index}: horizontal delta={dx:.3f} pt; baseline minus PDF word bottom={dy:.3f} pt")
+              assert abs(dx) <= 1.0, "Horizontal anchor differs by more than 1 pt"
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
