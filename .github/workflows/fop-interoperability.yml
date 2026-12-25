@@ -241,6 +241,19 @@ jobs:
                   print(f"Page {page}: Java2D {variant} ink IoU={q_intersection/q_union:.6f}; delta={q_intersection/q_union-intersection/union:+.6f}; bounds={q.getbbox()}")
                   ImageChops.difference(a, q).save(root / f"visual/java2d-{variant}-mask-difference-{page}.png")
           PY
+      - name: Generate and probe independent layout fixture
+        if: always()
+        run: |
+          mkdir -p target/interoperability/layout
+          fop -fo src/test/resources/interoperability/fop-layout.fo -afp target/interoperability/layout/layout.afp
+          fop -fo src/test/resources/interoperability/fop-layout.fo -pdf target/interoperability/layout/layout.pdf
+          pdfinfo -f 1 -l 2 target/interoperability/layout/layout.pdf > target/interoperability/layout/reference-info.txt
+          pdftotext -bbox-layout target/interoperability/layout/layout.pdf target/interoperability/layout/reference-text.html
+          mvn -B test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/layout/layout.afp" > target/interoperability/layout/probe.log 2>&1 || {
+            grep -E 'AFP semantic|AFP field=|ERROR' target/interoperability/layout/probe.log || true
+            exit 1
+          }
+          grep -E 'AFP semantic|AFP page=|AFP text ' target/interoperability/layout/probe.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
