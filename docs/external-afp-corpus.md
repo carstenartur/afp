@@ -96,3 +96,7 @@ permitted authoritative sources; do not treat a substitute font as conformance.
 ## Common final rasterizer experiment and backend inventory
 
 [CI run 51853162047](https://github.com/carstenartur/afp/actions/runs/51853162047): SVG converted to PDF by librsvg and rasterized by Poppler at 144 dpi gives ink IoU 0.722496 (page 1) and 0.961580 (page 2), versus 0.709302 and 0.643113 with direct SVG rasterization. The conversion changes more than the final rasterizer alone, so this is not a pure causal isolation. Production rendering source inventory identifies SvgRenderer, Java2DRenderer and RasterRenderSession; no dedicated PDF renderer is listed. Do not describe the librsvg PDF conversion as a native AFP PDF backend.
+
+## Java2D rendering hint experiment
+
+[CI run 51853690306](https://github.com/carstenartur/afp/actions/runs/51853690306), commit 146bb62: at 72 dpi, default Java2D ink IoU is 0.231675/0.214834 (pages 1/2). Explicit text antialiasing and fractional metrics together improve it to 0.404297/0.396947, absolute gains 0.172621/0.182113. Java CI and streaming load passed. Production defaults unchanged. Separate the two hints in a factorial experiment and benchmark equal workloads before choosing a production default; visual equivalence remains unproven.
