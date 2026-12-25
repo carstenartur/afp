@@ -9,6 +9,13 @@ public final class BilevelRaster {
     private BilevelRaster() {}
     public static PageModel.Image decode(byte[] data,int width,int height,
             boolean oneIsBlack,double x,double y,double pointWidth,double pointHeight,int maxPixels) throws IOException {
+        var pixels=codec(oneIsBlack).decode(data,width,height,maxPixels);
+        return new PageModel.Image(x,y,pointWidth,pointHeight,width,height,pixels.argb());
+    }
+    public static RasterCodec codec(boolean oneIsBlack) {
+        return (data,width,height,maxPixels)->decodePixels(data,width,height,oneIsBlack,maxPixels);
+    }
+    private static RasterPixels decodePixels(byte[] data,int width,int height,boolean oneIsBlack,int maxPixels) throws IOException {
         Objects.requireNonNull(data);
         long pixels=(long)width*height;
         if (width<=0 || height<=0 || maxPixels<=0 || pixels>maxPixels)
@@ -22,6 +29,6 @@ public final class BilevelRaster {
                 argb[row*width+col]=one==oneIsBlack?0xff000000:0xffffffff;
             }
         }
-        return new PageModel.Image(x,y,pointWidth,pointHeight,width,height,argb);
+        return new RasterPixels(width,height,argb);
     }
 }
