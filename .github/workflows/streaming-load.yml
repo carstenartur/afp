@@ -6,6 +6,9 @@ on:
       - 'src/main/**'
       - 'src/test/java/io/github/carstenartur/afp/PageStreamingLoadTest.java'
       - '.github/workflows/streaming-load.yml'
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
