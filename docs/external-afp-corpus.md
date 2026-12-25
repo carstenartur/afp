@@ -68,3 +68,7 @@ permitted authoritative sources; do not treat a substitute font as conformance.
 ## Diagnostic progression
 
 [CI run](https://github.com/carstenartur/afp/actions/runs/51849271149): strict resource resolution still rejects missing fonts. The explicitly non-conformant substitute-font probe advances to unsupported field D3B19B (PTD). Neither probe delivers a page. Implement PTD semantics against the specification rather than ignoring the field. The generated PTD body is recorded above.
+
+## First complete diagnostic page traversal
+
+[CI run 51850568139](https://github.com/carstenartur/afp/actions/runs/51850568139), commit 1babf2d3ef4a3fba2a33ce379796c3a8f9e1243f: the generated two-page FOP document reports `AFP semantic status=accepted pages=2` with explicitly approximate AWT advances and unverified IBM500 substitution. Strict resource resolution still fails. Java CI passed; streaming load was cancelled. This establishes traversal of this fixture only, not text fidelity, rendering equivalence or AFP conformance.
