@@ -35,7 +35,7 @@ public final class AfpPageReader implements DocumentReader {
                          java.util.Map<String,io.github.carstenartur.afp.model.FontResource> namedFonts,
                          io.github.carstenartur.afp.model.DocumentLimits limits) {
         this.limits=java.util.Objects.requireNonNull(limits);
-        this.font = java.util.Objects.requireNonNull(font);
+        this.font = font;
         this.namedFonts = java.util.Map.copyOf(namedFonts);
         this.localFonts = java.util.Map.copyOf(localFonts);
         for (int id : this.localFonts.keySet()) {
@@ -95,7 +95,7 @@ public final class AfpPageReader implements DocumentReader {
                             } catch (IOException e) { throw new UncheckedIOException(e); }
                         }
                         case 0xd3a89b -> {
-                            if (font == null || !page.ready() || text != null || image != null) fail("Unsupported presentation text object");
+                            if (!page.ready() || text != null || image != null) fail("Unsupported presentation text object");
                             text = new TextObjectReader(font,page.textGeometry(),pageFonts);
                         }
                         case 0xd3ee9b -> {
