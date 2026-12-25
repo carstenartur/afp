@@ -13,7 +13,12 @@ public final class AfpPageReader implements DocumentReader {
     private final io.github.carstenartur.afp.model.FontResource font;
     private final java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> localFonts;
     private final java.util.Map<String,io.github.carstenartur.afp.model.FontResource> namedFonts;
-    public AfpPageReader() { this.font = null; this.localFonts = java.util.Map.of(); this.namedFonts = java.util.Map.of(); }
+    private final io.github.carstenartur.afp.model.DocumentLimits limits;
+    public AfpPageReader() { this(io.github.carstenartur.afp.model.DocumentLimits.DEFAULT); }
+    public AfpPageReader(io.github.carstenartur.afp.model.DocumentLimits limits) {
+        this.font = null; this.localFonts = java.util.Map.of(); this.namedFonts = java.util.Map.of();
+        this.limits=java.util.Objects.requireNonNull(limits);
+    }
     public AfpPageReader(io.github.carstenartur.afp.model.FontResource font) {
         this(font,java.util.Map.of());
     }
@@ -24,6 +29,13 @@ public final class AfpPageReader implements DocumentReader {
     public AfpPageReader(io.github.carstenartur.afp.model.FontResource font,
                          java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> localFonts,
                          java.util.Map<String,io.github.carstenartur.afp.model.FontResource> namedFonts) {
+        this(font,localFonts,namedFonts,io.github.carstenartur.afp.model.DocumentLimits.DEFAULT);
+    }
+    public AfpPageReader(io.github.carstenartur.afp.model.FontResource font,
+                         java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> localFonts,
+                         java.util.Map<String,io.github.carstenartur.afp.model.FontResource> namedFonts,
+                         io.github.carstenartur.afp.model.DocumentLimits limits) {
+        this.limits=java.util.Objects.requireNonNull(limits);
         this.font = java.util.Objects.requireNonNull(font);
         this.namedFonts = java.util.Map.copyOf(namedFonts);
         this.localFonts = java.util.Map.copyOf(localFonts);
@@ -34,7 +46,7 @@ public final class AfpPageReader implements DocumentReader {
     @Override public void read(InputStream input, PageRenderer receiver) throws IOException {
         try {
             new AfpParser().parse(input, new AfpListener() {
-                private final io.github.carstenartur.afp.model.DocumentBudget budget = new io.github.carstenartur.afp.model.DocumentBudget(100_000_000L,64_000_000L);
+                private final io.github.carstenartur.afp.model.DocumentBudget budget = limits.newBudget();
                 private PageModel page;
                 private PtocaTextInterpreter text;
                 private final java.util.ArrayList<PageModel.Mark> marks = new java.util.ArrayList<>();
