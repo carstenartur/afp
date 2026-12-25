@@ -21,8 +21,36 @@ Reference: AFP Consortium, Font Object Content Architecture Reference, edition 0
 5. Extend both SVG and Java2D backends with explicit glyph rendering.
 6. Verify against independent documents and record unsupported cases.
 
-No external font binaries or specification text are redistributed. This document describes a proposed design, not implemented FOCA support.
+No external font binaries or specification text are redistributed. The implementation below covers a subset of this design.
 
-## Batch verification
+## External raster resources
 
-The shared ANTLR parser now exposes standalone code-page grammar entry points. The CPC/CPI reader uses the shared parser; complete resource semantic resolution remains pending. The batch requires compilation and regression verification before merge.
+The caller supplies complete standalone FOCA resources as streams. The reader
+joins CPI and FNI by GCGID, resolves FNM offsets across FNG boundaries and
+places transparent masks via the existing positioned image mark. No system
+font or Unicode conversion participates in this path. SVG embeds PNG masks,
+so these marks do not provide selectable text.
+
+```java
+var font = FocaRasterFont.read(characterSetStream, codePageStream);
+var reader = AfpPageReader.withRasterFonts(
+        Map.of(font.key(), font, font.alias(codedFontStream), font),
+        DocumentLimits.DEFAULT);
+reader.read(documentStream, renderer);
+```
+
+For direct MCF pairs omit the alias entry. The caller closes the streams.
+Load only trusted mappings and reuse the immutable font across reads. Each
+font is limited to 16 million decoded pixels. Each visible placement counts
+against the per-read pixel budget.
+
+The initial profile uses 8-byte names without triplets, 80-byte FND,
+22-byte FNC, variable boxes of whole-byte width, fixed 240/300 dpi metrics,
+nonnegative baseline offsets, one zero-degree orientation, SBCS and unscaled
+aliases. FND and FNP are checked structurally only. Inline font envelopes,
+outline fonts, double-byte sections and rotation remain open. Tests use an
+original synthetic mask. Independent font files are needed to verify actual
+printer parity. The FOP fixtures have external references only.
+
+See AFPC-0007-06, printed pages 125–164 and 168–174, for envelope, index,
+pattern, orientation and positioning fields.

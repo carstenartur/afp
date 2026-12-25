@@ -11,7 +11,7 @@ final class TextObjectReader {
 
     TextObjectReader(FontResource font, PageGeometry geometry, PageFontResources fonts) {
         interpreter = new PtocaTextInterpreter(font, geometry.inlineScale(), geometry.baselineScale());
-        interpreter.localFonts(fonts.snapshot());
+        fonts.configure(interpreter);
     }
 
     void data(byte[] body) throws IOException {

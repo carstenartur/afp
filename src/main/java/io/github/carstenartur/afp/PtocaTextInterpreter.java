@@ -21,6 +21,15 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
     private Double inline;
     private double inlineMargin;
     private double variableSpaceIncrement;
+    private boolean spaceSet;
+    private java.util.Map<Integer,FocaRasterFont> rasterFonts=java.util.Map.of();
+    private FocaRasterFont rasterFont;
+    private io.github.carstenartur.afp.model.DocumentBudget budget;
+    void rasterFonts(java.util.Map<Integer,FocaRasterFont> fonts,
+                     io.github.carstenartur.afp.model.DocumentBudget budget) {
+        this.rasterFonts=fonts;
+        this.budget=budget;
+    }
     private io.github.carstenartur.afp.model.FontResource font;
     private java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> localFonts = java.util.Map.of();
     private Double baseline;
@@ -57,12 +66,18 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
     }
 
     @Override public void selectFont(int localId) throws IOException {
+        var nativeFont=rasterFonts.get(localId);
+        if (nativeFont!=null) {
+            rasterFont=nativeFont;
+            return;
+        }
         var selected = localFonts.get(localId);
         if (selected == null) throw new IOException("Unresolved local font: " + localId);
         configureFont(selected);
     }
 
     private void configureFont(io.github.carstenartur.afp.model.FontResource selected) {
+        rasterFont=null;
         font = selected;
         if (!selected.charset().equals(charset)) {
             charset = selected.charset();
@@ -73,6 +88,7 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
     }
 
     @Override public void variableSpaceIncrement(int coordinate) {
+        spaceSet=true;
         variableSpaceIncrement = coordinate * inlineScale;
     }
 
@@ -111,6 +127,25 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
     @Override public void transparentData(byte[] data) throws IOException {
         if (inline == null || baseline == null) {
             throw new IOException("Text requires explicit inline and baseline position");
+        }
+        if (rasterFont!=null) {
+            double x=inline;
+            var pending=new ArrayList<PageModel.Mark>();
+            for (byte value:data) {
+                var glyph=rasterFont.resolve(Byte.toUnsignedInt(value),spaceSet ? variableSpaceIncrement : null);
+                var mask=glyph.mask();
+                if (mask!=null) {
+                    budget.reserveRaster(mask.pixelWidth(),mask.pixelHeight());
+                    var translation=new io.github.carstenartur.afp.model.Transform(1,0,0,1,x,baseline);
+                    var state=io.github.carstenartur.afp.model.GraphicsState.INITIAL
+                            .concatenate(orientation.compose(translation));
+                    pending.add(new PageModel.Positioned(mask,state));
+                }
+                x+=glyph.advance();
+            }
+            resolved.addAll(pending);
+            inline=x;
+            return;
         }
         if (font == null) throw new IOException("Text requires an explicitly selected font");
         String text = decoder.decode(ByteBuffer.wrap(data)).toString();

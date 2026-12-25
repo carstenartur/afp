@@ -11,9 +11,22 @@ final class PageFontResources {
     private Map<Integer,FontResource> local;
     private boolean mutable;
     private final Map<String,FontResource> named;
-    PageFontResources(Map<Integer,FontResource> defaults, Map<String,FontResource> named) {
+    private final Map<String,FocaRasterFont> rasterFonts;
+    private final Map<Integer,FocaRasterFont> selected=new HashMap<>();
+    private final io.github.carstenartur.afp.model.DocumentBudget budget;
+    void configure(PtocaTextInterpreter interpreter) {
+        interpreter.localFonts(snapshot());
+        interpreter.rasterFonts(Map.copyOf(selected),budget);
+    }
+    PageFontResources(Map<Integer,FontResource> defaults, Map<String,FontResource> named,
+                      Map<String,FocaRasterFont> rasterFonts, io.github.carstenartur.afp.model.DocumentBudget budget) {
         this.local=Map.copyOf(defaults);
         this.named=Map.copyOf(named);
+        this.rasterFonts=rasterFonts;
+        this.budget=budget;
+    }
+    PageFontResources(Map<Integer,FontResource> defaults, Map<String,FontResource> named) {
+        this(defaults,named,Map.of(),io.github.carstenartur.afp.model.DocumentLimits.DEFAULT.newBudget());
     }
     void map(byte[] body) throws IOException {
         var mappings=CodedFontMapping.readReferences(body,Charset.forName("IBM037"));
@@ -27,10 +40,16 @@ final class PageFontResources {
                 case CodedFontMapping.CharacterSetReference pair -> pair.characterSet() + "/" + pair.codePage()
                         + (pair.section() == null || pair.section() == 0 ? "" : "/" + pair.section());
             };
+            if (selected.containsKey(entry.getKey()) || local.containsKey(entry.getKey()))
+                throw new IOException("Duplicate local font mapping: "+entry.getKey());
+            var raster=rasterFonts.get(key);
+            if (raster!=null) {
+                selected.put(entry.getKey(),raster);
+                continue;
+            }
             var resource=named.get(key);
             if(resource==null) throw new UnresolvedFontException(key);
-            if(local.putIfAbsent(entry.getKey(),resource)!=null)
-                throw new IOException("Duplicate local font mapping: "+entry.getKey());
+            local.put(entry.getKey(),resource);
         }
     }
     Map<Integer,FontResource> snapshot() { return mutable ? Map.copyOf(local) : local; }

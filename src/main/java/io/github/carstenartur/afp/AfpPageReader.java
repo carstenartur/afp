@@ -13,8 +13,10 @@ public final class AfpPageReader implements DocumentReader {
     private final java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> localFonts;
     private final java.util.Map<String,io.github.carstenartur.afp.model.FontResource> namedFonts;
     private final io.github.carstenartur.afp.model.DocumentLimits limits;
+    private final java.util.Map<String,FocaRasterFont> rasterFonts;
     public AfpPageReader() { this(io.github.carstenartur.afp.model.DocumentLimits.DEFAULT); }
     public AfpPageReader(io.github.carstenartur.afp.model.DocumentLimits limits) {
+        this.rasterFonts=java.util.Map.of();
         this.font = null; this.localFonts = java.util.Map.of(); this.namedFonts = java.util.Map.of();
         this.limits=java.util.Objects.requireNonNull(limits);
     }
@@ -35,6 +37,7 @@ public final class AfpPageReader implements DocumentReader {
                          java.util.Map<String,io.github.carstenartur.afp.model.FontResource> namedFonts,
                          io.github.carstenartur.afp.model.DocumentLimits limits) {
         this.limits=java.util.Objects.requireNonNull(limits);
+        this.rasterFonts=java.util.Map.of();
         this.font = font;
         this.namedFonts = java.util.Map.copyOf(namedFonts);
         this.localFonts = java.util.Map.copyOf(localFonts);
@@ -50,6 +53,20 @@ public final class AfpPageReader implements DocumentReader {
         return new AfpPageReader(null, localFonts, namedFonts, limits);
     }
 
+    /** Keys are character-set/code-page pairs or explicitly resolved coded-font aliases. */
+    public static AfpPageReader withRasterFonts(java.util.Map<String,FocaRasterFont> fonts,
+                                                io.github.carstenartur.afp.model.DocumentLimits limits) {
+        return new AfpPageReader(fonts,limits);
+    }
+    private AfpPageReader(java.util.Map<String,FocaRasterFont> fonts,
+                          io.github.carstenartur.afp.model.DocumentLimits limits) {
+        this.rasterFonts=java.util.Map.copyOf(fonts);
+        this.limits=java.util.Objects.requireNonNull(limits);
+        this.font=null;
+        this.localFonts=java.util.Map.of();
+        this.namedFonts=java.util.Map.of();
+    }
+
     @Override public void read(InputStream input, PageRenderer receiver) throws IOException {
         try {
             new AfpParser().parse(input, new AfpListener() {
@@ -61,7 +78,7 @@ public final class AfpPageReader implements DocumentReader {
                 private PageFontResources pageFonts;
                 private ImageObjectReader image;
                 @Override public void beginPage() {
-                    page.beginPage(); image = null; pageFonts = new PageFontResources(localFonts,namedFonts); marks.clear(); text = null;
+                    page.beginPage(); image = null; pageFonts = new PageFontResources(localFonts,namedFonts,rasterFonts,budget); marks.clear(); text = null;
                 }
                 @Override public void field(StructuredField field) {
                     if (field.flags() != 0) fail("Unsupported structured field flags");
