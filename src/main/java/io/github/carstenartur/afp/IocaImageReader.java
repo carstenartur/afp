@@ -7,6 +7,7 @@ import io.github.carstenartur.afp.render.PageModel;
 public final class IocaImageReader implements IocaParameterReader.Listener {
     private final io.github.carstenartur.afp.model.RasterLimits limits;
     private final io.github.carstenartur.afp.model.RasterCodecRegistry<IocaImageEncoding> codecs;
+    private io.github.carstenartur.afp.model.DocumentBudget budget;
     private IocaImageSize size;
     private IocaImageEncoding encoding;
     private IocaImageContent content;
@@ -32,6 +33,10 @@ public final class IocaImageReader implements IocaParameterReader.Listener {
             io.github.carstenartur.afp.model.RasterCodecRegistry<IocaImageEncoding> codecs) {
         this.limits=java.util.Objects.requireNonNull(limits);
         this.codecs=java.util.Objects.requireNonNull(codecs);
+    }
+    void documentBudget(io.github.carstenartur.afp.model.DocumentBudget budget) {
+        if(state!=State.INITIAL) throw new IllegalStateException("Image already started");
+        this.budget=java.util.Objects.requireNonNull(budget);
     }
     @Override public void parameter(int id,byte[] body) throws IOException {
         switch(id) {
@@ -65,7 +70,12 @@ public final class IocaImageReader implements IocaParameterReader.Listener {
                 if((encoding.compression()==3 || encoding.compression()==0x80 || encoding.compression()==0x81 || encoding.compression()==0x82) && ideSize!=1) throw new IOException("Unsupported raw IDE size");
                 if(encoding.compression()==0x83 && (!ideSeen || (ideSize!=8 && ideSize!=24)))
                     throw new IOException("Unsupported JPEG IDE size");
-                if(content==null) content=new IocaImageContent(size.width(),size.height(),codecs.require(encoding),limits,encoding.equals(new IocaImageEncoding(3,1)));
+                if(content==null) {
+                    limits.checkDimensions(size.width(),size.height());
+                    if(budget!=null) budget.reserveRaster(size.width(),size.height());
+                    content=new IocaImageContent(size.width(),size.height(),codecs.require(encoding),limits,encoding.equals(new IocaImageEncoding(3,1)));
+                }
+                if(budget!=null) budget.reserveEncodedBytes(body.length);
                 content.append(body);
             }
             case 0x93 -> {
