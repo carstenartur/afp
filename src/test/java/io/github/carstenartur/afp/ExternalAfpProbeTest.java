@@ -37,8 +37,17 @@ class ExternalAfpProbeTest {
                         "C0H200B0/T1V10500", first, "C0H20000/T1V10500", second));
                 System.out.println("AFP diagnostic substitute AWT fonts, approximate advances and unverified code page; not conformance evidence");
             }
+            String rasterDirectory = System.getProperty("afp.external.rasterDirectory");
+            io.github.carstenartur.afp.render.RasterRenderSession raster = rasterDirectory != null && assertFopBasic
+                    ? new io.github.carstenartur.afp.render.RasterRenderSession(4_000_000, image -> {
+                        Path directory = Path.of(rasterDirectory);
+                        Files.createDirectories(directory);
+                        if (!javax.imageio.ImageIO.write(image, "png", directory.resolve("page-" + pages[0] + ".png").toFile()))
+                            throw new IOException("PNG writer unavailable");
+                    }) : null;
             reader.read(input, page -> {
                 pages[0]++;
+                if (raster != null) raster.render(page);
                 String svgDirectory = System.getProperty("afp.external.svgDirectory");
                 if (svgDirectory != null && assertFopBasic) {
                     Path directory = Path.of(svgDirectory);
