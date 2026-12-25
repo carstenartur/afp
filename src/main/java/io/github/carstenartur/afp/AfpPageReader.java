@@ -50,7 +50,7 @@ public final class AfpPageReader implements DocumentReader {
                 private PageModel page;
                 private PtocaTextInterpreter text;
                 private final java.util.ArrayList<PageModel.Mark> marks = new java.util.ArrayList<>();
-                private final java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> pageFonts = new java.util.HashMap<>();
+                private PageFontResources pageFonts;
                 private boolean inText;
                 private IocaImageReader image;
                 private ObjectEnvironment objectEnvironment;
@@ -59,7 +59,7 @@ public final class AfpPageReader implements DocumentReader {
                 private boolean inEnvironment;
                 private boolean environmentSeen;
                 @Override public void beginPage() {
-                    page = null; image = null; pageFonts.clear(); pageFonts.putAll(localFonts); marks.clear(); text = null; inText = false; inPage = true; inEnvironment = false; environmentSeen = false;
+                    page = null; image = null; pageFonts = new PageFontResources(localFonts,namedFonts); marks.clear(); text = null; inText = false; inPage = true; inEnvironment = false; environmentSeen = false;
                 }
                 @Override public void field(StructuredField field) {
                     if (field.flags() != 0) fail("Unsupported structured field flags");
@@ -86,13 +86,7 @@ public final class AfpPageReader implements DocumentReader {
                         case 0xd3ab8a -> {
                             if (!inEnvironment) fail("Font mapping outside environment group");
                             try {
-                                var mappings = CodedFontMapping.read(field.body(),java.nio.charset.Charset.forName("IBM037"));
-                                for (var entry : mappings.entrySet()) {
-                                    var resource = namedFonts.get(entry.getValue());
-                                    if (resource == null) fail("Unresolved coded font: " + entry.getValue());
-                                    if (pageFonts.putIfAbsent(entry.getKey(),resource)!=null)
-                                        fail("Duplicate local font mapping: " + entry.getKey());
-                                }
+                                pageFonts.map(field.body());
                             } catch (IOException e) { throw new UncheckedIOException(e); }
                         }
                         case 0xd3a8fb -> {
@@ -127,7 +121,7 @@ public final class AfpPageReader implements DocumentReader {
                         case 0xd3a89b -> {
                             if (font == null || page == null || inEnvironment || inText || image != null || !inPage) fail("Unsupported presentation text object");
                             text = new PtocaTextInterpreter(font,inlineScale,baselineScale);
-                            text.localFonts(pageFonts);
+                            text.localFonts(pageFonts.snapshot());
                             inText = true;
                         }
                         case 0xd3ee9b -> {
