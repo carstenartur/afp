@@ -12,18 +12,24 @@ import io.github.carstenartur.afp.internal.ModcaParserBaseListener;
 /** Streaming parser for the initial document/page structural subset. */
 public final class AfpParser {
     public void parse(InputStream input, AfpListener listener) throws IOException {
-        parse(input, listener, false);
+        parse(input, listener, Mode.DOCUMENT);
     }
 
     /** Parse standalone CPC/CPI sequences using the same streaming grammar infrastructure. */
     public void parseCodePageFields(InputStream input, AfpListener listener) throws IOException {
-        parse(input, listener, true);
+        parse(input, listener, Mode.CODE_PAGE_FIELDS);
     }
 
-    private void parse(InputStream input, AfpListener listener, boolean codePage) throws IOException {
+    public void parseCodePageResource(InputStream input, AfpListener listener) throws IOException {
+        parse(input, listener, Mode.CODE_PAGE_RESOURCE);
+    }
+
+    private enum Mode { DOCUMENT, CODE_PAGE_FIELDS, CODE_PAGE_RESOURCE }
+
+    private void parse(InputStream input, AfpListener listener, Mode mode) throws IOException {
         Objects.requireNonNull(input);
         Objects.requireNonNull(listener);
-        var source = new Fields(input, codePage);
+        var source = new Fields(input, mode != Mode.DOCUMENT);
         var parser = new ModcaParser(new UnbufferedTokenStream<Token>(source));
         parser.setBuildParseTree(false);
         parser.removeErrorListeners();
@@ -47,12 +53,15 @@ public final class AfpParser {
             }
         });
         try {
-            if (codePage) parser.codePageFields();
-            else parser.stream();
+            switch (mode) {
+                case DOCUMENT -> parser.stream();
+                case CODE_PAGE_FIELDS -> parser.codePageFields();
+                case CODE_PAGE_RESOURCE -> parser.codePageResource();
+            }
         } catch (UncheckedIOException e) {
             throw e.getCause();
         } catch (org.antlr.v4.runtime.misc.ParseCancellationException e) {
-            throw new IOException("Invalid AFP document/page structure", e);
+            throw new IOException("Invalid AFP structure: " + mode + "", e);
         }
     }
 
@@ -75,6 +84,9 @@ public final class AfpParser {
                 var field = StructuredField.read(input);
                 if (field == null) return new CommonToken(Token.EOF, "<EOF>");
                 int type = codePage ? switch (field.identifier()) {
+                    case 0xd3a887 -> ModcaParser.BCP;
+                    case 0xd3a687 -> ModcaParser.CPD;
+                    case 0xd3a987 -> ModcaParser.ECP;
                     case 0xd3a787 -> ModcaParser.CPC;
                     case 0xd38c87 -> ModcaParser.CPI;
                     default -> ModcaParser.OTHER;
