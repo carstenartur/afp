@@ -8,19 +8,25 @@ import io.github.carstenartur.afp.model.FontResource;
 
 /** Font mappings scoped to a single page. */
 final class PageFontResources {
-    private final Map<Integer,FontResource> local;
+    private Map<Integer,FontResource> local;
+    private boolean mutable;
     private final Map<String,FontResource> named;
     PageFontResources(Map<Integer,FontResource> defaults, Map<String,FontResource> named) {
-        this.local=new HashMap<>(defaults);
+        this.local=Map.copyOf(defaults);
         this.named=Map.copyOf(named);
     }
     void map(byte[] body) throws IOException {
-        for(var entry:CodedFontMapping.read(body,Charset.forName("IBM037")).entrySet()) {
+        var mappings=CodedFontMapping.read(body,Charset.forName("IBM037"));
+        if (!mutable) {
+            local = new HashMap<>(local);
+            mutable = true;
+        }
+        for(var entry:mappings.entrySet()) {
             var resource=named.get(entry.getValue());
             if(resource==null) throw new IOException("Unresolved coded font: "+entry.getValue());
             if(local.putIfAbsent(entry.getKey(),resource)!=null)
                 throw new IOException("Duplicate local font mapping: "+entry.getKey());
         }
     }
-    Map<Integer,FontResource> snapshot() { return Map.copyOf(local); }
+    Map<Integer,FontResource> snapshot() { return mutable ? Map.copyOf(local) : local; }
 }

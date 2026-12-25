@@ -8,16 +8,21 @@ import java.util.Objects;
 
 /** Raw MO:DCA structured field, preserving the flags, reserved bytes and body. */
 public record StructuredField(int identifier, int flags, int reserved, byte[] body) {
+    private static final byte[] EMPTY_BODY = new byte[0];
+
     public StructuredField {
         Objects.requireNonNull(body);
         if (identifier < 0 || identifier > 0xffffff || flags < 0 || flags > 255
                 || reserved < 0 || reserved > 65535 || body.length > 65527) {
             throw new IllegalArgumentException("Invalid structured field");
         }
-        body = body.clone();
+        body = body.length == 0 ? EMPTY_BODY : body.clone();
     }
 
     @Override public byte[] body() { return body.clone(); }
+
+    /** Decode page geometry without exposing the internal mutable array. */
+    PageGeometry pageGeometry() throws IOException { return PageGeometry.read(body); }
 
     /** Reads one field, returning null only at a clean end of stream. */
     public static StructuredField read(InputStream input) throws IOException {
@@ -28,7 +33,7 @@ public record StructuredField(int identifier, int flags, int reserved, byte[] bo
         if (header.length != 8) throw new EOFException("Truncated field header");
         int length = (Byte.toUnsignedInt(header[0]) << 8) | Byte.toUnsignedInt(header[1]);
         if (length < 8) throw new IOException("Invalid field length");
-        byte[] body = input.readNBytes(length - 8);
+        byte[] body = length == 8 ? EMPTY_BODY : input.readNBytes(length - 8);
         if (body.length != length - 8) throw new EOFException("Truncated field body");
         int id = (Byte.toUnsignedInt(header[2]) << 16)
                 | (Byte.toUnsignedInt(header[3]) << 8) | Byte.toUnsignedInt(header[4]);

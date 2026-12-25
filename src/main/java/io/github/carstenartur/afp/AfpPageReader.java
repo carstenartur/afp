@@ -3,7 +3,6 @@ package io.github.carstenartur.afp;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.util.List;
 import io.github.carstenartur.afp.render.DocumentReader;
 import io.github.carstenartur.afp.render.PageModel;
 import io.github.carstenartur.afp.render.PageRenderer;
@@ -47,109 +46,76 @@ public final class AfpPageReader implements DocumentReader {
         try {
             new AfpParser().parse(input, new AfpListener() {
                 private final io.github.carstenartur.afp.model.DocumentBudget budget = limits.newBudget();
-                private PageModel page;
-                private PtocaTextInterpreter text;
+                private final PageEnvironment page = new PageEnvironment();
+                private TextObjectReader text;
                 private final java.util.ArrayList<PageModel.Mark> marks = new java.util.ArrayList<>();
                 private PageFontResources pageFonts;
-                private boolean inText;
-                private IocaImageReader image;
-                private ObjectEnvironment objectEnvironment;
-                private double inlineScale, baselineScale;
-                private boolean inPage;
-                private boolean inEnvironment;
-                private boolean environmentSeen;
+                private ImageObjectReader image;
                 @Override public void beginPage() {
-                    page = null; image = null; pageFonts = new PageFontResources(localFonts,namedFonts); marks.clear(); text = null; inText = false; inPage = true; inEnvironment = false; environmentSeen = false;
+                    page.beginPage(); image = null; pageFonts = new PageFontResources(localFonts,namedFonts); marks.clear(); text = null;
                 }
                 @Override public void field(StructuredField field) {
                     if (field.flags() != 0) fail("Unsupported structured field flags");
                     switch (field.identifier()) {
                         case 0xd3a8a8, 0xd3a9a8, 0xd3a8ad, 0xd3a9ad, 0xd3a8af, 0xd3a9af, 0xd3eeee -> { }
                         case 0xd3a8c9 -> {
-                            if (!inPage || environmentSeen) fail("Unexpected environment group");
-                            inEnvironment = true; environmentSeen = true;
+                            page.beginEnvironment();
                         }
                         case 0xd3a9c9 -> {
-                            if (!inEnvironment || page == null) fail("Incomplete environment group");
-                            inEnvironment = false;
+                            page.endEnvironment();
                         }
                         case 0xd3a6af -> {
-                            if (!inEnvironment || page != null) fail("Unexpected page descriptor");
-                            byte[] b = field.body();
-                            if (b.length != 15 || b[0] != 0 || b[1] != 0) fail("Unsupported page descriptor");
-                            int xu = number(b,2,2), yu = number(b,4,2);
-                            int x = number(b,6,3), y = number(b,9,3);
-                            if (xu == 0 || yu == 0 || x == 0 || y == 0 || x > 0x7fffff || y > 0x7fffff) fail("Invalid page geometry");
-                            inlineScale = 720.0/xu; baselineScale = 720.0/yu;
-                            page = new PageModel(inlineScale*x,baselineScale*y,List.of());
+                            try { page.descriptor(field); }
+                            catch (IOException e) { throw new UncheckedIOException(e); }
                         }
                         case 0xd3ab8a -> {
-                            if (!inEnvironment) fail("Font mapping outside environment group");
+                            if (!page.inEnvironment()) fail("Font mapping outside environment group");
                             try {
                                 pageFonts.map(field.body());
                             } catch (IOException e) { throw new UncheckedIOException(e); }
                         }
                         case 0xd3a8fb -> {
-                            if (!inPage || page == null || inEnvironment || inText || image != null)
+                            if (!page.ready() || text != null || image != null)
                                 fail("Unexpected image object");
-                            image = new IocaImageReader(16_000_000,true);
-                            image.documentBudget(budget);
-                            objectEnvironment = new ObjectEnvironment();
+                            image = new ImageObjectReader(budget);
                         }
                         case 0xd3a8c7, 0xd3a6c3, 0xd3acc3, 0xd3a9c7, 0xd3eefb, 0xd3a9fb -> {
                             if (image == null) fail("Field outside image object");
                             try {
-                                switch (field.identifier()) {
-                                    case 0xd3a8c7 -> objectEnvironment.begin();
-                                    case 0xd3a6c3 -> objectEnvironment.descriptor(field.body());
-                                    case 0xd3acc3 -> objectEnvironment.position(field.body());
-                                    case 0xd3a9c7 -> objectEnvironment.end();
-                                    case 0xd3eefb -> {
-                                        objectEnvironment.data();
-                                        IocaParameterReader.read(field.body(),image);
-                                    }
-                                    case 0xd3a9fb -> {
-                                        var area=objectEnvironment.area();
-                                        marks.add(area.isPresent()?image.finish(area.get()):image.finish(0,0));
-                                        image=null;
-                                        objectEnvironment=null;
-                                    }
-                                    default -> throw new AssertionError("Unexpected image field");
+                                if (field.identifier() == 0xd3a9fb) {
+                                    marks.add(image.finish());
+                                    image = null;
+                                } else {
+                                    image.field(field);
                                 }
                             } catch (IOException e) { throw new UncheckedIOException(e); }
                         }
                         case 0xd3a89b -> {
-                            if (font == null || page == null || inEnvironment || inText || image != null || !inPage) fail("Unsupported presentation text object");
-                            text = new PtocaTextInterpreter(font,inlineScale,baselineScale);
-                            text.localFonts(pageFonts.snapshot());
-                            inText = true;
+                            if (font == null || !page.ready() || text != null || image != null) fail("Unsupported presentation text object");
+                            text = new TextObjectReader(font,page.geometry(),pageFonts);
                         }
                         case 0xd3ee9b -> {
-                            if (!inText) fail("Unexpected presentation text data");
-                            try { PtocaReader.read(field.body(),text); }
+                            if (text == null) fail("Unexpected presentation text data");
+                            try { text.data(field.body()); }
                             catch (IOException e) { throw new UncheckedIOException(e); }
                         }
                         case 0xd3a99b -> {
-                            if (!inText) fail("Unexpected end presentation text");
-                            marks.addAll(text.resolvedMarks());
+                            if (text == null) fail("Unexpected end presentation text");
+                            text.finish(marks);
                             text = null;
-                            inText = false;
                         }
                         default -> fail("Unsupported field: " + Integer.toHexString(field.identifier()));
                     }
                 }
                 @Override public void endPage() {
-                    if (page == null || inEnvironment || inText || image != null) fail("Missing page geometry or unclosed environment");
-                    try { receiver.render(new PageModel(page.width(),page.height(),marks)); } catch (IOException e) { throw new UncheckedIOException(e); }
-                    inPage = false;
+                    if (!page.ready() || text != null || image != null) fail("Missing page geometry or unclosed environment");
+                    try { receiver.render(new PageModel(page.geometry().width(),page.geometry().height(),marks)); } catch (IOException e) { throw new UncheckedIOException(e); }
+                    page.endPage();
+                    marks.clear();
+                    pageFonts = null;
                 }
             });
         } catch (UncheckedIOException e) { throw e.getCause(); }
-    }
-    private static int number(byte[] bytes,int offset,int length) {
-        int value = 0;
-        for (int i=0;i<length;i++) value = (value << 8) | Byte.toUnsignedInt(bytes[offset+i]);
-        return value;
     }
     private static void fail(String message) { throw new UncheckedIOException(new IOException(message)); }
 }
