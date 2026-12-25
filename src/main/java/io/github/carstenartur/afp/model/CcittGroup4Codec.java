@@ -1,40 +1,10 @@
 package io.github.carstenartur.afp.model;
-
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import javax.imageio.ImageIO;
-import javax.imageio.stream.MemoryCacheImageInputStream;
-
-/** Decodes one MSB-first T.6 strip using a minimal synthetic TIFF container. */
+/** MSB-first T.6 raster codec. */
 public final class CcittGroup4Codec implements RasterCodec {
-    private final boolean whiteIsZero;
-    public CcittGroup4Codec(boolean whiteIsZero) { this.whiteIsZero=whiteIsZero; }
+    private final RasterCodec delegate;
+    public CcittGroup4Codec(boolean whiteIsZero) { delegate=new CcittTiffCodec(whiteIsZero,4,0); }
     @Override public RasterPixels decode(byte[] encoded,int width,int height,int maxPixels) throws IOException {
-        if(width<=0 || height<=0 || maxPixels<=0 || (long)width*height>maxPixels || encoded.length==0)
-            throw new IOException("Invalid CCITT raster");
-        int offset=8+2+12*10+4;
-        if(encoded.length>Integer.MAX_VALUE-offset) throw new IOException("CCITT input too large");
-        var tiff=ByteBuffer.allocate(offset+encoded.length).order(ByteOrder.LITTLE_ENDIAN);
-        tiff.put((byte)'I').put((byte)'I').putShort((short)42).putInt(8).putShort((short)10);
-        tag(tiff,256,4,width); tag(tiff,257,4,height); tag(tiff,258,3,1);
-        tag(tiff,259,3,4); tag(tiff,262,3,whiteIsZero?0:1); tag(tiff,266,3,1);
-        tag(tiff,273,4,offset); tag(tiff,277,3,1); tag(tiff,278,4,height); tag(tiff,279,4,encoded.length);
-        tiff.putInt(0).put(encoded);
-        try(var input=new MemoryCacheImageInputStream(new ByteArrayInputStream(tiff.array()))) {
-            var readers=ImageIO.getImageReadersByFormatName("TIFF");
-            if(!readers.hasNext()) throw new IOException("TIFF reader unavailable");
-            var reader=readers.next();
-            try {
-                reader.setInput(input,true,true);
-                if(reader.getWidth(0)!=width || reader.getHeight(0)!=height) throw new IOException("Unexpected TIFF geometry");
-                var image=reader.read(0);
-                return new RasterPixels(width,height,image.getRGB(0,0,width,height,null,0,width));
-            } finally { reader.dispose(); }
-        }
-    }
-    private static void tag(ByteBuffer b,int id,int type,int value) {
-        b.putShort((short)id).putShort((short)type).putInt(1).putInt(value);
+        return delegate.decode(encoded,width,height,maxPixels);
     }
 }
