@@ -23,6 +23,18 @@ class PtocaTextInterpreterTest {
         assertTrue(output.toString().contains(">AB</text>"));
     }
 
+    @Test void advancesUsingExplicitFontMetrics() throws IOException {
+        var font = new io.github.carstenartur.afp.model.FontResource("Monospaced",
+                Charset.forName("IBM037"),12,java.util.Map.of(65,7.0,66,8.0));
+        var interpreter = new PtocaTextInterpreter(font,0.24,0.24);
+        interpreter.absoluteInline(100);
+        interpreter.absoluteBaseline(200);
+        interpreter.transparentData(new byte[]{(byte)0xc1});
+        interpreter.transparentData(new byte[]{(byte)0xc2});
+        assertEquals(24.0,interpreter.marks().get(0).x(),1e-9);
+        assertEquals(31.0,interpreter.marks().get(1).x(),1e-9);
+    }
+
     @Test void rejectsImplicitAdvanceWithoutFontMetrics() throws IOException {
         var interpreter = new PtocaTextInterpreter(Charset.forName("IBM037"),"Monospaced",12,1,1);
         interpreter.absoluteInline(10);
