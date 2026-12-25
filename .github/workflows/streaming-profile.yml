@@ -23,6 +23,33 @@ jobs:
         run: |
           jfr summary target/streaming.jfr > target/jfr-summary.txt
           jfr print --events jdk.ObjectAllocationSample,jdk.ExecutionSample --stack-depth 20 target/streaming.jfr > target/jfr-samples.txt
+          jfr print --json --events jdk.ObjectAllocationSample,jdk.ExecutionSample --stack-depth 20 target/streaming.jfr > target/jfr-samples.json
+          python3 - <<'PY' | tee target/jfr-hotspots.txt
+          import collections, json
+          events = json.load(open("target/jfr-samples.json"))["recording"]["events"]
+          allocations, cpu = collections.Counter(), collections.Counter()
+          for event in events:
+              values = event["values"]
+              frames = (values.get("stackTrace") or {}).get("frames") or []
+              names = []
+              for frame in frames:
+                  method = frame.get("method") or {}
+                  owner = (method.get("type") or {}).get("name", "")
+                  if owner.startswith("io/github/carstenartur/afp/") or owner.startswith("io.github.carstenartur.afp."):
+                      names.append(owner.replace("/", ".") + "." + method.get("name", "?"))
+              if not names:
+                  continue
+              if event["type"] == "jdk.ObjectAllocationSample":
+                  allocations[names[0]] += values.get("weight", 0)
+              elif event["type"] == "jdk.ExecutionSample":
+                  cpu[names[0]] += 1
+          print("Allocation sample weights by nearest AFP frame:")
+          for name, weight in allocations.most_common(20):
+              print(weight, name)
+          print("CPU samples by nearest AFP frame:")
+          for name, count in cpu.most_common(20):
+              print(count, name)
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -31,3 +58,4 @@ jobs:
             target/streaming.jfr
             target/jfr-summary.txt
             target/jfr-samples.txt
+            target/jfr-hotspots.txt
