@@ -38,6 +38,16 @@ public final class SvgRenderer implements PageRenderer {
                             + paint("stroke", path.strokeArgb()) + " stroke-width=\""
                             + path.strokeWidth() + "\"/>\n");
                 }
+                case PageModel.Image image -> {
+                    var bytes = new java.io.ByteArrayOutputStream();
+                    if (!javax.imageio.ImageIO.write(image.toBufferedImage(), "png", bytes)) {
+                        throw new IOException("PNG writer unavailable");
+                    }
+                    output.write("<image x=\"" + image.x() + "\" y=\"" + image.y()
+                            + "\" width=\"" + image.width() + "\" height=\"" + image.height()
+                            + "\" preserveAspectRatio=\"none\" href=\"data:image/png;base64,"
+                            + java.util.Base64.getEncoder().encodeToString(bytes.toByteArray()) + "\"/>\n");
+                }
                 case PageModel.Positioned positioned -> {
                     for (var clip : positioned.state().clips()) {
                         String id = "clip" + (++clipId);
