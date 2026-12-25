@@ -11,9 +11,18 @@ import io.github.carstenartur.afp.render.PageRenderer;
 /** Strict initial semantic subset with optional externally configured text metrics. */
 public final class AfpPageReader implements DocumentReader {
     private final io.github.carstenartur.afp.model.FontResource font;
-    public AfpPageReader() { this.font = null; }
+    private final java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> localFonts;
+    public AfpPageReader() { this.font = null; this.localFonts = java.util.Map.of(); }
     public AfpPageReader(io.github.carstenartur.afp.model.FontResource font) {
+        this(font,java.util.Map.of());
+    }
+    public AfpPageReader(io.github.carstenartur.afp.model.FontResource font,
+                         java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> localFonts) {
         this.font = java.util.Objects.requireNonNull(font);
+        this.localFonts = java.util.Map.copyOf(localFonts);
+        for (int id : this.localFonts.keySet()) {
+            if (id < 1 || id > 254) throw new IllegalArgumentException("Invalid local font ID");
+        }
     }
     @Override public void read(InputStream input, PageRenderer receiver) throws IOException {
         try {
@@ -54,6 +63,7 @@ public final class AfpPageReader implements DocumentReader {
                         case 0xd3a89b -> {
                             if (font == null || page == null || inEnvironment || inText || !inPage) fail("Unsupported presentation text object");
                             text = new PtocaTextInterpreter(font,inlineScale,baselineScale);
+                            text.localFonts(localFonts);
                             inText = true;
                         }
                         case 0xd3ee9b -> {
