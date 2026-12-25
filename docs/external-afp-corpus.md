@@ -17,3 +17,21 @@ rendering differences; never silently skip unsupported content.
 
 Apache FOP generated fixtures complement rather than replace existing public files.
 No external binary has yet been imported or validated.
+
+## Fixture admission policy
+
+Maintain two separate tracks:
+
+1. Permanent regression corpus: admit only files with verified fixture-specific
+   redistribution rights compatible with this repository. Preserve notices,
+   attribution, source revision and checksum. Repository-level licensing alone
+   is insufficient where sample provenance is unclear.
+2. One-off external compatibility evaluation: use lawfully obtained files only
+   where applicable terms permit testing. Non-MIT licensing alone is not a
+   reason to exclude a file from this track. Do not commit the binaries, publish
+   their rendered contents, upload them to CI artifacts, or add automatic CI
+   downloads without separate permission. Record only permitted metadata,
+   feature coverage, error categories and aggregate results.
+
+Unknown rights are not permission. Do not bypass access restrictions.
+Generated Apache FOP fixtures remain a separate reproducible test track.
