@@ -3,7 +3,7 @@ package io.github.carstenartur.afp;
 import java.io.IOException;
 import io.github.carstenartur.afp.render.PageModel;
 
-/** Strict initial IOCA content reader. Only explicitly supported raw bilevel encoding is accepted. */
+/** Strict initial IOCA content reader. Only explicitly registered encodings are accepted. */
 public final class IocaImageReader implements IocaParameterReader.Listener {
     private final io.github.carstenartur.afp.model.RasterLimits limits;
     private final io.github.carstenartur.afp.model.RasterCodecRegistry<IocaImageEncoding> codecs;
@@ -21,6 +21,7 @@ public final class IocaImageReader implements IocaParameterReader.Listener {
         this(new io.github.carstenartur.afp.model.RasterLimits(maxPixels,maxPixels),
                 new io.github.carstenartur.afp.model.RasterCodecRegistry<>(java.util.Map.of(
                 new IocaImageEncoding(3,1),io.github.carstenartur.afp.model.BilevelRaster.codec(oneIsBlack),
+                new IocaImageEncoding(0x82,1),new io.github.carstenartur.afp.model.CcittGroup4Codec(oneIsBlack),
                 new IocaImageEncoding(0x83,1),new io.github.carstenartur.afp.model.JpegRasterCodec())));
         size=supplied;
         if(supplied!=null) encoding=new IocaImageEncoding(3,1);
@@ -59,7 +60,7 @@ public final class IocaImageReader implements IocaParameterReader.Listener {
             }
             case 0xfe92 -> {
                 if(state!=State.CONTENT || size==null || encoding==null) throw new IOException("Missing image descriptors");
-                if(encoding.compression()==3 && ideSize!=1) throw new IOException("Unsupported raw IDE size");
+                if((encoding.compression()==3 || encoding.compression()==0x82) && ideSize!=1) throw new IOException("Unsupported raw IDE size");
                 if(encoding.compression()==0x83 && (!ideSeen || (ideSize!=8 && ideSize!=24)))
                     throw new IOException("Unsupported JPEG IDE size");
                 if(content==null) content=new IocaImageContent(size.width(),size.height(),codecs.require(encoding),limits,encoding.equals(new IocaImageEncoding(3,1)));
