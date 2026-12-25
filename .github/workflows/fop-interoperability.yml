@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'src/main/**'
+      - 'src/test/java/**/ExternalAfpProbeTest.java'
       - 'src/test/resources/interoperability/**'
       - '.github/workflows/fop-interoperability.yml'
 permissions:
@@ -18,7 +19,7 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - run: sudo apt-get update && sudo apt-get install -y fop
+      - run: sudo apt-get update && sudo apt-get install -y fop poppler-utils
       - name: Generate reference documents
         run: |
           mkdir -p target/interoperability
@@ -27,6 +28,8 @@ jobs:
           fop -fo src/test/resources/interoperability/fop-basic.fo -pdf target/interoperability/basic.pdf
           test -s target/interoperability/basic.afp
           test -s target/interoperability/basic.pdf
+          pdftotext -bbox-layout target/interoperability/basic.pdf target/interoperability/reference-text.html
+          pdfinfo target/interoperability/basic.pdf > target/interoperability/reference-info.txt
           sha256sum target/interoperability/* | tee target/interoperability/SHA256SUMS
       - name: Probe generated AFP with our interpreter
         run: |
@@ -41,10 +44,10 @@ jobs:
         run: |
           test -s target/interoperability/basic.afp
           mvn -B test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.assertFopBasic=true -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/diagnostic.log 2>&1 || {
-            grep -E 'AFP diagnostic|AFP semantic|ERROR' target/interoperability/diagnostic.log || true
+            grep -E 'AFP diagnostic|AFP semantic|AFP page=|AFP text |ERROR' target/interoperability/diagnostic.log || true
             exit 1
           }
-          grep -E 'AFP diagnostic|AFP semantic' target/interoperability/diagnostic.log
+          grep -E 'AFP diagnostic|AFP semantic|AFP page=|AFP text ' target/interoperability/diagnostic.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
