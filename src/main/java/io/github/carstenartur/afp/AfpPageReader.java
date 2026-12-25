@@ -65,7 +65,7 @@ public final class AfpPageReader implements DocumentReader {
                             page.endEnvironment();
                         }
                         case 0xd3a6af -> {
-                            try { page.descriptor(field.bodyView()); }
+                            try { page.descriptor(field); }
                             catch (IOException e) { throw new UncheckedIOException(e); }
                         }
                         case 0xd3ab8a -> {
