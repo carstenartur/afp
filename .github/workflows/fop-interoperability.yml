@@ -56,6 +56,7 @@ jobs:
       - name: Compare both diagnostic font runs against PDF reference
         if: always()
         run: |
+          set -e
           for variant in diagnostic liberation; do
           python3 - "$variant" <<'PY'
           import pathlib, re, sys, xml.etree.ElementTree as ET
@@ -88,11 +89,14 @@ jobs:
               marks = all_marks[index]
               assert [m[3] for m in marks] == [w.text for w in words], "Word sequence mismatch"
               deltas = []
+              baseline_offsets = []
               for mark, word in zip(marks, words):
                   delta = float(mark[0]) - float(word.attrib["xMin"])
                   deltas.append(delta)
+                  baseline_offsets.append(float(mark[1]) - float(word.attrib['yMax']))
                   print(f"Page {index} word {word.text!r}: horizontal delta={delta:.3f} pt")
               print(f"Page {index}: words={len(words)} max_abs_dx={max(map(abs, deltas)):.3f} pt")
+              print(f"Page {index}: baseline-minus-word-bottom range={min(baseline_offsets):.3f}..{max(baseline_offsets):.3f} pt")
               if variant == "liberation":
                   assert max(map(abs, deltas)) <= 1.0, "Liberation word placement exceeds 1 pt"
           PY
