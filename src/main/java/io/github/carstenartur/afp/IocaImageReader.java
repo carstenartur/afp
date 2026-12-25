@@ -17,8 +17,19 @@ public final class IocaImageReader implements IocaParameterReader.Listener {
     }
     @Override public void parameter(int id,byte[] body) throws IOException {
         switch(id) {
+            case 0x70 -> {
+                if(state!=0 || body.length!=0) throw new IOException("Unexpected begin segment");
+                state=3;
+            }
+            case 0x71 -> {
+                if(state!=2 || body.length!=0) throw new IOException("Unexpected end segment");
+                state=4;
+            }
+            case 0x96 -> {
+                if(state!=1 || content!=null || body.length!=1 || body[0]!=1) throw new IOException("Unsupported IDE size");
+            }
             case 0x91 -> {
-                if(state!=0 || body.length!=0) throw new IOException("Unexpected begin image content");
+                if(state!=3 || body.length!=1 || body[0]!=(byte)0xff) throw new IOException("Unexpected begin image content");
                 state=1;
             }
             case 0x94 -> {
@@ -43,11 +54,11 @@ public final class IocaImageReader implements IocaParameterReader.Listener {
         }
     }
     public PageModel.Image finish(double x,double y) throws IOException {
-        if(state!=2) throw new IOException("Unclosed image content");
+        if(state!=4) throw new IOException("Unclosed image segment");
         return finish(new io.github.carstenartur.afp.model.ObjectArea(x,y,size.pointWidth(),size.pointHeight()));
     }
     public PageModel.Image finish(io.github.carstenartur.afp.model.ObjectArea area) throws IOException {
-        if(state!=2) throw new IOException("Unclosed image content");
+        if(state!=4) throw new IOException("Unclosed image segment");
         return content.finish(area.x(),area.y(),area.width(),area.height());
     }
 }
