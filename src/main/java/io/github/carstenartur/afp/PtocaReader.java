@@ -10,6 +10,9 @@ public final class PtocaReader {
 
     public interface Listener {
         default void absoluteInline(int coordinate) throws IOException {}
+        default void relativeInline(int displacement) throws IOException {
+            throw new IOException("Relative inline movement unsupported by listener");
+        }
         default void absoluteBaseline(int coordinate) throws IOException {}
         default void transparentData(byte[] data) throws IOException {}
         default void unknown(int function, byte[] parameters) throws IOException {
@@ -40,6 +43,7 @@ public final class PtocaReader {
             byte[] parameters = Arrays.copyOfRange(payload, offset+2, offset+length);
             switch (function & 0xfe) {
                 case 0xc6 -> listener.absoluteInline(coordinate(parameters));
+                case 0xc8 -> listener.relativeInline((short) coordinate(parameters));
                 case 0xd2 -> listener.absoluteBaseline(coordinate(parameters));
                 case 0xda -> listener.transparentData(parameters);
                 default -> listener.unknown(function, parameters);
