@@ -52,7 +52,7 @@ jobs:
           for name in tt ot; do
             java -cp "$cp" org.apache.fop.cli.Main -c "$work/$name.xconf" -fo "$work/text.fo" -afp "$work/$name.afp"
           done
-          mvn -B surefire:test -Dtest=EmbeddedSfntTest -Dafp.sfnt="$work"
+          mvn -B surefire:test -Dtest=EmbeddedSfntTest,UnicodeFontTest#readsComplexTextThroughAfpPageReader -Dafp.sfnt="$work"
       - name: Inventory production rendering implementations
         run: find src/main/java -type f | sort | grep -Ei 'render|pdf|raster|image'
       - name: Generate reference documents

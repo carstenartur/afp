@@ -10,7 +10,7 @@ import java.util.HashMap;
 import java.util.Map;
 import io.github.carstenartur.afp.render.PageModel;
 
-/** AFPC-0007-06, fixed-metric single-byte raster fonts with one 0-degree orientation. */
+/** AFPC-0007-06, fixed-metric single-byte raster fonts with up to four orthogonal strikes. */
 public final class FocaRasterFont implements FocaFace {
     private static final Charset NAMES = Charset.forName("IBM500");
     private final String key;
