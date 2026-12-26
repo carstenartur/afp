@@ -11,6 +11,7 @@ import io.github.carstenartur.afp.render.PageModel;
 final class ExternalImageResources {
     private final DocumentBudget budget;
     private final Map<String,PageModel.Image> images=new HashMap<>();
+    private final JpegResources photos;
     final InlineFonts fonts;
     final DataObjectFonts objects;
     private int type;
@@ -20,12 +21,15 @@ final class ExternalImageResources {
 
     ExternalImageResources(DocumentBudget budget,FontLibrary library,OpenTypeLanguage language) {
         this.budget=budget;
+        photos=new JpegResources(budget);
         fonts=new InlineFonts(budget,Type1Face::read);
         objects=new DataObjectFonts(budget,library,language);
     }
     boolean active() { return group!=null; }
 
     void field(StructuredField field) throws IOException {
+        if (photos.accept(field,field.identifier()==0xd3a8ce || field.identifier()==0xd3a9ce
+                ? ImageInclude.name(field.body()) : null)) return;
         if (resource!=null && type!=6 && field.identifier()!=0xd3a9ce) {
             if (type==0x92) objects.field(field); else fonts.append(field);
             return;
@@ -33,11 +37,11 @@ final class ExternalImageResources {
         byte[] b=field.body();
         switch(field.identifier()) {
             case 0xd3a8c6 -> {
-                if(group!=null || b.length!=8) throw new IOException("Unsupported resource group");
-                group=ImageInclude.name(b);
+                if(group!=null || b.length!=8 && b.length!=0) throw new IOException("Unsupported resource group");
+                group=b.length==0 ? "" : ImageInclude.name(b);
             }
             case 0xd3a9c6 -> {
-                if(resource!=null || !ImageInclude.name(b).equals(group)) throw new IOException("Mismatched resource group");
+                if(resource!=null || !(b.length==0 ? "" : ImageInclude.name(b)).equals(group)) throw new IOException("Mismatched resource group");
                 group=null;
             }
             case 0xd3a8ce -> {
@@ -86,7 +90,8 @@ final class ExternalImageResources {
         }
     }
 
-    PageModel.Image include(ImageInclude include) throws IOException {
+    PageModel.Mark include(ImageInclude include) throws IOException {
+        if (include.jpeg()) return photos.place(include,budget);
         var image=images.get(include.name());
         if(image==null) throw new IOException("Unresolved image resource: "+include.name());
         // Each placement creates its own immutable image pixels; include them in the cumulative budget.

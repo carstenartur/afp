@@ -11,8 +11,35 @@ import java.util.Objects;
 public final class Java2DRenderer implements PageRenderer {
     private final Graphics2D target;
 
-    public Java2DRenderer(Graphics2D target) {
+    private final PhotoCache photos;
+
+    /** Bounded decoded JPEG cache. Share across a single document's sequential pages. */
+    public static final class PhotoCache {
+        private final java.util.IdentityHashMap<PageModel.Jpeg,java.awt.image.BufferedImage> decoded=
+                new java.util.IdentityHashMap<>();
+        private int pixels;
+
+        private java.awt.image.BufferedImage get(PageModel.Jpeg jpeg) throws java.io.IOException {
+            var image=decoded.get(jpeg);
+            if (image!=null) return image;
+            int size=jpeg.width()*jpeg.height();
+            if (pixels+size>16_000_000 || decoded.size()>=256) {
+                decoded.clear();
+                pixels=0;
+            }
+            image=new io.github.carstenartur.afp.model.JpegRasterCodec().decodeImage(
+                    jpeg.bytes(),jpeg.width(),jpeg.height(),16_000_000);
+            decoded.put(jpeg,image);
+            pixels+=size;
+            return image;
+        }
+    }
+
+    public Java2DRenderer(Graphics2D target) { this(target,new PhotoCache()); }
+
+    public Java2DRenderer(Graphics2D target,PhotoCache photos) {
         this.target = Objects.requireNonNull(target);
+        this.photos = Objects.requireNonNull(photos);
     }
 
     @Override public void render(PageModel page) {
@@ -59,6 +86,13 @@ public final class Java2DRenderer implements PageRenderer {
                             graphics.draw(shape);
                         }
                     }
+                    case PageModel.Jpeg jpeg -> {
+                        try {
+                            if (graphics.getRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION)==null)
+                                graphics.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                            graphics.drawImage(photos.get(jpeg),0,0,null);
+                        } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+                    }
                     case PageModel.Image image -> {
                         var placement = new java.awt.geom.AffineTransform();
                         placement.translate(image.x(), image.y());
@@ -72,12 +106,12 @@ public final class Java2DRenderer implements PageRenderer {
                                 local.clip(affine(clip.transform()).createTransformedShape(shape(clip.segments())));
                             }
                             local.transform(affine(positioned.state().transform()));
-                            new Java2DRenderer(local).render(new PageModel(page.width(), page.height(), java.util.List.of(positioned.mark())));
+                            new Java2DRenderer(local,photos).render(new PageModel(page.width(), page.height(), java.util.List.of(positioned.mark())));
                         } finally { local.dispose(); }
                     }
                     case PageModel.Line line -> {
                         graphics.setColor(new Color(line.argb(), true));
-                        graphics.setStroke(new BasicStroke((float) line.width()));
+                        graphics.setStroke(new BasicStroke((float) line.width(),BasicStroke.CAP_BUTT,BasicStroke.JOIN_MITER));
                         graphics.draw(new Line2D.Double(line.x1(), line.y1(), line.x2(), line.y2()));
                     }
                 }

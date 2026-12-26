@@ -1,0 +1,86 @@
+"""Offline full-document check. See docs/external-afp-corpus.md for the pinned inputs."""
+import os
+import sys
+from pathlib import Path
+from functools import partial
+from hashlib import sha256
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+from tempfile import TemporaryDirectory
+import numpy as np
+from PIL import Image
+from playwright.sync_api import sync_playwright
+from check_large_graphics import java, sources
+
+
+references={
+    'fillet.AFP': (15,'305b20bad528e79d051ea06416bf413c5c40c115a39be84e3953332fa1cac642'),
+    '_provini.afp': (238,'43b6d4c5be5abe4467448dd89d5ac2c1715115cb0101576a805cc28a03bd344f'),
+    '_provini (1).afp': (112,'38d2fe5fa039b69dc04b9467c799da35c7991dd0ab14b2562043dac23ede4688'),
+}
+
+
+def ink(file, size):
+    with Image.open(file) as im:
+        return np.asarray(im.convert('L').resize(size,Image.Resampling.LANCZOS)) < 192
+
+
+def overlap(a,b):
+    union=(a|b).sum()
+    return (a&b).sum()/union if union else 1.0
+
+
+def compare(page,source,tmp):
+    count,digest=sources[source.name]
+    assert sha256(source.read_bytes()).hexdigest()==digest
+    rows=java('XafpPages',source,tmp).splitlines()
+    assert len(rows)==count
+    page.set_content('<input type=file><main></main>')
+    page.locator('input').set_input_files(source)
+    assert page.evaluate("""async () => {
+        const {openAfp}=await import('/index.mjs')
+        window.doc=await openAfp(document.querySelector('input').files[0],{gocaNormalWidthPt:0.4})
+        return doc.pageCount
+    }""")==count
+    scores=[]
+    baseline=sha256()
+    total=0
+    for n,row in enumerate(rows,1):
+        w,h,marks,images=map(int,row.split())
+        actual,paths=page.evaluate("""async ([n,w,h])=>{
+            const svg=await doc.page(n)
+            svg.style.width=w+'px'
+            svg.style.height=h+'px'
+            document.querySelector('main').replaceChildren(svg)
+            return [svg.querySelectorAll('image').length,svg.querySelectorAll('path,line,rect,text').length]
+        }""",[n,w,h])
+        assert actual==images and bool(paths)==(marks>images),(source,n,row,actual,paths)
+        total+=images
+        if n<=15:
+            ref=source.parent/source.stem/'baseline'/f'{source.stem}-{n}.jpg'
+            baseline.update(ref.read_bytes())
+            shot=tmp/'browser.png'
+            page.locator('main > svg').screenshot(path=shot)
+            a,b,c=[ink(file,(w,h)) for file in (tmp/f'{n}.png',shot,ref)]
+            scores.append([overlap(a,c),overlap(b,c),overlap(a,b)])
+            print(source.name,n,' '.join(f'{v:.4f}' for v in scores[-1]))
+    page.evaluate('doc.close()')
+    assert (total,baseline.hexdigest())==references[source.name]
+    assert np.min(scores)>.35 and np.min(np.median(scores,axis=0))>.65
+    print(source.name,count,'pages',total,'images, median IoU Java/reference browser/reference Java/browser',
+          np.median(scores,axis=0))
+
+
+if __name__=='__main__':
+    handler=partial(SimpleHTTPRequestHandler,directory='target/consumer')
+    with ThreadingHTTPServer(('127.0.0.1',0),handler) as server, sync_playwright() as pw:
+        Thread(target=server.serve_forever,daemon=True).start()
+        browser=pw.chromium.launch(executable_path=os.getenv('CHROME_BIN'))
+        for name in sources:
+            page=browser.new_page(viewport={'width':1050,'height':1200})
+            page.goto('http://127.0.0.1:%d/'%server.server_port)
+            with TemporaryDirectory() as tmp:
+                compare(page,Path(sys.argv[1])/name,Path(tmp))
+            page.close()
+        browser.close()
+        server.shutdown()

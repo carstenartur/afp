@@ -95,6 +95,10 @@ final class FormResources {
                 switch (id) {
                     case 0xd3a8cd,0xd3a9cd,0xd3a8c4,0xd3a9c4,0xd3a688,0xd3a288,0xd3a788 -> { }
                     case 0xd3b1af -> {
+                        if (b.length==21 && b[0]==0 && b[1]==10 && b[11]==10 && b[20]==1) {
+                            for (int i=2;i<20;i++) if (i!=11 && b[i]!=0) throw new IOException("Non-default duplex position");
+                            break;
+                        }
                         if (b.length!=11 || b[0]!=1 || b[1]!=10) throw new IOException("Unsupported page group position");
                         for (int i=2;i<b.length;i++) if (b[i]!=0) throw new IOException("Non-default page position");
                     }

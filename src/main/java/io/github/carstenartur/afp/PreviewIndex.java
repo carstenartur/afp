@@ -24,10 +24,11 @@ public final class PreviewIndex {
     private final Fonts fonts;
     private final DocumentBudget resources=new DocumentBudget(8_000_000,32_000_000);
     final FormResources forms=new FormResources(resources);
+    private final JpegResources photos=new JpegResources(new DocumentBudget(32_000_000,32_000_000));
     private final InlineFonts inline=new InlineFonts(resources,this::outline);
     private int outlines;
-    private FocaFace outline(InputStream input,FocaCodePageResource page,DocumentBudget budget) throws IOException {
-        return FocaOutline.read(input,page,(pfb,points)->{
+    private FocaFace outline(InputStream input,FocaCodePageResource page,DocumentBudget budget,int height) throws IOException {
+        return FocaOutline.read(input,page,height,(pfb,points)->{
             if (++outlines>64) throw new IOException("Type 1 face limit");
             budget.reserveEncodedBytes(pfb.length);
             String alias="PFB"+outlines;
@@ -82,8 +83,9 @@ public final class PreviewIndex {
         return name.toString();
     }
 
-    PageModel.Image include(byte[] b,PageGeometry geometry,DocumentBudget budget) throws IOException {
+    PageModel.Mark include(byte[] b,PageGeometry geometry,DocumentBudget budget) throws IOException {
         var include=ImageInclude.read(b,geometry,key(b));
+        if (include.jpeg()) return photos.place(include,budget);
         var source=images.get(include.name());
         if (source==null) throw new IOException("Unknown image resource");
         budget.reserveRaster(source.pixelWidth(),source.pixelHeight());
@@ -97,7 +99,7 @@ public final class PreviewIndex {
                 case CodedFontMapping.CodedFontReference coded -> coded.name();
                 case CodedFontMapping.CharacterSetReference pair -> pair.characterSet()+"/"+pair.codePage();
             };
-            var face=inline.resolve(key);
+            var face=inline.resolve(key,entry.getValue() instanceof CodedFontMapping.CharacterSetReference pair ? pair.height() : 0);
             int angle=ref.rotation()==null?0:ref.rotation();
             if (unicode.containsKey(entry.getKey()) || raster.containsKey(entry.getKey()))
                 throw new IOException("Duplicate font identifier");
@@ -190,14 +192,15 @@ public final class PreviewIndex {
 
         private void resourceField(StructuredField field) throws IOException {
             byte[] b=field.body();
+            if (photos.accept(field,field.identifier()==0xd3a8ce || field.identifier()==0xd3a9ce ? key(b) : null)) return;
             if (foca && field.identifier()!=0xd3a9ce) {
                 inline.append(field);
                 return;
             }
             switch (field.identifier()) {
-                case 0xd3a8c6 -> group=key(b);
+                case 0xd3a8c6 -> group=b.length==0 ? "" : key(b);
                 case 0xd3a9c6 -> {
-                    if (!key(b).equals(group)) throw new IOException("Resource group mismatch");
+                    if (!(b.length==0 ? "" : key(b)).equals(group)) throw new IOException("Resource group mismatch");
                     group=null;
                 }
                 case 0xd3a8ce -> {

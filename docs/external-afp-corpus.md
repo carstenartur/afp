@@ -350,7 +350,7 @@ rasterization. They cannot establish production throughput.
 Use the same Java, packaged browser, Apache FOP 2.11 and Python setup as
 above, plus NumPy. XAFP points to the local checkout of
 [xAFP 01c50f7](https://github.com/lumpchen/xafp/tree/01c50f7c074a3fe5d99b8c6c0ffefc6adf8c6826/src/test/resources/testcases/xafp).
-The test checks SHA-256 for all three source streams and three JPEGs.
+The graphics check verifies three source hashes and three JPEGs. The full-page check verifies all three sources and the ordered JPEG baseline sets.
 No third-party document needs to be committed or uploaded.
 
 ```sh
@@ -365,6 +365,7 @@ for name in large dense; do
 done
 python3 tools/teavm/check_large_graphics.py \
   "$XAFP/src/test/resources/testcases/xafp" target/large target/dense
+python3 tools/teavm/check_xafp.py "$XAFP/src/test/resources/testcases/xafp"
 ```
 
 Local results on Java 25 and Chromium, 26 December 2026
@@ -384,13 +385,41 @@ markers, patterns, gradients, page ID isolation and image resolution.
 
 | Original xAFP file | Bytes | Pages | Structured fields | Verification |
 |---|---:|---:|---:|---|
-| fillet.AFP | 1,142,649 | 5 | 277 | Raw round trip and all eight isolated GOCA objects |
-| _provini.afp | 1,621,713 | 136 | 2,804 | Raw round trip |
-| _provini (1).afp | 2,154,580 | 152 | 3,373 | Raw round trip |
+| fillet.AFP | 1,142,649 | 5 | 277 | Full pages, raw round trip and all eight isolated GOCA objects |
+| _provini.afp | 1,621,713 | 136 | 2,804 | Full pages and raw round trip |
+| _provini (1).afp | 2,154,580 | 152 | 3,373 | Full pages and raw round trip |
 
 FieldCheck decodes and rewrites every structured field and compares the
-stream hash with the original. The complete files still encounter unsupported
-resource groups. Field counts alone cannot establish page fidelity.
+stream hash with the original. XafpPages renders every original page with
+Java2D at 96 dpi. Chromium opens each original and inserts every page SVG
+into the DOM. The check compares image counts and the presence of drawing
+elements on each page. The JVM run opts into eight million outline segments.
+Both backends use a GOCA normal width of 0.4 pt when unspecified.
+
+### Full-page comparison with xAFP
+
+The checkout provides JPEGs for all five fillet pages and the first 15 pages
+of each other file. These are renderer references, with no printer certification.
+The check resizes each reference to the 96 dpi grid using Lanczos, thresholds
+grayscale below 192 and measures intersection over union of dark pixels.
+Two empty masks score one. Medians include repeated and blank pages.
+
+| File | Pages checked | Image placements | Reference pages | Java / xAFP | Chromium / xAFP | Java / Chromium |
+|---|---:|---:|---:|---:|---:|---:|
+| fillet.AFP | 5 | 15 | 5 | 0.9495 | 0.9486 | 0.9961 |
+| _provini.afp | 136 | 238 | 15 | 0.7930 | 0.7970 | 0.9010 |
+| _provini (1).afp | 152 | 112 | 15 | 0.7664 | 0.8381 | 0.7752 |
+
+On fillet page 1 a 148.08 pt rule behind the portrait exposed square line
+caps in Java2D. Flat ends recover the intended bounds and raise Java/browser
+overlap from 0.8625 to 0.9961 with the updated image sampling.
+Sparse scanned forms remain sensitive to fine lines and JPEG resampling.
+On _provini page 4 the two image placements are present with no text
+orders, yet the respective scores against xAFP are only 0.5530 and 0.5850.
+The other 258 pages lack independent pixel references in this checkout.
+
+### Isolated graphics
+
 For fillet.AFP the extractor preserves each original BGR through EGR byte,
 the page descriptors and five page boundaries. It omits font resources,
 text, images outside GOCA and other non-graphics objects.

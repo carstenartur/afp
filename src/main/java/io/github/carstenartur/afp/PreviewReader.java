@@ -98,7 +98,7 @@ public record PreviewReader(String codePage, double size, double advance) implem
                             if (index==null || !page.environment.ready()) throw new IOException("Missing image context");
                             page.marks.add(index.include(field.body(),page.environment.geometry(),budget));
                         }
-                        case 0xd3a8a8,0xd3a9a8,0xd3a8ad,0xd3a9ad,0xd3a8af,0xd3a9af -> { }
+                        case 0xd3a8a8,0xd3a9a8,0xd3a8ad,0xd3a9ad,0xd3a8af,0xd3a9af,0xd3eeee,0xd3a090 -> { }
                         default -> throw new IOException("Unsupported preview field "+Integer.toHexString(field.identifier()));
                     }
                 } catch (IOException e) { throw new UncheckedIOException(e); }
@@ -250,7 +250,7 @@ public record PreviewReader(String codePage, double size, double advance) implem
                 if (glyph.mask() instanceof PageModel.Image image) budget.reserveRaster(image.pixelWidth(),image.pixelHeight());
                 if (glyph.mask() instanceof PageModel.Path path) budget.reserveOutlineSegments(path.segments().size());
                 var move=new io.github.carstenartur.afp.model.Transform(1,0,0,1,inline,baseline);
-                var mark=new PageModel.Positioned(glyph.mask(),io.github.carstenartur.afp.model.GraphicsState.INITIAL
+                var mark=new PageModel.Positioned(tint(glyph.mask()),io.github.carstenartur.afp.model.GraphicsState.INITIAL
                         .concatenate(glyphTransform(baseline).compose(move)));
                 String unicode=face.unicode(code);
                 if (!unicode.isEmpty()) {

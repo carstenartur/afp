@@ -111,6 +111,7 @@ public final class AfpParser {
                     case 0xd3a987 -> ModcaParser.ECP;
                     case 0xd3a787 -> ModcaParser.CPC;
                     case 0xd38c87 -> ModcaParser.CPI;
+                    case 0xd3eeee -> ModcaParser.NOP;
                     case 0xd3a889 -> ModcaParser.BFN;
                     case 0xd3a689 -> ModcaParser.FND;
                     case 0xd3a789 -> ModcaParser.FNC;

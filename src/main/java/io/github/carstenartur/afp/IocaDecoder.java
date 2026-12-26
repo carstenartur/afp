@@ -33,7 +33,7 @@ class IocaDecoder implements IocaParameterReader.Listener {
     @Override public void parameter(int id,byte[] body) throws IOException {
         switch(id) {
             case 0x70 -> {
-                if(state!=State.INITIAL || body.length!=0) throw new IOException("Unexpected begin segment");
+                if(state!=State.INITIAL || body.length>4) throw new IOException("Unexpected begin segment");
                 state=State.SEGMENT;
             }
             case 0x71 -> {

@@ -9,6 +9,15 @@ import java.util.Objects;
 
 /** Shared PTOCA cursor, rule geometry and logical text layout for all font backends. */
 abstract class TextPlacement implements PtocaReader.Listener {
+    private int ink=0xff000000;
+    @Override public void textColor(int argb) { ink=argb; }
+
+    final PageModel.Mark tint(PageModel.Mark mark) {
+        if (ink!=0xff000000 && mark instanceof PageModel.Path p)
+            return new PageModel.Path(p.segments(),ink,p.strokeArgb(),p.strokeWidth(),p.evenOdd(),p.stroke(),p.fillStyle());
+        return mark;
+    }
+
     TextPlacement(double inlineScale,double baselineScale) {
         if (!Double.isFinite(inlineScale) || inlineScale <= 0
                 || !Double.isFinite(baselineScale) || baselineScale <= 0) {
@@ -106,9 +115,9 @@ abstract class TextPlacement implements PtocaReader.Listener {
         double thickness = width * (alongInline ? baselineScale : inlineScale);
         PageModel.Line line = alongInline
                 ? new PageModel.Line(inline, baseline + thickness / 2, inline + extent,
-                        baseline + thickness / 2, Math.abs(thickness), 0xff000000)
+                        baseline + thickness / 2, Math.abs(thickness), ink)
                 : new PageModel.Line(inline + thickness / 2, baseline, inline + thickness / 2,
-                        baseline + extent, Math.abs(thickness), 0xff000000);
+                        baseline + extent, Math.abs(thickness), ink);
         addResolved(line);
     }
 
@@ -122,7 +131,7 @@ abstract class TextPlacement implements PtocaReader.Listener {
                 if (end < 0) end = text.length();
                 if (end > start) {
                     String run = text.substring(start, end);
-                    pending.add(new PageModel.Text(position, baseline, run, fontFamily, fontSize, 0xff000000));
+                    pending.add(new PageModel.Text(position, baseline, run, fontFamily, fontSize, ink));
                     var width = advanceOf.apply(run);
                     if (width.isEmpty()) throw new IOException("Variable spacing requires known glyph advances");
                     position += width.getAsDouble();
@@ -135,7 +144,7 @@ abstract class TextPlacement implements PtocaReader.Listener {
             inline = position;
             return;
         }
-        var mark = new PageModel.Text(inline, baseline,text,fontFamily,fontSize,0xff000000);
+        var mark = new PageModel.Text(inline, baseline,text,fontFamily,fontSize,ink);
         addMark(mark);
         var advance = advanceOf.apply(text);
         inline = advance.isPresent() && Double.isFinite(inline + advance.getAsDouble())

@@ -8,6 +8,12 @@ import javax.imageio.stream.MemoryCacheImageInputStream;
 /** JPEG decoding using the JDK ImageIO reader, with dimensions checked before raster decoding. */
 public final class JpegRasterCodec implements RasterCodec {
     @Override public RasterPixels decode(byte[] encoded,int width,int height,int maxPixels) throws IOException {
+        var image=decodeImage(encoded,width,height,maxPixels);
+        return new RasterPixels(width,height,image.getRGB(0,0,width,height,null,0,width));
+    }
+
+    /** Decode directly for Java2D without copying through an intermediate ARGB raster. */
+    public java.awt.image.BufferedImage decodeImage(byte[] encoded,int width,int height,int maxPixels) throws IOException {
         if(width<=0 || height<=0 || maxPixels<=0 || (long)width*height>maxPixels)
             throw new IOException("Invalid JPEG dimensions");
         if(encoded.length<2 || encoded[0]!=(byte)0xff || encoded[1]!=(byte)0xd8)
@@ -23,7 +29,7 @@ public final class JpegRasterCodec implements RasterCodec {
                 var image=reader.read(0);
                 if(image.getWidth()!=width || image.getHeight()!=height)
                     throw new IOException("Unexpected decoded JPEG dimensions");
-                return new RasterPixels(width,height,image.getRGB(0,0,width,height,null,0,width));
+                return image;
             } finally { reader.dispose(); }
         }
     }

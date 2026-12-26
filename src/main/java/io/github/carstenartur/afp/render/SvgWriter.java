@@ -105,6 +105,9 @@ public final class SvgWriter implements PageRenderer {
                             + paint("stroke", path.strokeArgb()) + " stroke-width=\""
                             + path.strokeWidth() + "\"" + strokeAttributes(path) + "/>\n");
                 }
+                case PageModel.Jpeg jpeg -> output.write("<image width='"+jpeg.width()+"' height='"
+                        +jpeg.height()+"' preserveAspectRatio='none' href='data:image/jpeg;base64,"
+                        +java.util.Base64.getEncoder().encodeToString(jpeg.bytes())+"'/>");
                 case PageModel.Image image -> {
                     if (image.vector()!=null) {
                         writeVector(image);

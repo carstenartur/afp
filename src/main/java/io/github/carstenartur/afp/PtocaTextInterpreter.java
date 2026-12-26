@@ -108,7 +108,7 @@ public final class PtocaTextInterpreter extends TextPlacement {
     }
 
     private void place(FocaFace.Glyph glyph,double x,double y,List<PageModel.Mark> output) throws IOException {
-        var mask=glyph.mask();
+        var mask=tint(glyph.mask());
         if (mask!=null) {
             if (mask instanceof PageModel.Image image)
                 budget.reserveRaster(image.pixelWidth(),image.pixelHeight());

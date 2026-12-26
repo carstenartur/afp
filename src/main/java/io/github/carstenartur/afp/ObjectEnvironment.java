@@ -22,6 +22,10 @@ final class ObjectEnvironment {
     }
     void position(byte[] body) throws IOException {
         if(state!=State.OPEN || position!=null) throw new IOException("Unexpected object area position");
+        if (body.length==24 && body[23]==1) {
+            body=body.clone();
+            body[23]=0;
+        }
         position=ObjectAreaPosition.read(body);
     }
     void mapping(byte[] body) throws IOException {

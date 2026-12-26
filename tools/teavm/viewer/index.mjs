@@ -42,7 +42,7 @@ function serializePrint(svg) {
   }
   for (const image of svg.querySelectorAll('image')) {
     const href = image.getAttribute('href')
-    if (!href.startsWith('data:image/png;base64,')) throw new Error('Unexpected print image')
+    if (!href.startsWith('data:image/png;base64,') && !href.startsWith('data:image/jpeg;base64,')) throw new Error('Unexpected print image')
     image.setAttributeNS('http://www.w3.org/1999/xlink','xlink:href',href)
     image.removeAttribute('href')
   }
@@ -80,7 +80,7 @@ function pageElement(svg, prefix, variationSettings, palette) {
       if (!match) throw new Error('Invalid clip reference')
       node.setAttribute('clip-path', 'url(#' + clipPrefix + match[1] + ')')
     }
-    if (node.localName === 'image' && !/^data:image\/(?:png|svg\+xml);base64,/.test(node.getAttribute('href')))
+    if (node.localName === 'image' && !/^data:image\/(?:png|jpeg|svg\+xml);base64,/.test(node.getAttribute('href')))
       throw new Error('Expected isolated image')
     let family = node.getAttribute('font-family')
     if (node.localName === 'text') {

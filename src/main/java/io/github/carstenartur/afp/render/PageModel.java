@@ -38,7 +38,18 @@ public record PageModel(double width, double height, List<Mark> marks) {
     }
 
     /** Initial display-list subset. More mark types require explicit backend support. */
-    public sealed interface Mark permits Text, Line, Path, Positioned, Image {}
+    public sealed interface Mark permits Text, Line, Path, Positioned, Image, Jpeg {}
+
+    /** Compressed photographic resource with intrinsic dimensions in pixels. */
+    public record Jpeg(int width,int height,byte[] bytes) implements Mark {
+        public Jpeg {
+            if (width<=0 || height<=0 || (long)width*height>16_000_000)
+                throw new IllegalArgumentException("Invalid JPEG size");
+            bytes=bytes.clone();
+        }
+        @Override public byte[] bytes() { return bytes.clone(); }
+        public int byteCount() { return bytes.length; }
+    }
 
     /** Baseline position; font family is a resolved logical name, not an AFP identifier. */
     public record Text(double x, double y, String value, String fontFamily, double size, int argb, boolean nominalSpacing)

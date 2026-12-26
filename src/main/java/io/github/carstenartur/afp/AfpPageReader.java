@@ -171,7 +171,7 @@ public final class AfpPageReader implements DocumentReader {
                         return;
                     }
                     switch (field.identifier()) {
-                        case 0xd3a8a8, 0xd3a9a8, 0xd3a8ad, 0xd3a9ad, 0xd3a8af, 0xd3a9af, 0xd3eeee -> { }
+                        case 0xd3a8a8, 0xd3a9a8, 0xd3a8ad, 0xd3a9ad, 0xd3a8af, 0xd3a9af, 0xd3a090, 0xd3eeee -> { }
                         case 0xd3abc3 -> {
                             if (!page.environment.inEnvironment()) fail("MDR outside environment group");
                             try { page.fonts.mapObjects(field.body(),resources.objects); }

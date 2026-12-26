@@ -196,7 +196,7 @@ Supply complete MO:DCA resource groups, named resource envelopes, standalone ove
 | PTOCA | Positioning, rules, orthogonal axes, selected TRN, UCT and GLC controls | No arbitrary printer control emulation |
 | FOCA | Single-byte code pages, raster strikes, selected Type 1 outlines | No general double-byte FOCA support |
 | TrueType and OpenType | Embedded or supplied fonts, collections, direct links, vertical metrics, selected Java GSUB features and optional HarfBuzz UCT shaping, variable axes and COLR/CPAL layers | Font-specific features vary. See [details](foca-resource-architecture.md) |
-| Images | Selected IOCA objects and image resources | Unsupported compression and placement can fail |
+| Images | Selected IOCA objects, named image segments and JPEG object containers | Unsupported compression and placement can fail |
 | Page segments | Inline and external BPS/EPS, optional MPS, signed IPS offsets on pages and overlays | Zero object offsets, no IPS triplets or IOB page segments |
 | GOCA | Lines, curves, boxes, markers, text, images, patterned areas and gradients | Absolute GPS windows with four mappings. See [graphics coverage](#graphics-coverage) |
 | Output | SVG, Java2D and page inspection | Glyph outlines and raster masks are not selectable text. No PDF writer |
@@ -211,7 +211,7 @@ Supply complete MO:DCA resource groups, named resource envelopes, standalone ove
 | Resource limit exceeded | Check decoded dimensions and repeated placements. Raise limits only after inspecting a trusted job. |
 | Empty or clipped output | Verify coordinates, viewport and page count. Test the synthetic sample first. |
 
-The default per-read budget covers 100 million raster pixels and 64 million encoded bytes. Additional limits apply to outlines, chains and shaping. These bounds do not cap JVM heap or CPU time. Isolate processing of unknown files. See [security guidance](../SECURITY.md).
+The default per-read budget covers 100 million raster pixels and 64 million encoded bytes. The default outline budget is one million segments, including repeated placements. For the pinned large xAFP inputs the JVM check uses `new DocumentLimits(100_000_000L, 64_000_000L, 8_000_000)`. Increase limits only for trusted inputs. For repeated photographs, pass one `Java2DRenderer.PhotoCache` to successive Java2D renderers within a document. It retains up to 256 decoded JPEGs totaling at most 16 million pixels. Additional limits apply to chains and shaping. These bounds do not cap JVM heap or CPU time. Isolate processing of unknown files. See [security guidance](../SECURITY.md).
 
 ### GOCA device width
 

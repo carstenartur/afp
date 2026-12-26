@@ -62,6 +62,8 @@ CPI formats 0xFE and 0xFF supply optional Unicode labels. Visible glyph groups u
 
 ## Decoder boundaries
 
+JPEG object containers are a separate case. The index checks the classification, JPEG frame dimensions and byte envelope and retains compressed data. It allows 32 million pixels and 32 million encoded bytes for these resources, with at most 16 million pixels per frame. Each inclusion consumes page bytes. The browser decodes the embedded JPEG in SVG. Invalid entropy data may fail at display time.
+
 JPEG input is checked against the IOCA dimensions before createImageBitmap runs. The worker suspends and resumes the TeaVM codec around this call and queues other requests. FaxDecoder implements the run tables and vertical, horizontal and pass operations from [ITU-T T.4](https://www.itu.int/rec/T-REC-T.4-200307-I/en) and [T.6](https://www.itu.int/rec/T-REC-T.6-198811-I/en). Optional uncompressed fax extensions are rejected.
 
 The first strong Unicode direction is resolved outside directional isolates using the build host's Unicode property data. The browser handles subsequent bidi ordering, substitutions and positioning within each run. Font selection rejects missing and ambiguous collection members, link cycles and unsupported embedding rights. See the [OpenType collection format](https://learn.microsoft.com/en-us/typography/opentype/spec/otff).
