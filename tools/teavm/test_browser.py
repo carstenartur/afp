@@ -381,6 +381,25 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
         tab.locator('#previous').click()
         expect(tab.locator('output')).to_have_text('Page 1000 of 1001')
 
+        # Request pages on demand, interleave random access and cancel a queue.
+        assert tab.evaluate("""async bytes=>{
+            const {openAfp}=await import('/index.mjs')
+            const handle=await openAfp(new Blob([new Uint8Array(bytes)]))
+            try {
+                const shown=[]
+                for await(const svg of handle.pages(1000,1001)) shown.push(svg.querySelector('text').textContent)
+                if(shown.join()!=='First,Last') return false
+                for(const bounds of [[0,2],[5,4],[1,1002],[1,1.5]]) {
+                    if(!await handle.pages(...bounds).next().then(()=>false,e=>e instanceof RangeError)) return false
+                }
+                const pair=await Promise.all([handle.page(1001),handle.printSvg(1)])
+                if(pair[0].querySelector('text').textContent!=='Last'||!pair[1].includes('First')) return false
+                const jobs=Array.from({length:64},()=>handle.printSvg(1))
+                handle.close()
+                return (await Promise.allSettled(jobs)).every(r=>r.status==='rejected'&&r.reason.name==='AbortError')
+            } finally { handle.close() }
+        }""",list(big))
+
         load(rotated_overlay(), 'Page 1 of 1')
         expect(tab.locator('svg g[transform] line')).to_have_count(1)
         assert tab.locator('svg g[transform] line').evaluate('''line => {

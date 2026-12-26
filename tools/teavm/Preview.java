@@ -39,6 +39,7 @@ public class Preview {
     private static native String nfc(String text);
 
     @JSFunctor public interface Pixels extends JSObject { void done(Uint8Array bytes); }
+    @JSFunctor public interface Photo extends JSObject { void add(Uint8Array bytes); }
     @JSFunctor public interface Jpeg extends JSObject { void decode(Uint8Array data,int width,int height,Pixels result); }
     @JSFunctor public interface Reply extends JSObject { void done(String error,String value); }
 
@@ -60,7 +61,12 @@ public class Preview {
         return new RasterPixels(width,height,rgb);
     }
 
-    @JSExport public static void openDocument(Slice source,int count,ResourceSlice resources,Register register,Measure measure,Jpeg jpeg,Direction direction,Glyph painter,Vertical vertical,Reply callback) {
+    @JSExport public static void openDocument(Slice source,int count,ResourceSlice resources,Register register,Measure measure,Jpeg jpeg,Direction direction,Glyph painter,Vertical vertical,Photo share,Reply callback) {
+        photos=share==null ? new SvgWriter.JpegCache() : new SvgWriter.JpegCache(bytes->{
+            var data=new Uint8Array(bytes.length);
+            for (int i=0;i<bytes.length;i++) data.set(i,(short)(bytes[i]&255));
+            share.add(data);
+        });
         layout=vertical;
         decoder=jpeg;
         new Thread(()->{
@@ -68,9 +74,9 @@ public class Preview {
             catch (Exception e) { callback.done(message(e),null); }
         }).start();
     }
-    @JSExport public static void renderPage(int number,String codePage,Uint8Array partners,double normalWidth,Reply callback) {
+    @JSExport public static void renderPage(int number,String codePage,Uint8Array partners,double normalWidth,boolean print,Reply callback) {
         new Thread(()->{
-            try { callback.done(null,render(number,codePage,partners,normalWidth)); }
+            try { callback.done(null,render(number,codePage,partners,normalWidth,print)); }
             catch (Exception e) { callback.done(message(e),null); }
         }).start();
     }
@@ -107,7 +113,6 @@ public class Preview {
 
     private static int open(Slice source,int count,ResourceSlice resources,Register register,Measure measure,Direction direction,Glyph painter) throws IOException {
         index=null;
-        photos=new SvgWriter.JpegCache();
         file=source;
         if (count<0 || count>64) throw new IOException("Resource file count limit");
         var streams=new InputStream[count];
@@ -207,7 +212,7 @@ public class Preview {
         return marks;
     }
 
-    private static String render(int number,String codePage,Uint8Array partners,double normalWidth) throws IOException {
+    private static String render(int number,String codePage,Uint8Array partners,double normalWidth,boolean print) throws IOException {
         if (index==null || number<1 || number>index.count()) throw new IOException("Unknown page");
         var range=index.page(number-1);
         var input=new Window((start,length)->file.read(range.start()+start,Math.min(length,range.length()-start)));
@@ -226,7 +231,7 @@ public class Preview {
                     labels.put(mark,unicode);
             }
         };
-        new PreviewReader(codePage,10,6).read(input,page->new SvgWriter(writer,Png::encode,labels::get,photos).render(page),index,options);
+        new PreviewReader(codePage,10,6).read(input,page->new SvgWriter(writer,Png::encode,labels::get,print ? new SvgWriter.JpegCache() : photos).render(page),index,options);
         return writer.toString();
     }
 }

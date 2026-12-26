@@ -19,6 +19,33 @@ The optional settings above request a width coordinate and the second CPAL palet
 
 Supply your own File, container and close event. Pages start at 1. Pass an AbortSignal in the options to cancel indexing. Serve over HTTPS or localhost with ES modules and module workers. Keep the worker, preview, direction, fonts, colr, vector, portable and code page modules and fonts.wasm beside index.mjs. Allow local workers, same-origin fetch, WebAssembly compilation, dynamic styles and data PNG and SVG images in your content security policy. No runtime network service or npm dependency is required.
 
+### Large files
+
+Use the asynchronous page iterator to keep only the current SVG. The optional
+range is one-based and inclusive. Each iteration waits for the consumer.
+Breaking the loop leaves the handle open for random access.
+
+```js
+const job = await openAfp(file, {sharedPhotos: true})
+try {
+  for await (const svg of job.pages()) {
+    container.replaceChildren(svg)
+    await consumePage(svg)
+  }
+} finally {
+  container.replaceChildren()
+  job.close()
+}
+```
+
+Supply your own asynchronous `consumePage`. Shared JPEGs require `blob:`
+in `img-src` alongside `data:`. This option defaults to false. The handle
+retains up to 256 JPEG resources totaling eight million compressed bytes.
+Additional photos stay inline. Closing or aborting revokes temporary URLs.
+Use `printSvg(number)` to export a standalone page.
+
+### Font and image support
+
 The browser shapes horizontal and vertical Unicode text using embedded TrueType, OpenType, linked fonts and named collection members. One- and two-byte FOCA raster fonts retain their original masks. Counted Unicode mappings supply accessible labels for visible glyphs. Sectioned raster aliases dispatch on the first byte. Unmapped legacy text uses diagnostic IBM500 monospace. IOCA supports raw bilevel, gray and RGB, JPEG and CCITT Group 3 and 4 strips. FOCA Type 1 PFB, scalable GLC outlines and solid color layers become SVG paths. COLR v1 uses isolated SVG gradients, masks and blend groups. Continuous sweeps require CSS conic gradients with sRGB interpolation inside SVG foreignObject images. Two-circle radial gradients require SVG 2 focal radii. Translucent gradients and nested composites use additive blending (plus-lighter). A one-time pixel test checks the browser's isolated SVG support. Incompatible paints use a bounded canvas renderer. If only the nested mask probe fails, independent gradients stay vector. A document canvas handles paints when worker readback is unavailable. Oversized graphs can still fail. GLC uses the original container identifier and requires the named member for collections. A page may fail after successful indexing. Use only files and fonts you have permission to display. This package does not grant font redistribution rights.
 
 For mixed EBCDIC data, pass `{mixedFonts: [{singleByte: 2, doubleByte: 3}]}` as the second argument to openAfp, replacing 2 and 3 with local font IDs. Shift-out and shift-in then switch between the two fonts. Complete each shifted run before changing fonts or ending the text object. Omit the option for fixed-width codes.

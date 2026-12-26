@@ -498,3 +498,76 @@ cubic at 257 parameter values. It checks collinear points separately.
 Maximum sampled radial projection differences were 0.000445 pt on page 1
 and 0.000732 pt on pages 2 and 4. These are geometric measurements on
 selected waves, not full-page pixel accuracy or a printer certification.
+
+## Multi-thousand-page browser checks
+
+The extended suite uses two different workloads. Apache FOP produces
+matching AFP and PDF files from a common FO source. The photo-heavy job
+uses the original _provini.afp resource group once and repeats the complete
+document sequence 16 times. Only the original 136 pages are distinct.
+Neither job is a production printer spool with an independent hard copy.
+
+Use the same classpaths, FOP configuration and browser setup as above.
+
+```sh
+python3 tools/large_goca.py target/job.fo --pages 2048
+for format in afp pdf; do
+  java -Xmx768m -cp "$FOP_CP" org.apache.fop.cli.Main \
+    -c src/test/resources/interoperability/fop-color.xconf \
+    -fo target/job.fo -$format target/job.$format
+done
+corpus="$XAFP/src/test/resources/testcases/xafp"
+python3 tools/teavm/check_large_graphics.py --pages 2048 "$corpus" target/job
+python3 tools/teavm/check_long_job.py "$corpus"
+python3 tools/teavm/check_xafp.py "$corpus" --shared-photos
+python3 tools/teavm/measure_xafp.py "$corpus" target/consumer --shared-photos
+```
+
+The long-job check advances the asynchronous iterator one page at a time,
+replaces the preceding SVG and compares viewports, counts of paths, uses,
+lines and text, and image references with the first cycle. It also checks
+random access after the last page. One local Chromium run took 144 s for
+2,176 pages. The peak summed child RSS was 984.8 MiB. At 816, 1,632 and
+2,176 pages the respective samples were 917.9, 912.3 and 918.5 MiB.
+The first 544 pages peaked at 807.9 MiB. This is a measurement of one
+workload, with repeated resources and one consumer. It establishes no
+general memory ceiling. The initial reference checks overlapped the
+beginning of this run in a separate process.
+
+### Shared photo measurements
+
+One sequential pass with 46f8eab followed by one with shared photos enabled,
+using the Chromium harness above. The times include serializing live SVG,
+which contains temporary URLs in shared mode. The photo data is still held
+by the open handle. The standalone print export embeds it again.
+
+| Input | Seconds before / after | Peak summed child RSS MiB before / after |
+|---|---:|---:|
+| fillet.AFP | 0.754 / 0.548 | 569.0 / 549.6 |
+| _provini.afp | 12.224 / 11.506 | 1185.2 / 809.0 |
+| _provini (1).afp | 23.072 / 21.823 | 1216.6 / 877.9 |
+
+These local single runs suggest a substantial memory improvement on the
+two photo-heavy inputs. The timing differences on those files are small
+enough to warrant repeated trials before estimating a throughput gain.
+On all 35 reference pages the three ink-overlap scores matched 46f8eab
+to four decimal places. The check verifies JPEG embedding in print output
+and that the shared object URL becomes unavailable after closing the handle.
+
+The separate 2,048-page FOP job contained 12,288 paths. The Java and
+Chromium geometry checks agreed on every page. The largest measured
+edge difference from FOP PDF was 0.25 pt. This compares vector bounds
+and stroke attributes, not the pixels of a physical printer.
+
+For the concurrent stress check, run the following command twice in
+parallel. Each run opens a fresh Chromium instance, processes all 152
+pages of _provini (1).afp in one JavaScript evaluation and checks the
+page and image totals. This exercises the iterator with shared images.
+It does not set a supported concurrency limit.
+
+```sh
+python3 tools/teavm/check_long_job.py "$corpus" --batch
+```
+
+Both simultaneous instances completed in the local check. Each reported
+152 pages, 112 images and 63,239,746 serialized SVG characters.

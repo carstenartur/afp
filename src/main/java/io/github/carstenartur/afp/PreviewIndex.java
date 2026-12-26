@@ -56,12 +56,17 @@ public final class PreviewIndex {
     private final Map<String,List<String>> links=new HashMap<>();
     private final Map<String,String> aliases=new HashMap<>();
     private final Map<String,PageModel.Image> images=new HashMap<>();
-    private final List<Range> pages=new ArrayList<>();
+    // Two primitive words per page. Allocate a Range only on random access.
+    private int[] offsets=new int[128];
+    private int pageCount;
 
     private final RasterCodec jpeg;
     private PreviewIndex(Fonts fonts,RasterCodec jpeg) { this.fonts=fonts; this.jpeg=jpeg; }
-    public int count() { return pages.size(); }
-    public Range page(int index) { return pages.get(index); }
+    public int count() { return pageCount; }
+    public Range page(int index) {
+        if (index<0 || index>=pageCount) throw new IndexOutOfBoundsException();
+        return new Range(offsets[index*2],offsets[index*2+1]);
+    }
 
     static ImageObjectReader image(DocumentBudget budget,RasterCodec jpeg) {
         var codecs=new HashMap<IocaImageEncoding,RasterCodec>();
@@ -182,8 +187,12 @@ public final class PreviewIndex {
                 if (id==0xd3a8af) start=offset;
                 offset+=field.encodedLength();
                 if (id==0xd3a9af) {
-                    if (pages.size()>=100000 || offset-start>16*1024*1024) throw new IOException("Preview page limit");
-                    pages.add(new Range(start,offset-start));
+                    if (pageCount>=100000 || offset-start>16*1024*1024) throw new IOException("Preview page limit");
+                    if (pageCount*2==offsets.length)
+                        offsets=Arrays.copyOf(offsets,Math.min(200000,offsets.length*2));
+                    offsets[pageCount*2]=start;
+                    offsets[pageCount*2+1]=offset-start;
+                    pageCount++;
                 }
                 field=forms.route(field);
                 if (field!=null && (id==0xd3a8c6 || group!=null)) resourceField(field);

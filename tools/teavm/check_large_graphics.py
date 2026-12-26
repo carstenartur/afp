@@ -6,7 +6,6 @@ from io import BytesIO
 import os
 from pathlib import Path
 import subprocess
-import sys
 import xml.etree.ElementTree as ET
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -171,7 +170,7 @@ def mask(image, number):
     return np.max(np.abs(rgb-color),axis=2)<42
 
 
-def compare(page, source, directory, pdf=None, dense=False):
+def compare(page, source, directory, pdf=None, dense=False, expected=256):
     outputs=java('ResourcePreview',source).strip().split('</svg>')
     assert outputs.pop()==''
     count=len(outputs)
@@ -248,7 +247,7 @@ def compare(page, source, directory, pdf=None, dense=False):
         if dense:
             print('153600 vertices, maximum coordinate difference',vertex_error,'pt')
             assert vertex_error<.5
-        assert count==256 and total==(2048 if dense else 1536) and worst<.5,(count,total,worst)
+        assert count==expected and total==count*(8 if dense else 6) and worst<.5,(count,total,worst)
     else:
         assert total==8
     print(source.name,count,'pages',total,'paths, Java and Chromium agree',
@@ -256,7 +255,12 @@ def compare(page, source, directory, pdf=None, dense=False):
 
 
 if __name__=='__main__':
-    directory,base,*extra=map(Path,sys.argv[1:])
+    import argparse
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--pages",type=int,default=256)
+    parser.add_argument("paths",type=Path,nargs="+")
+    args=parser.parse_args()
+    directory,base,*extra=args.paths
     handler=partial(SimpleHTTPRequestHandler,directory='target/consumer')
     with TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),handler) as server, sync_playwright() as pw:
         source=Path(tmp)/'graphics.afp'
@@ -266,7 +270,7 @@ if __name__=='__main__':
         page=browser.new_page(viewport={'width':1050,'height':1200})
         page.goto('http://127.0.0.1:%d/'%server.server_port)
         with fitz.open(base.with_suffix('.pdf')) as pdf:
-            compare(page,base.with_suffix('.afp'),directory,pdf)
+            compare(page,base.with_suffix('.afp'),directory,pdf,expected=args.pages)
         for more in extra:
             with fitz.open(more.with_suffix('.pdf')) as pdf:
                 compare(page,more.with_suffix('.afp'),directory,pdf,True)

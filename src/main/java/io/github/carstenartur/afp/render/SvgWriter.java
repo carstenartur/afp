@@ -14,6 +14,32 @@ public final class SvgWriter implements PageRenderer {
     public static final class JpegCache {
         private final java.util.IdentityHashMap<PageModel.Jpeg,String> encoded=new java.util.IdentityHashMap<>();
         private int chars;
+        private final java.util.IdentityHashMap<PageModel.Jpeg,Integer> slots=new java.util.IdentityHashMap<>();
+        private final java.util.function.Consumer<byte[]> receiver;
+        private int sharedBytes;
+
+        public JpegCache() { receiver=null; }
+
+        /**
+         * Worker transport only. Emit a numeric data-afp-photo slot instead of an href
+         * for each registered JPEG. The consumer must resolve slots before display.
+         * Slots stay valid for the document lifetime and are never reassigned.
+         */
+        public JpegCache(java.util.function.Consumer<byte[]> receiver) {
+            this.receiver=Objects.requireNonNull(receiver);
+        }
+
+        private Integer share(PageModel.Jpeg jpeg) {
+            if (receiver==null) return null;
+            Integer slot=slots.get(jpeg);
+            if (slot==null && slots.size()<256 && jpeg.byteCount()<=8_000_000-sharedBytes) {
+                slot=slots.size();
+                receiver.accept(jpeg.bytes());
+                slots.put(jpeg,slot);
+                sharedBytes+=jpeg.byteCount();
+            }
+            return slot;
+        }
 
         private String get(PageModel.Jpeg jpeg) {
             String data=encoded.get(jpeg);
@@ -157,8 +183,13 @@ public final class SvgWriter implements PageRenderer {
                 case PageModel.Path path -> pathElement(path,"");
                 case PageModel.Jpeg jpeg -> {
                     output.write("<image width='"+jpeg.width()+"' height='"
-                            +jpeg.height()+"' preserveAspectRatio='none' href='data:image/jpeg;base64,");
-                    output.write(photos.get(jpeg));
+                            +jpeg.height()+"' preserveAspectRatio='none'");
+                    var slot=photos.share(jpeg);
+                    if (slot!=null) output.write(" data-afp-photo='"+slot);
+                    else {
+                        output.write(" href='data:image/jpeg;base64,");
+                        output.write(photos.get(jpeg));
+                    }
                     output.write("'/>");
                 }
                 case PageModel.Image image -> {

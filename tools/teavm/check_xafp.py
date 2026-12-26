@@ -30,18 +30,18 @@ def overlap(a,b):
     return (a&b).sum()/union if union else 1.0
 
 
-def compare(page,source,tmp):
+def compare(page,source,tmp,shared):
     count,digest=sources[source.name]
     assert sha256(source.read_bytes()).hexdigest()==digest
     rows=java('XafpPages',source,tmp).splitlines()
     assert len(rows)==count
     page.set_content('<input type=file><main></main>')
     page.locator('input').set_input_files(source)
-    assert page.evaluate("""async () => {
+    assert page.evaluate("""async sharedPhotos => {
         const {openAfp}=await import('/index.mjs')
-        window.doc=await openAfp(document.querySelector('input').files[0],{gocaNormalWidthPt:0.4})
+        window.doc=await openAfp(document.querySelector('input').files[0],{gocaNormalWidthPt:0.4,sharedPhotos})
         return doc.pageCount
-    }""")==count
+    }""",shared)==count
     scores=[]
     baseline=sha256()
     total=0
@@ -78,7 +78,17 @@ def compare(page,source,tmp):
             const href=print.querySelector('use')?.getAttributeNS('http://www.w3.org/1999/xlink','href')
             if(!href || !print.getElementById(href.slice(1))) throw new Error('Lost print outline')
         }""")
-    page.evaluate('doc.close()')
+    page.evaluate("""async shared=>{
+        const svg=await doc.page(1)
+        const photo=svg.querySelector('image[href^="blob:"]')
+        if (!!photo!==shared) throw new Error('Unexpected image mode')
+        const print=await doc.printSvg(1)
+        if (!print.includes('data:image/jpeg;base64,') || print.includes('blob:') || print.includes('data-afp-photo'))
+            throw new Error('Print references a temporary resource')
+        const url=photo?.getAttribute('href')
+        doc.close()
+        if (url && await fetch(url).then(()=>true,()=>false)) throw new Error('Photo leaked after close')
+    }""",shared)
     assert (total,baseline.hexdigest())==references[source.name]
     assert np.min(scores)>.35 and np.min(np.median(scores,axis=0))>.65
     print(source.name,count,'pages',total,'images, median IoU Java/reference browser/reference Java/browser',
@@ -94,7 +104,7 @@ if __name__=='__main__':
             page=browser.new_page(viewport={'width':1050,'height':1200})
             page.goto('http://127.0.0.1:%d/'%server.server_port)
             with TemporaryDirectory() as tmp:
-                compare(page,Path(sys.argv[1])/name,Path(tmp))
+                compare(page,Path(sys.argv[1])/name,Path(tmp),'--shared-photos' in sys.argv[2:])
             page.close()
         browser.close()
         server.shutdown()

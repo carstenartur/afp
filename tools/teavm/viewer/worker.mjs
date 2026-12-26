@@ -95,7 +95,7 @@ function vertical(alias,size,text,done) {
   self.postMessage({vertical:true,alias,size,text})
 }
 
-async function open({file,resources,axes,palette,variationSettings}) {
+async function open({file,resources,axes,palette,variationSettings,sharedPhotos}) {
   renderer = await engine(axes,palette,retry)
   if (!(file instanceof Blob) || file.size > 0x7fffffff) throw new Error('Expected a file smaller than 2 GiB')
   const reader = new FileReaderSync()
@@ -112,7 +112,8 @@ async function open({file,resources,axes,palette,variationSettings}) {
     (alias, size, text) => {
       ctx.font = size + 'px ' + alias
       return ctx.measureText(text).width
-    }, jpeg, rtl, renderer.paint, vertical))
+    }, jpeg, rtl, renderer.paint, vertical,
+    sharedPhotos ? bytes => self.postMessage({photo:new Blob([bytes],{type:'image/jpeg'})}) : null))
   for (const {alias, bytes} of fonts) {
     checkFont(bytes)
     self.fonts.add(await new FontFace(alias, bytes, {variationSettings}).load())
@@ -125,7 +126,7 @@ async function request(data) {
     if (data.file) await open(data)
     else if (renderer) {
       renderer.reset(data.portable)
-      self.postMessage({id: data.id, svg: await call(renderPage, data.number, cp500, data.partners, data.gocaNormalWidthPt)})
+      self.postMessage({id: data.id, svg: await call(renderPage, data.number, cp500, data.partners, data.gocaNormalWidthPt, data.print)})
     } else throw new Error('Missing font engine')
   } catch (error) {
     self.postMessage({id: data.id, error: renderer?.failure || error.message || 'Invalid AFP document'})

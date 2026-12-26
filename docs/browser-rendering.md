@@ -10,6 +10,31 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory target/viewer
 
 Open [the viewer](http://127.0.0.1:8080/) and select a file. The server delivers static assets only. The worker reads a local Blob in 256 KiB windows and validates the whole field sequence with the ANTLR grammar. The first page appears after indexing. Previous, Next and Go load a single page from its byte range. Closing or replacing a document terminates the worker and releases the font faces.
 
+## Long documents and shared photos
+
+The index stores two 32-bit integers per page in a growing array, capped
+at 800,000 bytes for the offsets of 100,000 pages. This excludes the
+parser, other resources and temporary copies during growth. A request
+reads only the selected range. Each handle dispatches one page at a time
+and waits for the main thread to build the SVG before dispatching another.
+
+The bundled viewers enable `sharedPhotos: true`. The library defaults to
+embedded images for existing integrations. Shared mode needs `blob:` in
+the page's `img-src` content security policy in addition to `data:`. Each
+eligible JPEG is registered once per document as a Blob. Only numeric
+slots pass through the generated SVG. The preview resolves these slots
+to its own object URLs, retaining an image per slot across page changes.
+The limit is 256 slots and eight million compressed bytes. Additional
+images stay inline. Call `close()` or abort the supplied signal to revoke
+URLs. A shared live page depends on its open handle. Use `printSvg()` for
+a standalone copy.
+
+For sequential consumers, `pages(first, last)` is an asynchronous iterator
+over an inclusive one-based range. Both bounds are optional. A new page
+is requested only on demand. Breaking the loop leaves random access
+available. Avoid collecting all SVGs in an array or requesting every page
+with Promise.all as this retains the results in application memory.
+
 ## AFP gallery
 
 [Open the live gallery](https://carstenartur.github.io/afp/). GitHub Pages serves the static viewer and generated samples. On an iPad, tap **Eigene AFP-Datei öffnen** and select a document in Files. The picker allows files with unknown extensions so iPadOS can offer AFP streams. The parser validates the selected content.

@@ -65,7 +65,7 @@ input.onchange = async () => {
     const single = document.querySelector('#single').value.trim()
     const double = document.querySelector('#double').value.trim()
     const mixedFonts = single || double ? [{singleByte:Number(single), doubleByte:Number(double)}] : []
-    const doc = await openAfp(file, {signal:active.signal, resources, mixedFonts,
+    const doc = await openAfp(file, {sharedPhotos:true, signal:active.signal, resources, mixedFonts,
       gocaNormalWidthPt:Number(document.querySelector('#gocaWidth').value.replace(',', '.'))})
     if (active.signal.aborted) return
     handle = doc

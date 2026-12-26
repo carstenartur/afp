@@ -60,7 +60,7 @@ function upright(node) {
   node.style.fontFeatureSettings = '"vert" 1'
 }
 
-function pageElement(svg, prefix, variationSettings, palette) {
+function pageElement(svg, prefix, variationSettings, palette, photos) {
   const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement
   if (root.localName !== 'svg') throw new Error('Invalid preview output')
   const clipPrefix = prefix + crypto.randomUUID().replaceAll('-', '')
@@ -93,8 +93,17 @@ function pageElement(svg, prefix, variationSettings, palette) {
       if (!match) throw new Error('Invalid clip reference')
       node.setAttribute('clip-path', 'url(#' + clipPrefix + match[1] + ')')
     }
-    if (node.localName === 'image' && !/^data:image\/(?:png|jpeg|svg\+xml);base64,/.test(node.getAttribute('href')))
-      throw new Error('Expected isolated image')
+    if (node.localName === 'image') {
+      const slot=node.getAttribute('data-afp-photo')
+      if (slot!==null) {
+        if (!/^(0|[1-9][0-9]{0,2})$/.test(slot) || !photos[Number(slot)] ||
+            node.hasAttribute('href') || node.hasAttributeNS('http://www.w3.org/1999/xlink','href'))
+          throw new Error('Invalid shared photo')
+        node.setAttribute('href',photos[Number(slot)].src)
+        node.removeAttribute('data-afp-photo')
+      } else if (!/^data:image\/(?:png|jpeg|svg\+xml);base64,/.test(node.getAttribute('href')))
+        throw new Error('Expected isolated image')
+    }
     let family = node.getAttribute('font-family')
     if (node.localName === 'text') {
       node.style.whiteSpace = 'pre'
@@ -112,7 +121,7 @@ function pageElement(svg, prefix, variationSettings, palette) {
 }
 
 /** Index a Blob without uploading it. Keep the handle alive while displaying its pages. */
-export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, variations = {}, palette = 0, mixedFonts = []} = {}) {
+export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, variations = {}, palette = 0, mixedFonts = [], sharedPhotos = false} = {}) {
   if (!Array.isArray(resources) || resources.length > 64 || resources.some(r => !(r instanceof Blob))
       || resources.reduce((size,r) => size + r.size, 0) > 32000000)
     return Promise.reject(new TypeError('Expected at most 64 local AFP resource files totaling 32 MB'))
@@ -138,14 +147,29 @@ export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, va
     const worker = new Worker(new URL('./worker.mjs', import.meta.url), {type:'module'})
     const prefix = 'afp' + crypto.randomUUID().replaceAll('-', '')
     const faces = []
+    const photos = []
+    let photoBytes=0
     let style
     const pending = new Map()
     let serial = 0, closed = false
+    // A worker can produce pages faster than the main thread builds the DOM.
+    // Send only one page request at a time, keeping queued work as small descriptors.
+    function dispatch() {
+      if (closed || !pending.size) return
+      const {message}=pending.values().next().value
+      try { worker.postMessage(message) }
+      catch (error) { close(error) }
+    }
     function close(error = new DOMException('Preview closed', 'AbortError')) {
       if (closed) return
       closed = true
       signal?.removeEventListener('abort', abort)
       worker.terminate()
+      for (const photo of photos) {
+        URL.revokeObjectURL(photo.src)
+        photo.removeAttribute('src')
+      }
+      photos.length=0
       style?.remove()
       for (const face of faces) document.fonts.delete(face)
       for (const request of pending.values()) request.reject(error)
@@ -158,6 +182,18 @@ export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, va
     worker.onerror = () => close(new Error('Cannot run AFP worker'))
     worker.onmessage = async ({data}) => {
       if (closed) return
+      if (data.photo) {
+        if (!sharedPhotos || !(data.photo instanceof Blob) || data.photo.type!=='image/jpeg' ||
+            photos.length>=256 || (photoBytes+=data.photo.size)>8000000)
+          return close(new Error('Invalid photo registration'))
+        try {
+          // Keep the decoded resource available across page replacements.
+          const image=new Image()
+          image.src=URL.createObjectURL(data.photo)
+          photos.push(image)
+        } catch (error) { close(error) }
+        return
+      }
       if (data.paint) {
         try {
           const bytes=compose(data.words,data.pixels,()=>{},true)
@@ -185,11 +221,13 @@ export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, va
       }
       if (data.id) {
         const request = pending.get(data.id)
-        pending.delete(data.id)
+        if (!request) return close(new Error('Unexpected page response'))
         try {
           if (data.error) throw new Error(data.error)
-          request.resolve(pageElement(data.svg, prefix, variationSettings, palette))
+          request.resolve(pageElement(data.svg, prefix, variationSettings, palette, photos))
         } catch (error) { request.reject(error) }
+        pending.delete(data.id)
+        dispatch()
         return
       }
       try {
@@ -206,14 +244,15 @@ export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, va
             faces.map(face => face.family).join(',') + ';base-palette:' + palette + '}'
           document.head.append(style)
         }
-        function render(number, portable) {
+        function render(number, portable, print=false) {
           if (closed) return Promise.reject(new Error('Preview closed'))
           if (!Number.isInteger(number) || number < 1 || number > data.count)
             return Promise.reject(new RangeError('Page out of range'))
           return new Promise((resolvePage, rejectPage) => {
             const id = ++serial
-            pending.set(id, {resolve:resolvePage, reject:rejectPage})
-            worker.postMessage({id, number, partners, portable, gocaNormalWidthPt})
+            const message={id, number, partners, portable, print, gocaNormalWidthPt}
+            pending.set(id, {message, resolve:resolvePage, reject:rejectPage})
+            if (pending.size===1) dispatch()
           })
         }
         resolve({
@@ -222,12 +261,18 @@ export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, va
           async page(number) {
             return render(number, await (portableMode ??= probe()))
           },
+          async *pages(first=1,last=data.count) {
+            if (!Number.isInteger(first) || !Number.isInteger(last) ||
+                first<1 || last>data.count || first>last) throw new RangeError('Invalid page range')
+            const portable=await (portableMode ??= probe())
+            for (let n=first;n<=last;n++) yield await render(n,portable)
+          },
           async printSvg(number) {
-            return serializePrint(await render(number,true))
+            return serializePrint(await render(number,true,true))
           }
         })
       } catch (error) { close(error) }
     }
-    try { worker.postMessage({file,resources,axes,palette,variationSettings}) } catch (error) { close(error) }
+    try { worker.postMessage({file,resources,axes,palette,variationSettings,sharedPhotos}) } catch (error) { close(error) }
   })
 }

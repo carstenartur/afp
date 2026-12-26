@@ -75,6 +75,12 @@ class PreviewReaderTest {
             @Override public double measure(String alias,double size,String text) { return fail("Unexpected text"); }
         });
         assertEquals(1001,index.count());
+        assertThrows(IndexOutOfBoundsException.class,()->index.page(-1));
+        assertThrows(IndexOutOfBoundsException.class,()->index.page(1001));
+        for (int i=1;i<index.count();i++) {
+            var previous=index.page(i-1);
+            assertEquals(previous.start()+previous.length(),index.page(i).start());
+        }
         assertEquals(18,index.page(0).start());
         var last=index.page(1000);
         assertEquals(data.length-18,last.start()+last.length());

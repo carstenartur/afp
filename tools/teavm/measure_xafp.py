@@ -26,7 +26,7 @@ def sample(stop, values):
         stop.wait(.1)
 
 
-def measure(pw, url, file, count):
+def measure(pw, url, file, count, shared=False):
     browser=pw.chromium.launch(executable_path=os.getenv('CHROME_BIN'))
     page=browser.new_page()
     page.goto(url)
@@ -38,11 +38,11 @@ def measure(pw, url, file, count):
     watcher.start()
     try:
         start=time.perf_counter()
-        pages=page.evaluate("""async ()=>{
+        pages=page.evaluate("""async sharedPhotos=>{
             const {openAfp}=await import('/index.mjs')
-            window.doc=await openAfp(document.querySelector('input').files[0],{gocaNormalWidthPt:0.4})
+            window.doc=await openAfp(document.querySelector('input').files[0],{gocaNormalWidthPt:0.4,sharedPhotos})
             return doc.pageCount
-        }""")
+        }""",shared)
         chars=0
         for n in range(1,pages+1):
             chars+=page.evaluate("""async n=>{
@@ -67,5 +67,6 @@ if __name__=='__main__':
         for name,(count,digest) in sources.items():
             file=Path(sys.argv[1])/name
             assert sha256(file.read_bytes()).hexdigest()==digest
-            measure(pw,'http://127.0.0.1:%d/'%server.server_port,file,count)
+            measure(pw,'http://127.0.0.1:%d/'%server.server_port,file,count,
+                    '--shared-photos' in sys.argv[3:])
         server.shutdown()
