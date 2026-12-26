@@ -26,9 +26,9 @@ def sample(stop, values):
         stop.wait(.1)
 
 
-def measure(pw, url, file, count, shared=False):
+def measure(pw, url, file, count, shared=False, tablet=False):
     browser=pw.chromium.launch(executable_path=os.getenv('CHROME_BIN'))
-    page=browser.new_page()
+    page=browser.new_page(**pw.devices['iPad Mini']) if tablet else browser.new_page()
     page.goto(url)
     page.set_content('<input type=file><main></main>')
     page.locator('input').set_input_files(file)
@@ -43,17 +43,24 @@ def measure(pw, url, file, count, shared=False):
             window.doc=await openAfp(document.querySelector('input').files[0],{gocaNormalWidthPt:0.4,sharedPhotos})
             return doc.pageCount
         }""",shared)
-        chars=0
+        chars=nodes=0
         for n in range(1,pages+1):
-            chars+=page.evaluate("""async n=>{
+            size,number=page.evaluate("""async ([n,tablet])=>{
                 const svg=await doc.page(n)
                 document.querySelector('main').replaceChildren(svg)
-                return svg.outerHTML.length
-            }""",n)
+                let count=1
+                if(tablet){
+                    const walker=document.createTreeWalker(svg,NodeFilter.SHOW_ALL)
+                    while(walker.nextNode())count++
+                }
+                return [svg.outerHTML.length,count]
+            }""",[n,tablet])
+            chars+=size
+            nodes+=number
         page.evaluate('doc.close()')
         elapsed=time.perf_counter()-start
         assert pages==count
-        print(file.name,pages,round(elapsed,3),'sec',round(max(samples)/2**20,1),'MiB peak child RSS',chars,'chars',flush=True)
+        print(file.name,pages,round(elapsed,3),'sec',round(max(samples)/2**20,1),'MiB peak child RSS',chars,'chars',f'{nodes} nodes' if tablet else '',flush=True)
     finally:
         stop.set()
         watcher.join()
@@ -68,5 +75,5 @@ if __name__=='__main__':
             file=Path(sys.argv[1])/name
             assert sha256(file.read_bytes()).hexdigest()==digest
             measure(pw,'http://127.0.0.1:%d/'%server.server_port,file,count,
-                    '--shared-photos' in sys.argv[3:])
+                    '--shared-photos' in sys.argv[3:],'--tablet' in sys.argv[3:])
         server.shutdown()

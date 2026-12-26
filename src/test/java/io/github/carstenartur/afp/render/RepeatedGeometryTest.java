@@ -34,6 +34,7 @@ class RepeatedGeometryTest {
         assertEquals(64,uses.getLength());
         for (int i=0;i<64;i++) {
             var attrs=uses.item(i).getAttributes();
+            assertEquals("translate("+(i*3.0)+" 0.0)",attrs.getNamedItem("transform").getNodeValue());
             assertEquals("A&B",attrs.getNamedItem("aria-label").getNodeValue());
             assertEquals("#"+paths.item(i%2).getAttributes().getNamedItem("id").getNodeValue(),
                     attrs.getNamedItem("href").getNodeValue());
@@ -44,6 +45,25 @@ class RepeatedGeometryTest {
         for (int i=0;i<64;i++) {
             assertEquals(i%2==0?0xffff0000:0xff0000ff,pixels.getRGB(3*i,1));
             assertEquals(0,pixels.getRGB(3*i+2,1));
+        }
+    }
+
+    @Test void cachedOutlinesRemainStandaloneAcrossPagesWithRotation() throws Exception {
+        var cache=new SvgWriter.OutlineCache();
+        var red=box(0xffff0000);
+        var rotation=new Transform(0,1,-1,0,2,0);
+        for (var path:List.of(red,box(0xff0000ff),red)) {
+            var marks=java.util.Collections.<PageModel.Mark>nCopies(64,PageModel.position(path,rotation));
+            var writer=new StringWriter();
+            new SvgWriter(writer,RasterImages::png,p->null,new SvgWriter.JpegCache(),cache)
+                    .render(new PageModel(2,2,marks));
+            var doc=DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                    .parse(new InputSource(new StringReader(writer.toString())));
+            var definition=(org.w3c.dom.Element)doc.getElementsByTagName("path").item(0);
+            assertEquals(path==red?"#ff0000":"#0000ff",definition.getAttribute("fill"));
+            var use=(org.w3c.dom.Element)doc.getElementsByTagName("use").item(63);
+            assertEquals("#"+definition.getAttribute("id"),use.getAttribute("href"));
+            assertEquals("matrix(0.0 1.0 -1.0 0.0 2.0 0.0)",use.getAttribute("transform"));
         }
     }
 

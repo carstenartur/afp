@@ -63,17 +63,20 @@ function upright(node) {
 function pageElement(svg, prefix, variationSettings, palette, photos) {
   const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement
   if (root.localName !== 'svg') throw new Error('Invalid preview output')
-  const clipPrefix = prefix + crypto.randomUUID().replaceAll('-', '')
+  const clipPrefix = 'p' + crypto.randomUUID().replaceAll('-', '')
+  const references = new Map()
   for (const node of root.querySelectorAll('*')) {
     if (!['line', 'text', 'image', 'g', 'path', 'use', 'defs', 'clipPath', 'pattern', 'linearGradient', 'radialGradient', 'stop'].includes(node.localName)) throw new Error('Unexpected page element')
     if (node.localName === 'path' && node.id) {
       if (!/^glyph[0-9]+$/.test(node.id)) throw new Error('Invalid outline identifier')
+      references.set('#' + node.id, '#' + clipPrefix + node.id)
       node.id = clipPrefix + node.id
     }
     if (node.localName === 'use') {
-      const match = /^#(glyph[0-9]+)$/.exec(node.getAttribute('href'))
-      if (!match || node.hasAttributeNS('http://www.w3.org/1999/xlink','href')) throw new Error('Invalid outline reference')
-      node.setAttribute('href', '#' + clipPrefix + match[1])
+      const href = node.getAttribute('href')
+      const target = references.get(href)
+      if (!target || node.hasAttributeNS('http://www.w3.org/1999/xlink','href')) throw new Error('Invalid outline reference')
+      node.setAttribute('href', target)
     }
     if (['pattern', 'linearGradient', 'radialGradient'].includes(node.localName)) {
       if (!/^tile[0-9]+$/.test(node.id)) throw new Error('Invalid pattern identifier')

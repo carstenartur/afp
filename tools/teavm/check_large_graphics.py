@@ -27,8 +27,8 @@ references = {
 }
 
 
-def java(tool, *files):
-    return subprocess.check_output(['java','-Dafp.gocaWidth=0.4','-cp',os.environ['AFP_CP'],
+def java(tool, *files, options=()):
+    return subprocess.check_output(['java',*options,'-Dafp.gocaWidth=0.4','-cp',os.environ['AFP_CP'],
                                     'tools/'+tool+'.java',*files],text=True,timeout=90)
 
 
@@ -171,7 +171,9 @@ def mask(image, number):
 
 
 def compare(page, source, directory, pdf=None, dense=False, expected=256):
-    outputs=java('ResourcePreview',source).strip().split('</svg>')
+    # Allow for cumulative segment counts on the generated FOP workload only.
+    options=['-Dafp.test.maxSegments='+str(max(1_000_000,expected*128))] if pdf else []
+    outputs=java('ResourcePreview',source,options=options).strip().split('</svg>')
     assert outputs.pop()==''
     count=len(outputs)
     assert count==(len(pdf) if pdf else 5)

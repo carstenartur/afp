@@ -14,8 +14,13 @@ Open [the viewer](http://127.0.0.1:8080/) and select a file. The server delivers
 
 The index stores two 32-bit integers per page in a growing array, capped
 at 800,000 bytes for the offsets of 100,000 pages. This excludes the
-parser, other resources and temporary copies during growth. A request
-reads only the selected range. Each handle dispatches one page at a time
+parser, other resources and temporary copies during growth. After a seek
+the worker reads the requested range in chunks of at most
+256 KiB. For adjacent requests it reads ahead and retains one 256 KiB
+window. It only parses the selected page. Repeated SVG path definitions
+can reuse serialized geometry across pages in the worker, capped at
+2,048 entries and two million path characters per document. Each page
+still contains its own definitions. Each handle dispatches one page at a time
 and waits for the main thread to build the SVG before dispatching another.
 
 The bundled viewers enable `sharedPhotos: true`. The library defaults to

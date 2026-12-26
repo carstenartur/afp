@@ -571,3 +571,80 @@ python3 tools/teavm/check_long_job.py "$corpus" --batch
 
 Both simultaneous instances completed in the local check. Each reported
 152 pages, 112 images and 63,239,746 serialized SVG characters.
+
+## Indexed access and tablet profiles
+
+Use the previous setup and the same FO generator without `--dense`.
+
+```sh
+python3 tools/large_goca.py target/big.fo --pages 20480
+for format in afp pdf; do
+  java -Xmx1024m -cp "$FOP_CP" org.apache.fop.cli.Main \
+    -c src/test/resources/interoperability/fop-color.xconf \
+    -fo target/big.fo -$format target/big.$format
+done
+python3 tools/teavm/check_large_graphics.py --pages 20480 "$corpus" target/big
+python3 tools/teavm/check_seek.py target/consumer target/big.afp 20480 --check-reads
+python3 tools/teavm/measure_xafp.py "$corpus" target/consumer --shared-photos --tablet
+```
+
+The JVM full-document reader stopped at its default cumulative limit of
+one million outline segments. The comparison tool allows up to 128
+segments per expected page across this generated job (2,621,440 total).
+Production defaults remain unchanged. The browser interprets individual
+indexed pages. All 122,880 paths matched across Java and Chromium for the
+tested bounds, stroke widths, strokes and fills. FOP PDF bounds differed
+by at most 0.25 pt. A separate dense 256-page run checked 153,600 vertices
+with a maximum coordinate difference below 0.299 pt.
+
+The seek probe checks two colors and six paths per page after 100 seeded
+and boundary jumps and throughout a sequential scan. It replaces the SVG
+in the DOM and does not wait for each frame to paint. FileReaderSync calls
+exclude the index pass. Omit `--check-reads` for the older package.
+Local single runs on a 22,589,516-byte file gave the following results.
+
+| Chromium with iPad Mini profile | 5eea342 | Windowed reads |
+|---|---:|---:|
+| Index including worker startup (s) | 1.360 | 0.778 |
+| Seek median / p95 (ms) | 3.90 / 10.3 | 3.35 / 9.0 |
+| Seek calls / bytes | 200 / 110,300 | 99 / 109,197 |
+| Scan calls / bytes | 40,960 / 22,589,440 | 88 / 22,652,512 |
+| Scan time (s) | 73.419 | 47.462 |
+| Peak summed child RSS (MiB) | 669.5 | 611.0 |
+
+The new scan reads slightly more bytes. A window that ends inside a
+page can cause a partial reread. Empty reads are suppressed. These are
+browser API calls, not physical disk accesses. The timings are indicative
+and include browser overhead.
+
+The tablet measurement counts all SVG DOM nodes including whitespace
+and sums serialized characters across pages. Only one SVG is displayed
+at a time. The 100 ms RSS samples sum Playwright and browser child
+processes and may double count shared memory. Chromium emulates viewport
+and touch input, without simulating Apple hardware or Safari memory limits.
+
+| File | SVG characters before / after | DOM nodes before / after |
+|---|---:|---:|
+| fillet.AFP | 240,676 / 213,676 | 2,123 / 1,620 |
+| _provini.afp | 26,158,954 / 22,828,497 | 193,906 / 118,723 |
+| _provini (1).afp | 63,239,746 / 51,259,712 | 547,280 / 303,979 |
+
+The three ink-mask scores on each of the 35 xAFP reference pages matched
+5eea342 to four decimal places. The remaining reference discrepancies
+persist. The separate touch check exercised both iPad Mini and iPad Pro
+11 landscape profiles in Chromium.
+
+Two local runs per package with shared photos enabled are listed in
+execution order within each column. The first baseline overlapped other
+correctness checks, so use the second pair for a timing comparison.
+
+| File | Seconds before | Seconds after | Peak MiB before | Peak MiB after |
+|---|---:|---:|---:|---:|
+| fillet.AFP | 0.741 / 0.795 | 0.575 / 0.542 | 564.0 / 541.9 | 539.6 / 551.1 |
+| _provini.afp | 11.521 / 11.435 | 6.844 / 6.494 | 815.4 / 815.3 | 906.6 / 877.3 |
+| _provini (1).afp | 23.165 / 21.103 | 14.71 / 13.611 | 897.7 / 920.6 | 926.5 / 897.0 |
+
+Both photo jobs ran faster in both trials. Smaller SVGs did not lead to
+a consistent reduction in process memory. Peak RSS increased in both
+runs for _provini.afp. The measurements do not isolate retained worker
+objects from browser layout, decoded image buffers or garbage collection.

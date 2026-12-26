@@ -57,6 +57,25 @@ public final class SvgWriter implements PageRenderer {
         }
     }
 
+    /** Bounded per-document cache for repeated immutable glyph outlines. */
+    public static final class OutlineCache {
+        private final java.util.IdentityHashMap<PageModel.Path,String> paths=new java.util.IdentityHashMap<>();
+        private int chars;
+
+        private String get(PageModel.Path path) {
+            String result=paths.get(path);
+            if (result==null) {
+                result=pathData(path.segments());
+                if (paths.size()<2048 && result.length()<=2_000_000-chars) {
+                    chars+=result.length();
+                    paths.put(path,result);
+                }
+            }
+            return result;
+        }
+    }
+
+    private final OutlineCache outlines;
     private final JpegCache photos;
     private final PngEncoder png;
     private final Writer output;
@@ -84,7 +103,8 @@ public final class SvgWriter implements PageRenderer {
 
     private void pathElement(PageModel.Path path,String id) throws IOException {
         String attrs=fill(path);
-        output.write("<path"+id+" d=\""+pathData(path.segments())+"\"" + (path.evenOdd() ? " fill-rule=\"evenodd\"" : "") + attrs
+        String geometry=id.isEmpty() || outlines==null ? pathData(path.segments()) : outlines.get(path);
+        output.write("<path"+id+" d=\""+geometry+"\"" + (path.evenOdd() ? " fill-rule=\"evenodd\"" : "") + attrs
                 + paint("stroke", path.strokeArgb()) + " stroke-width=\""
                 + path.strokeWidth() + "\"" + strokeAttributes(path) + "/>\n");
     }
@@ -99,6 +119,12 @@ public final class SvgWriter implements PageRenderer {
 
     public SvgWriter(Writer output,PngEncoder png,java.util.function.Function<PageModel.Positioned,String> labels,
                      JpegCache photos) {
+        this(output,png,labels,photos,null);
+    }
+
+    public SvgWriter(Writer output,PngEncoder png,java.util.function.Function<PageModel.Positioned,String> labels,
+                     JpegCache photos,OutlineCache outlines) {
+        this.outlines=outlines;
         this.photos=Objects.requireNonNull(photos);
         this.labels=Objects.requireNonNull(labels);
         this.png = Objects.requireNonNull(png);
@@ -214,7 +240,7 @@ public final class SvgWriter implements PageRenderer {
                     if (positioned.state().clips().isEmpty() && positioned.mark() instanceof PageModel.Path path
                             && reusable.containsKey(path)) {
                         output.write("<use href=\"#"+reusable.get(path)+"\""+attributes+" transform=\""
-                                +matrix(positioned.state().transform())+"\"/>\n");
+                                +placement(positioned.state().transform())+"\"/>");
                         break;
                     }
                     output.write("<g"+attributes+" transform=\"" + matrix(positioned.state().transform()) + "\">\n");
@@ -239,6 +265,12 @@ public final class SvgWriter implements PageRenderer {
         output.write("<image transform=\"translate("+cx+" "+cy+") rotate("+vector.rotation()+")\" x=\""+(-w/2)
                 +"\" y=\""+(-h/2)+"\" width=\""+w+"\" height=\""+h
                 +"\" preserveAspectRatio=\"none\" href=\"data:image/svg+xml;base64,"+data+"\"/>\n");
+    }
+
+    private static String placement(io.github.carstenartur.afp.model.Transform t) {
+        if (t.a()==1 && t.b()==0 && t.c()==0 && t.d()==1)
+            return "translate("+t.e()+" "+t.f()+")";
+        return matrix(t);
     }
 
     private static String matrix(io.github.carstenartur.afp.model.Transform t) {

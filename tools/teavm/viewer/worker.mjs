@@ -95,6 +95,25 @@ function vertical(alias,size,text,done) {
   self.postMessage({vertical:true,alias,size,text})
 }
 
+// Retain a single window for adjacent pages. Read only the requested range
+// after a seek, then read ahead once adjacent requests resume.
+function windowedSource(file, reader) {
+  const empty = new Uint8Array(0)
+  let buffer = empty, base = 0, end = 0
+  return (start, length) => {
+    if (!length || start >= file.size) return empty
+    const limit = Math.min(file.size, start + length)
+    if (start < base || limit > base + buffer.length) {
+      const sequential = start >= end && start - end <= 1024
+      base = start
+      const stop = sequential ? Math.max(limit, start + 262144) : limit
+      buffer = new Uint8Array(reader.readAsArrayBuffer(file.slice(start, stop)))
+    }
+    end = limit
+    return buffer.subarray(start - base, limit - base)
+  }
+}
+
 async function open({file,resources,axes,palette,variationSettings,sharedPhotos}) {
   renderer = await engine(axes,palette,retry)
   if (!(file instanceof Blob) || file.size > 0x7fffffff) throw new Error('Expected a file smaller than 2 GiB')
@@ -102,7 +121,7 @@ async function open({file,resources,axes,palette,variationSettings,sharedPhotos}
   const ctx = new OffscreenCanvas(1, 1).getContext('2d')
   const fonts = []
   const count = Number(await call(openDocument,
-    (start, length) => new Uint8Array(reader.readAsArrayBuffer(file.slice(start, start + length))),
+    windowedSource(file, reader),
     resources.length,
     (id, start, length) => new Uint8Array(reader.readAsArrayBuffer(resources[id].slice(start, start + length))),
     (alias, bytes) => {

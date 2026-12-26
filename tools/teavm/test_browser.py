@@ -400,6 +400,15 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
             } finally { handle.close() }
         }""",list(big))
 
+        # Cross a read-ahead boundary inside a page, then seek back across it.
+        middle = page('Across')
+        offset = middle.index(field('d3a89b'))
+        padded = middle[:offset] + field('d3eeee', bytes(8000))*36 + middle[offset:]
+        load(field('d3a8a8') + page('Before') + padded + page('After') + field('d3a9a8'), 'Page 1 of 3')
+        for action,title in [('next','Across'),('next','After'),('previous','Across'),('previous','Before')]:
+            tab.locator('#'+action).click()
+            expect(tab.locator('text')).to_have_text(title)
+
         load(rotated_overlay(), 'Page 1 of 1')
         expect(tab.locator('svg g[transform] line')).to_have_count(1)
         assert tab.locator('svg g[transform] line').evaluate('''line => {
