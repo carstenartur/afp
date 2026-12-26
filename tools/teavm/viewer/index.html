@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; img-src blob:; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+<title>AFP · Local preview</title>
+<style>
+  body { margin:0; background:#e9eef2; color:#183448; font:1rem/1.5 system-ui }
+  header { background:white; padding:1rem max(5%, (100% - 60rem)/2); border-bottom:1px solid #c8d4db }
+  h1 { margin:0; font-size:1.45rem }
+  p { margin:.45rem 0 1rem }
+  input { max-width:100% }
+  button, ::file-selector-button { border:0; border-radius:.35rem; padding:.6rem 1rem; background:#08564e; color:white; cursor:pointer }
+  button:disabled { opacity:.4; cursor:default }
+  output { display:block; margin-top:.7rem; font-weight:600 }
+  main { width:min(94%, 56rem); margin:1.2rem auto }
+  img { display:block; background:white; width:100%; margin-bottom:1.2rem; box-shadow:0 2px 6px #18344833 }
+</style>
+<header>
+  <h1>AFP · Local preview</h1>
+  <p>Text and rules only. All fonts use IBM500 and 10 pt monospace. Files stay in this browser.</p>
+  <input type="file" accept=".afp" aria-label="Open AFP file">
+  <button disabled>Cancel</button>
+  <output aria-live="polite">Choose a file up to 16 MiB.</output>
+</header>
+<main></main>
+<script type="module" src="./viewer.mjs"></script>
+</html>

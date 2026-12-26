@@ -2,127 +2,16 @@ package io.github.carstenartur.afp.render;
 
 import java.io.IOException;
 import java.io.Writer;
-import java.util.Objects;
 
-/** Writes one standalone SVG document per render call to a caller-owned writer. */
+/** JVM SVG backend using ImageIO to encode raster marks. */
 public final class SvgRenderer implements PageRenderer {
-    private final Writer output;
-    private boolean written;
-    private int clipId;
+    private final SvgWriter writer;
 
     public SvgRenderer(Writer output) {
-        this.output = Objects.requireNonNull(output);
+        writer=new SvgWriter(output,RasterImages::png);
     }
 
     @Override public void render(PageModel page) throws IOException {
-        if (written) throw new IOException("SVG backend accepts one page per writer");
-        written = true;
-        output.write("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + page.width()
-                + "pt\" height=\"" + page.height() + "pt\" viewBox=\"0 0 "
-                + page.width() + " " + page.height() + "\">\n");
-        for (var mark : page.marks()) writeMark(mark);
-        output.write("</svg>\n");
-    }
-
-    private void writeMark(PageModel.Mark mark) throws IOException {
-            switch (mark) {
-                case PageModel.Text text -> output.write("<text x=\"" + text.x()
-                        + "\" y=\"" + text.y() + "\" font-family=\"" + escape(text.fontFamily())
-                        + "\" font-size=\"" + text.size() + "\" fill=\"" + color(text.argb())
-                        + "\" fill-opacity=\"" + opacity(text.argb()) + "\">"
-                        + escape(text.value()) + "</text>\n");
-                case PageModel.Path path -> {
-                    var d = pathData(path.segments());
-                    output.write("<path d=\"" + d + "\"" + paint("fill", path.fillArgb())
-                            + paint("stroke", path.strokeArgb()) + " stroke-width=\""
-                            + path.strokeWidth() + "\"/>\n");
-                }
-                case PageModel.Image image -> {
-                    if (image.vector()!=null) {
-                        writeVector(image);
-                        break;
-                    }
-                    var bytes = new java.io.ByteArrayOutputStream();
-                    if (!javax.imageio.ImageIO.write(RasterImages.toBufferedImage(image), "png", bytes)) {
-                        throw new IOException("PNG writer unavailable");
-                    }
-                    output.write("<image x=\"" + image.x() + "\" y=\"" + image.y()
-                            + "\" width=\"" + image.width() + "\" height=\"" + image.height()
-                            + "\" preserveAspectRatio=\"none\" href=\"data:image/png;base64,"
-                            + java.util.Base64.getEncoder().encodeToString(bytes.toByteArray()) + "\"/>\n");
-                }
-                case PageModel.Positioned positioned -> {
-                    for (var clip : positioned.state().clips()) {
-                        String id = "clip" + (++clipId);
-                        output.write("<defs><clipPath id=\"" + id + "\" clipPathUnits=\"userSpaceOnUse\"><path d=\""
-                                + pathData(clip.segments()) + "\" transform=\"" + matrix(clip.transform())
-                                + "\"/></clipPath></defs><g clip-path=\"url(#" + id + ")\">\n");
-                    }
-                    output.write("<g transform=\"" + matrix(positioned.state().transform()) + "\">\n");
-                    writeMark(positioned.mark());
-                    output.write("</g>\n");
-                    for (var clip : positioned.state().clips()) output.write("</g>\n");
-                }
-                case PageModel.Line line -> output.write("<line x1=\"" + line.x1()
-                        + "\" y1=\"" + line.y1() + "\" x2=\"" + line.x2()
-                        + "\" y2=\"" + line.y2() + "\" stroke-width=\"" + line.width()
-                        + "\" stroke=\"" + color(line.argb()) + "\" stroke-opacity=\""
-                        + opacity(line.argb()) + "\"/>\n");
-            }
-    }
-
-    private void writeVector(PageModel.Image image) throws IOException {
-        var vector=image.vector();
-        boolean swap=vector.rotation()%180!=0;
-        double w=swap?image.height():image.width(),h=swap?image.width():image.height();
-        double cx=image.x()+image.width()/2,cy=image.y()+image.height()/2;
-        String data=java.util.Base64.getEncoder().encodeToString(vector.svg().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        output.write("<image transform=\"translate("+cx+" "+cy+") rotate("+vector.rotation()+")\" x=\""+(-w/2)
-                +"\" y=\""+(-h/2)+"\" width=\""+w+"\" height=\""+h
-                +"\" preserveAspectRatio=\"none\" href=\"data:image/svg+xml;base64,"+data+"\"/>\n");
-    }
-
-    private static String matrix(io.github.carstenartur.afp.model.Transform t) {
-        return "matrix(" + t.a() + " " + t.b() + " " + t.c() + " " + t.d() + " " + t.e() + " " + t.f() + ")";
-    }
-    private static String pathData(java.util.List<PageModel.Segment> segments) {
-                    var d = new StringBuilder();
-                    for (var segment : segments) {
-                        switch (segment) {
-                            case PageModel.Move m -> d.append("M ").append(m.x()).append(' ').append(m.y());
-                            case PageModel.To t -> d.append("L ").append(t.x()).append(' ').append(t.y());
-                            case PageModel.Quad q -> d.append("Q ").append(q.cx()).append(' ').append(q.cy()).append(' ').append(q.x()).append(' ').append(q.y());
-                            case PageModel.Cubic c -> d.append("C ").append(c.cx1()).append(' ').append(c.cy1()).append(' ').append(c.cx2()).append(' ').append(c.cy2()).append(' ').append(c.x()).append(' ').append(c.y());
-                            case PageModel.Close ignored -> d.append("Z");
-                        }
-                        d.append(' ');
-                    }
-
-        return d.toString();
-    }
-
-    private static String paint(String name, Integer argb) {
-        return argb == null ? " " + name + "=\"none\"" : " " + name + "=\"" + color(argb)
-                + "\" " + name + "-opacity=\"" + opacity(argb) + "\"";
-    }
-
-    private static String color(int argb) {
-        return "#" + Integer.toHexString(0x1000000 | (argb & 0xffffff)).substring(1);
-    }
-
-    private static double opacity(int argb) { return (argb >>> 24) / 255.0; }
-
-    private static String escape(String text) throws IOException {
-        for (int offset = 0; offset < text.length();) {
-            int cp = text.codePointAt(offset);
-            offset += Character.charCount(cp);
-            if (!(cp == 9 || cp == 10 || cp == 13 || cp >= 32 && cp <= 0xd7ff
-                    || cp >= 0xe000 && cp <= 0xfffd || cp >= 0x10000 && cp <= 0x10ffff)) {
-                throw new IOException("Invalid XML character");
-            }
-        }
-        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-                .replace("\"", "&quot;").replace("'", "&apos;")
-                .replace("\r", "&#13;").replace("\n", "&#10;").replace("\t", "&#9;");
+        writer.render(page);
     }
 }

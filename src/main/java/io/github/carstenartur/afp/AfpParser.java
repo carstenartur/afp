@@ -29,6 +29,17 @@ public final class AfpParser {
     private void parse(InputStream input, AfpListener listener, Mode mode) throws IOException {
         Objects.requireNonNull(input);
         Objects.requireNonNull(listener);
+        // UnbufferedTokenStream eagerly reads the first field in its constructor.
+        try {
+            parseFields(input,listener,mode);
+        } catch (UncheckedIOException e) {
+            throw e.getCause();
+        } catch (org.antlr.v4.runtime.misc.ParseCancellationException e) {
+            throw new IOException("Invalid AFP structure: " + mode, e);
+        }
+    }
+
+    private void parseFields(InputStream input,AfpListener listener,Mode mode) {
         var source = new Fields(input, mode != Mode.DOCUMENT);
         var parser = new ModcaParser(new UnbufferedTokenStream<Token>(source));
         parser.setBuildParseTree(false);
@@ -52,16 +63,10 @@ public final class AfpParser {
                 }
             }
         });
-        try {
-            switch (mode) {
-                case DOCUMENT -> parser.stream();
-                case CODE_PAGE_FIELDS -> parser.codePageFields();
-                case CODE_PAGE_RESOURCE -> parser.codePageResource();
-            }
-        } catch (UncheckedIOException e) {
-            throw e.getCause();
-        } catch (org.antlr.v4.runtime.misc.ParseCancellationException e) {
-            throw new IOException("Invalid AFP structure: " + mode + "", e);
+        switch (mode) {
+            case DOCUMENT -> parser.stream();
+            case CODE_PAGE_FIELDS -> parser.codePageFields();
+            case CODE_PAGE_RESOURCE -> parser.codePageResource();
         }
     }
 

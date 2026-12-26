@@ -3,10 +3,17 @@ package io.github.carstenartur.afp.render;
 import java.awt.image.BufferedImage;
 
 /** Shared raster adapter for Java2D and PNG embedding backends. */
-final class RasterImages {
+public final class RasterImages {
     private RasterImages() {}
 
-    static BufferedImage toBufferedImage(PageModel.Image image) {
+    static byte[] png(PageModel.Image image) throws java.io.IOException {
+        var bytes = new java.io.ByteArrayOutputStream();
+        if (!javax.imageio.ImageIO.write(toBufferedImage(image), "png", bytes))
+            throw new java.io.IOException("PNG writer unavailable");
+        return bytes.toByteArray();
+    }
+
+    public static BufferedImage toBufferedImage(PageModel.Image image) {
         return toBufferedImage(image.pixelWidth(), image.pixelHeight(), image.argb());
     }
 

@@ -1,57 +1,19 @@
 package io.github.carstenartur.afp;
 
 import java.io.IOException;
-import io.github.carstenartur.afp.model.Transform;
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import io.github.carstenartur.afp.render.PageModel;
 
 /** Explicitly configured initial text subset; no implicit font or code-page substitution. */
-public final class PtocaTextInterpreter implements PtocaReader.Listener {
+public final class PtocaTextInterpreter extends TextPlacement {
     private Charset charset;
     private java.nio.charset.CharsetDecoder decoder;
     private String fontFamily;
     private double fontSize;
-    private double objectWidth,objectHeight;
-    void dimensions(double width,double height) { objectWidth=width; objectHeight=height; }
-
-    @Override public void textOrientation(int i,int b) throws IOException {
-        if (i<0 || b<0 || i>=21600 || b>=21600 || i%5400!=0 || b%5400!=0
-                || (i-b)%10800==0 || objectWidth<=0 || objectHeight<=0)
-            throw new IOException("Unsupported text axes or missing object dimensions");
-        var next=io.github.carstenartur.afp.model.OrthogonalAxes.fromCorner(i,b,objectWidth,objectHeight);
-        // STO keeps the physical presentation point. Project it onto the new unit axes.
-        if (inline!=null && baseline!=null) {
-            var point=orientation.apply(inline,baseline);
-            double x=point.x()-next.e(), y=point.y()-next.f();
-            inline=x*next.a()+y*next.b();
-            baseline=x*next.c()+y*next.d();
-        } else { inline=null; baseline=null; }
-        orientation=next;
-        reverseBaseline=next.a()*next.d()-next.b()*next.c()<0;
-    }
-    private boolean reverseBaseline;
-
-    /** Explicit free rotation for callers outside the axis-aligned STO profile. */
-    public void rotation(double degrees,double pivotX,double pivotY) {
-        orientation(Transform.rotation(degrees,pivotX,pivotY));
-    }
-
-    private Transform glyphTransform(double baselineY) {
-        return reverseBaseline ? orientation.compose(new Transform(1,0,0,-1,0,2*baselineY)) : orientation;
-    }
-
-    private final double inlineScale;
-    private final double baselineScale;
-    private final List<PageModel.Text> marks = new ArrayList<>();
-    private Double inline;
-    private double inlineMargin;
-    private double variableSpaceIncrement;
-    private boolean spaceSet;
     private java.util.Map<Integer,FocaFace> nativeFonts=java.util.Map.of();
     private FocaFace activeFace;
     private io.github.carstenartur.afp.model.DocumentBudget budget;
@@ -62,33 +24,14 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
     }
     private io.github.carstenartur.afp.model.FontResource font;
     private java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> localFonts = java.util.Map.of();
-    private Double baseline;
-    private final List<PageModel.Mark> resolved = new ArrayList<>();
-    private io.github.carstenartur.afp.model.Transform orientation = io.github.carstenartur.afp.model.Transform.IDENTITY;
-
-    /** Explicit object-space orientation; positions must be re-established after changing axes. */
-    public void orientation(io.github.carstenartur.afp.model.Transform transform) {
-        orientation = Objects.requireNonNull(transform);
-        reverseBaseline=false;
-        inline = null;
-        baseline = null;
-    }
-
-    public List<PageModel.Mark> resolvedMarks() { return List.copyOf(resolved); }
-
     public PtocaTextInterpreter(Charset charset, String fontFamily, double fontSize,
                                 double inlineScale, double baselineScale) {
         this(new io.github.carstenartur.afp.model.FontResource(fontFamily, charset, fontSize, java.util.Map.of()), inlineScale, baselineScale);
     }
 
     public PtocaTextInterpreter(io.github.carstenartur.afp.model.FontResource font, double inlineScale, double baselineScale) {
-        if (!Double.isFinite(inlineScale) || inlineScale <= 0
-                || !Double.isFinite(baselineScale) || baselineScale <= 0) {
-            throw new IllegalArgumentException("Invalid text metrics");
-        }
+        super(inlineScale,baselineScale);
         if (font != null) configureFont(font);
-        this.inlineScale = inlineScale;
-        this.baselineScale = baselineScale;
     }
 
     /** Explicit external mapping; AFP resource mapping is a separate concern. */
@@ -116,43 +59,6 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
         }
         fontFamily = selected.family();
         fontSize = selected.size();
-    }
-
-    @Override public void variableSpaceIncrement(int coordinate) {
-        spaceSet=true;
-        variableSpaceIncrement = coordinate * inlineScale;
-    }
-
-    @Override public void inlineMargin(int coordinate) { inlineMargin = coordinate * inlineScale; }
-
-    @Override public void absoluteInline(int coordinate) { inline = coordinate * inlineScale; }
-    @Override public void relativeInline(int displacement) throws IOException {
-        if (inline == null) throw new IOException("Relative movement requires known inline position");
-        double next = inline + displacement * inlineScale;
-        if (!Double.isFinite(next)) throw new IOException("Invalid inline position");
-        inline = next;
-    }
-    @Override public void absoluteBaseline(int coordinate) { baseline = coordinate * baselineScale; }
-
-    @Override public void relativeBaseline(int displacement) throws IOException {
-        if (baseline == null) throw new IOException("Relative movement requires known baseline position");
-        double next = baseline + displacement * baselineScale;
-        if (!Double.isFinite(next)) throw new IOException("Invalid baseline position");
-        baseline = next;
-    }
-
-    @Override public void rule(boolean alongInline, int length, double width) throws IOException {
-        if (inline == null || baseline == null) throw new IOException("Rule requires explicit position");
-        if (length == 0 || width == 0) return;
-        // A stroke is centered by both renderers; PTOCA's current point is the rule edge.
-        double extent = length * (alongInline ? inlineScale : baselineScale);
-        double thickness = width * (alongInline ? baselineScale : inlineScale);
-        PageModel.Line line = alongInline
-                ? new PageModel.Line(inline, baseline + thickness / 2, inline + extent,
-                        baseline + thickness / 2, Math.abs(thickness), 0xff000000)
-                : new PageModel.Line(inline + thickness / 2, baseline, inline + thickness / 2,
-                        baseline + extent, Math.abs(thickness), 0xff000000);
-        addResolved(line);
     }
 
     private String previousOid,previousName;
@@ -240,45 +146,7 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
             return;
         }
         if (font == null) throw new IOException("Text requires an explicitly selected font");
-        String text = decoder.decode(ByteBuffer.wrap(data)).toString();
-        if (variableSpaceIncrement != 0 && text.indexOf(' ') >= 0) {
-            double position = inline;
-            var pending = new ArrayList<PageModel.Text>();
-            for (int start = 0; start < text.length();) {
-                int end = text.indexOf(' ', start);
-                if (end < 0) end = text.length();
-                if (end > start) {
-                    String run = text.substring(start, end);
-                    pending.add(new PageModel.Text(position, baseline, run, fontFamily, fontSize, 0xff000000));
-                    var width = font.advance(run);
-                    if (width.isEmpty()) throw new IOException("Variable spacing requires known glyph advances");
-                    position += width.getAsDouble();
-                }
-                if (end < text.length()) position += variableSpaceIncrement;
-                start = end + 1;
-            }
-            if (!Double.isFinite(position)) throw new IOException("Invalid inline position");
-            for (var mark : pending) addMark(mark);
-            inline = position;
-            return;
-        }
-        var mark = new PageModel.Text(inline, baseline,text,fontFamily,fontSize,0xff000000);
-        addMark(mark);
-        var advance = font.advance(text);
-        inline = advance.isPresent() && Double.isFinite(inline + advance.getAsDouble())
-                ? inline + advance.getAsDouble() : null;
-    }
-
-    private void addMark(PageModel.Text mark) {
-        marks.add(mark);
-        if (reverseBaseline) resolved.add(new PageModel.Positioned(mark,
-                io.github.carstenartur.afp.model.GraphicsState.INITIAL.concatenate(glyphTransform(baseline))));
-        else addResolved(mark);
-    }
-
-    private void addResolved(PageModel.Mark mark) {
-        resolved.add(orientation.equals(io.github.carstenartur.afp.model.Transform.IDENTITY) ? mark
-                : new PageModel.Positioned(mark,io.github.carstenartur.afp.model.GraphicsState.INITIAL.concatenate(orientation)));
+        logicalText(decoder.decode(ByteBuffer.wrap(data)).toString(),fontFamily,fontSize,font::advance);
     }
 
     private static java.nio.charset.CharsetDecoder decoder(Charset charset) {
@@ -286,5 +154,5 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
                 .onUnmappableCharacter(CodingErrorAction.REPORT);
     }
 
-    public List<PageModel.Text> marks() { return List.copyOf(marks); }
+
 }
