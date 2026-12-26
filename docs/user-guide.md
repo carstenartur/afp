@@ -24,13 +24,13 @@ The example writes one SVG per page, starting at 1. Treat the directory as incom
 
 ## Embed the library
 
-Run `mvn install` in this checkout, then add the following dependency to the consuming application's POM. This is a local snapshot. Record the source commit when reproducing a result.
+Run `mvn install` in this checkout, then add the following dependency to the consuming application's POM. This alpha is available for local installation without Maven Central. Record the source commit when reproducing a result.
 
 ```xml
 <dependency>
   <groupId>io.github.carstenartur</groupId>
   <artifactId>afp</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0-alpha.1</version>
 </dependency>
 ```
 

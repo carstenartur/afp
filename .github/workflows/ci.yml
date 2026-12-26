@@ -35,3 +35,18 @@ jobs:
           java -cp "$cp" examples/RenderAfp.java | tee target/example.log
           grep -Fx 'Pages rendered = 1' target/example.log
           grep -F 'Hello, AFP!' afp-pages-*/page-1.svg
+      - name: Preserve the verified Java library for GitHub Releases
+        run: |
+          cd target
+          jar tf afp-*.jar > jar-files.txt
+          grep -Fx META-INF/LICENSE jar-files.txt
+          grep -Fx META-INF/services/io.github.carstenartur.afp.render.DocumentReaderProvider jar-files.txt
+          sha256sum afp-*.jar > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: java-library
+          path: |
+            target/afp-*.jar
+            target/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7

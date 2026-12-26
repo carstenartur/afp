@@ -1,0 +1,118 @@
+name: AFP release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact package version without v
+        required: true
+        type: string
+      destination:
+        description: Publication target
+        type: choice
+        options: [verify, github, npm, both]
+        default: verify
+permissions: {}
+concurrency: afp-release
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main' && github.repository == 'carstenartur/afp'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      digest: ${{ steps.collect.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: collect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
+          test "$VERSION" = "$(jq -r .version tools/teavm/npm/package.json)"
+          grep -Fx "version: $VERSION" CITATION.cff
+          test -f "docs/releases/$VERSION.md"
+          mkdir assets
+          run_id() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$1/runs?branch=main&event=push&head_sha=$GITHUB_SHA" \
+              --jq '.workflow_runs[0] | select(.conclusion=="success") | .id'
+          }
+          java=$(run_id ci.yml)
+          browser=$(run_id browser.yml)
+          [[ "$java" =~ ^[0-9]+$ && "$browser" =~ ^[0-9]+$ ]]
+          gh run download "$java" -n java-library -D java
+          gh run download "$browser" -n tested-archive -D browser
+          gh run download "$browser" -n afp-demo -D demo
+          (cd java && sha256sum -c SHA256SUMS)
+          (cd browser && sha256sum -c SHA256SUMS)
+          cp "java/afp-$VERSION.jar" "browser/carstenhammer-afp-$VERSION.tgz" assets/
+          cp pom.xml "assets/afp-$VERSION.pom"
+          (cd demo && zip -qr "../assets/afp-demo-$VERSION.zip" .)
+          tar xOf assets/*.tgz package/package.json | jq -e --arg v "$VERSION" '.name=="@carstenhammer/afp" and .version==$v'
+          (cd assets && sha256sum * | tee SHA256SUMS)
+          echo "digest=$(sha256sum assets/SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: assets/
+          retention-days: 5
+          if-no-files-found: error
+
+  github-release:
+    needs: prepare
+    if: inputs.destination == 'github' || inputs.destination == 'both'
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: release-files
+          path: assets
+      - env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.prepare.outputs.digest }}
+        run: |
+          set -euo pipefail
+          (cd assets && echo "$DIGEST  SHA256SUMS" | sha256sum -c - && sha256sum -c SHA256SUMS)
+          test -z "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" --jq '.[].ref')"
+          gh release create "v$VERSION" assets/* --target "$GITHUB_SHA" --prerelease \
+            --title "AFP for Java $VERSION" --notes-file "docs/releases/$VERSION.md"
+
+  npm:
+    needs: [prepare, github-release]
+    if: >-
+      always() && !cancelled() && needs.prepare.result == 'success' &&
+      (inputs.destination == 'npm' || (inputs.destination == 'both' && needs.github-release.result == 'success'))
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.18.0'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: release-files
+          path: assets
+      - env:
+          VERSION: ${{ inputs.version }}
+          DIGEST: ${{ needs.prepare.outputs.digest }}
+        run: |
+          set -euo pipefail
+          cd assets
+          echo "$DIGEST  SHA256SUMS" | sha256sum -c -
+          sha256sum -c SHA256SUMS
+          npm publish "./carstenhammer-afp-$VERSION.tgz" --ignore-scripts --access public --tag alpha --provenance --registry=https://registry.npmjs.org/

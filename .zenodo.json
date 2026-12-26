@@ -1,0 +1,9 @@
+{
+  "title": "AFP for Java",
+  "upload_type": "software",
+  "description": "An experimental Java 25 library for parsing Advanced Function Presentation print streams and rendering supported pages to SVG and Java2D. The browser package uses TeaVM and WebAssembly for local, page-by-page preview. The repository includes generators for synthetic examples and interoperability tests.",
+  "creators": [{"name": "Hammer, Carsten", "orcid": "0009-0005-1047-6381"}],
+  "license": "MIT",
+  "access_right": "open",
+  "keywords": ["Advanced Function Presentation", "AFP", "MO:DCA", "PTOCA", "Java", "SVG", "TeaVM", "WebAssembly"]
+}
