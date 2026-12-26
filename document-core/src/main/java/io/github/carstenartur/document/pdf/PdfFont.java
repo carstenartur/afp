@@ -1,5 +1,6 @@
 package io.github.carstenartur.document.pdf;
 
+import io.github.carstenartur.document.font.UnicodeCmap;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -8,7 +9,8 @@ import java.util.Map;
 /** Host-supplied static TrueType. One CID per Unicode scalar, even for shared glyphs. */
 final class PdfFont {
     private final byte[] data;
-    private final int head, hhea, metrics, units, count, glyphs, map;
+    private final int head, hhea, metrics, units, count, glyphs;
+    private final UnicodeCmap map;
     private final String name;
     private final Map<Integer, Integer> codes = new LinkedHashMap<>();
 
@@ -21,13 +23,15 @@ final class PdfFont {
         return u(i) * 65536 + u(i + 2);
     }
 
-    private int table(String name) {
+    private int table(String name) { return table(name,false); }
+
+    private int table(String name, boolean end) {
         for (int i = 12; i < 12 + 16 * u(4); i += 16) {
             if (name.equals(new String(data, i, 4, StandardCharsets.US_ASCII))) {
                 int pos = word(i + 8), length = word(i + 12);
                 if (pos < 0 || length < 0 || pos > data.length - length)
                     throw new IllegalArgumentException("Invalid font table");
-                return pos;
+                return end ? pos+length : pos;
             }
         }
         throw new IllegalArgumentException("Missing TrueType table " + name);
@@ -49,18 +53,7 @@ final class PdfFont {
         glyphs = u(table("maxp") + 4);
         if (units < 16 || count < 1 || count > glyphs)
             throw new IllegalArgumentException("Invalid font metrics");
-        int cmap = table("cmap"), selected = 0;
-        for (int i = cmap + 4; i < cmap + 4 + 8 * u(cmap + 2); i += 8) {
-            if (u(i) != 0 && !(u(i) == 3 && (u(i + 2) == 1 || u(i + 2) == 10))) continue;
-            int sub = cmap + word(i + 4);
-            if (u(sub) == 12) {
-                selected = sub;
-                break;
-            }
-            if (u(sub) == 4) selected = sub;
-        }
-        if (selected == 0) throw new IllegalArgumentException("Unicode cmap required");
-        map = selected;
+        map = new UnicodeCmap(java.util.Arrays.copyOfRange(data, table("cmap"), table("cmap",true)));
         int names = table("name");
         String ps = "";
         for (int i = names + 6; i < names + 6 + 12 * u(names + 2); i += 12) {
@@ -77,31 +70,7 @@ final class PdfFont {
     }
 
     private int glyph(int cp) throws IOException {
-        int g = 0;
-        if (u(map) == 12) {
-            int lo = 0, hi = word(map + 12) - 1;
-            if (hi > data.length / 12) throw new IOException("Invalid cmap");
-            while (lo <= hi) {
-                int mid = (lo + hi) >>> 1, i = map + 16 + 12 * mid;
-                if (cp < word(i)) hi = mid - 1;
-                else if (cp > word(i + 4)) lo = mid + 1;
-                else {
-                    g = word(i + 8) + cp - word(i);
-                    break;
-                }
-            }
-        } else {
-            int n = u(map + 6);
-            for (int i = map + 14; i < map + 14 + n; i += 2) {
-                if (cp > u(i)) continue;
-                int first = u(i + n + 2), delta = u(i + 2 * n + 2), pos = i + 3 * n + 2;
-                if (cp >= first) {
-                    g = u(pos) == 0 ? cp : u(pos + u(pos) + 2 * (cp - first));
-                    if (g != 0) g = (g + delta) & 65535;
-                }
-                break;
-            }
-        }
+        int g = map.glyph(cp);
         if (g <= 0 || g >= glyphs) throw new IOException("Font lacks U+" + Integer.toHexString(cp));
         return g;
     }

@@ -1,5 +1,6 @@
 package io.github.carstenartur.afp.render;
 
+import io.github.carstenartur.document.desktop.PolygonRasterizer;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
@@ -78,7 +79,20 @@ public final class Java2DRenderer implements PageRenderer {
         } finally { g.dispose(); }
     }
 
-    @Override public void render(PageModel page) {
+    /** Optional shared scan converter for opaque paths on an RGB page. Other marks use Java2D. */
+    public static void renderRgb(PageModel page, java.awt.image.BufferedImage image, double scale) {
+        if (image.getType()!=java.awt.image.BufferedImage.TYPE_INT_RGB || !Double.isFinite(scale) || scale<=0)
+            throw new IllegalArgumentException("Expected RGB target and positive scale");
+        var graphics=image.createGraphics();
+        try {
+            graphics.scale(scale,scale);
+            new Java2DRenderer(graphics).render(page,new PolygonRasterizer(image,scale,0,0));
+        } finally { graphics.dispose(); }
+    }
+
+    @Override public void render(PageModel page) { render(page,null); }
+
+    private void render(PageModel page, PolygonRasterizer polygons) {
         Graphics2D graphics = (Graphics2D) target.create();
         try {
             var outlines=new java.util.IdentityHashMap<PageModel.Path,java.awt.geom.Path2D.Double>();
@@ -101,7 +115,13 @@ public final class Java2DRenderer implements PageRenderer {
                                         RasterImages.toBufferedImage(tile),new java.awt.geom.Rectangle2D.Double(
                                                 tile.x(),tile.y(),tile.width(),tile.height())));
                             }
-                            graphics.fill(shape);
+                            boolean painted=false;
+                            if (polygons!=null && path.fillStyle()==null && path.fillArgb()>>>24==255) {
+                                var flipped=(java.awt.geom.Path2D.Double)shape.clone();
+                                flipped.transform(java.awt.geom.AffineTransform.getScaleInstance(1,-1));
+                                painted=polygons.fill(flipped,path.fillArgb());
+                            }
+                            if (!painted) graphics.fill(shape);
                         }
                         if (path.strokeArgb() != null) {
                             graphics.setColor(new Color(path.strokeArgb(), true));

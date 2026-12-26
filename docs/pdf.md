@@ -66,18 +66,19 @@ validator and visual review remain essential.
 
 ## Reuse decisions
 
-The source comparison used [JavaPostScript main at 7a091b7](https://github.com/carstenartur/JavaPostScript/tree/7a091b75d5ae048d1a5ff25f2e1eb5e8b5d9ebbc).
-The two MIT projects retain separate builds and release cycles.
+Build the [shared library](../document-core/README.md) with the matching
+[JavaPostScript branch](https://github.com/carstenartur/JavaPostScript/tree/dev/document-core-217).
+The integration example below expects the PostScriptPage class from this branch.
 
 | Component | Decision and evidence |
 |---|---|
 | Page model | A format-neutral Page replays operations into Canvas and Pen. DocumentPage borrows existing AFP marks. No second display list or AFP parser dependency is needed. |
 | JavaPostScript GraphicsModel | The optional PostScriptPage bridge consumes the real interpreter's paths, clip chain, affine stroke matrix and dash settings. It flips the page axis once and converts strokes back to local coordinates. |
-| PdfRenderer | Adapted bounded byte accounting, object reservation, page tree, binary streams, catalog, xref and trailer into PdfDocument. The port replaces platform-specific numeric formatting. |
+| PdfRenderer | Both PdfRenderer and PdfDocument delegate object allocation, byte limits, streams, catalog, page tree, xref and trailer to PdfObjects. |
 | PdfArchive | Reused XMP identification, sRGB output intent and file-ID layout. Filesystem staging, entropy and profile selection stay with the host. AWT color conversion stays outside the portable core. |
-| Fonts | Existing font interpreters retain shaping and outline generation. Live simple text uses one host TrueType with Unicode cmap 4 or 12, CIDToGIDMap, advances and ToUnicode. Existing paths have no reliable reverse text mapping. |
+| Fonts | Existing font interpreters retain shaping and outline generation. Live simple text uses one host TrueType with the shared UnicodeCmap decoder, CIDToGIDMap, advances and ToUnicode. Existing paths have no reliable reverse text mapping. |
 | Images and resources | The page contract accepts ARGB and compressed JPEG suppliers. RGB or gray 8-bit JPEG data is preserved. ARGB uses RGB and optional soft masks. Up to 256 JPEG identities and 2,048 filled symbols with 100,000 total segments are cached per output. |
-| Specialized output | Keep PostScript shadings, plates, halftones, duplex preferences and native raster semantics in JavaPostScript. The test bridge rejects them. No published shared dependency or replacement of its existing renderer is required. |
+| Specialized output | Keep PostScript shadings, plates, halftones, duplex preferences and native raster semantics in JavaPostScript. The portable vector bridge explicitly rejects unsupported marks. |
 
 The portable package compiles with java.base and has an architecture test
 against dependencies on AFP, PostScript, AWT, ImageIO or TeaVM bindings.

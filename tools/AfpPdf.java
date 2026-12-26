@@ -5,6 +5,7 @@ import io.github.carstenartur.afp.model.FontResource;
 import io.github.carstenartur.afp.render.PageRenderer;
 import io.github.carstenartur.document.pdf.PdfDocument;
 
+import io.github.carstenartur.document.desktop.SrgbProfile;
 import java.awt.color.ColorSpace;
 import java.awt.color.ICC_Profile;
 import java.io.BufferedOutputStream;
@@ -20,7 +21,7 @@ public class AfpPdf {
             throw new IllegalArgumentException("input.afp output.pdf fallback.ttf [2b]");
         var dest = Path.of(args[1]).toAbsolutePath();
         byte[] profile =
-                args.length == 4 ? ICC_Profile.getInstance(ColorSpace.CS_sRGB).getData() : null;
+                args.length == 4 ? SrgbProfile.verified(ICC_Profile.getInstance(ColorSpace.CS_sRGB).getData()) : null;
         byte[] font;
         try (var in = Files.newInputStream(Path.of(args[2]))) {
             font = in.readNBytes(16777217);

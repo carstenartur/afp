@@ -9,7 +9,7 @@ out=target/viewer
 mkdir -p "$classes" "$out"
 # Compile only reachable Java sources. Neither java.desktop nor native font bindings are available.
 javac --release 21 --limit-modules java.base -proc:none -d "$classes" -cp "$cp" \
-    -sourcepath src/main/java:target/generated-sources/antlr4 tools/teavm/Preview.java tools/teavm/Png.java tools/teavm/Reference.java \
+    -sourcepath src/main/java:document-core/src/main/java:target/generated-sources/antlr4 tools/teavm/Preview.java tools/teavm/Png.java tools/teavm/Reference.java \
     $(find target/generated-sources/antlr4 -name '*.java')
 java -cp "$classes:$cp" org.teavm.cli.TeaVMRunner --js-module-type es2015 -m -d "$out" -f preview.mjs Preview
 cp tools/teavm/viewer/* "$out/"

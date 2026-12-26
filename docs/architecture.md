@@ -16,7 +16,7 @@ flowchart TD
     I --> K[Java2D]
     I --> L[Application receiver]
     I --> M[DocumentPage]
-    N[Optional PostScriptPage bridge] --> O[Page and Canvas]
+    N[JavaPostScript PostScriptPage] --> O[Page and Canvas]
     M --> O
     O --> P[PDF and PDF/A-2b]
 ```
@@ -136,9 +136,9 @@ the raster and outline budgets. See [coverage and limitations](user-guide.md#gra
 The [PDF design and tests](pdf.md) exercise a second input adapter.
 The portable package owns the Page, Canvas, Pen and Sink contracts.
 DocumentPage replays an AFP PageModel without copying the display list.
-PostScriptPage is an optional integration example compiled with
-JavaPostScript. Neither interpreter depends on the other. The legacy
+JavaPostScript supplies PostScriptPage. Both consume the
+[standalone core](../document-core/README.md). Neither interpreter depends on the other. The legacy
 render.PageModel types remain public for compatibility. Their existing
 model package exceptions have not been extended. An architecture test
-checks the new core for dependencies on either input format, desktop
-graphics and browser bindings.
+checks the portable packages for dependencies on either input format, desktop
+graphics and browser bindings. The desktop package holds ImageIO and Java2D code.
