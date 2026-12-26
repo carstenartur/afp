@@ -76,10 +76,46 @@ public class Preview {
     }
     @JSExport public static void renderPage(int number,String codePage,Uint8Array partners,double normalWidth,boolean print,boolean wholePointJpegs,Reply callback) {
         new Thread(()->{
-            try { callback.done(null,render(number,codePage,partners,normalWidth,print,wholePointJpegs)); }
+            try { callback.done(null,render(number,codePage,partners,normalWidth,print,wholePointJpegs,null)); }
             catch (Exception e) { callback.done(message(e),null); }
         }).start();
     }
+    @org.teavm.jso.JSBody(params={"data","length"},script="return data.subarray(0,length);")
+    private static native Uint8Array slice(Uint8Array data,int length);
+    private static byte[] copy(Uint8Array source) {
+        if(source==null)return null;
+        byte[] data=new byte[source.getLength()];
+        for(int i=0;i<data.length;i++)data[i]=(byte)source.get(i);
+        return data;
+    }
+
+    /** Transfer completed chunks to the worker. Never build a document-sized TeaVM array. */
+    @JSExport public static void exportPdf(int first,int last,String codePage,Uint8Array partners,double width,
+            boolean rounded,Uint8Array font,Uint8Array profile,Uint8Array id,Photo chunk,Reply reply) {
+        new Thread(()->{
+            try {
+                var out=new OutputStream(){
+                    private Uint8Array buffer=new Uint8Array(65536);
+                    private int used;
+                    @Override public void write(int b){
+                        buffer.set(used++,(short)(b&255));
+                        if(used==65536)flush();
+                    }
+                    @Override public void flush(){
+                        if(used==0)return;
+                        chunk.add(slice(buffer,used));
+                        buffer=new Uint8Array(65536);
+                        used=0;
+                    }
+                };
+                var pdf=new io.github.carstenartur.document.pdf.PdfDocument(out,copy(font),copy(profile),copy(id),128L<<20);
+                for(int n=first;n<=last;n++)render(n,codePage,partners,width,true,rounded,pdf);
+                pdf.finish();
+                reply.done(null,"");
+            } catch(Exception e){reply.done(message(e),null);}
+        }).start();
+    }
+
     private static String message(Exception e) { return e.getMessage()==null?"Invalid AFP document":e.getMessage(); }
 
     private static PreviewIndex index;
@@ -214,7 +250,7 @@ public class Preview {
         return marks;
     }
 
-    private static String render(int number,String codePage,Uint8Array partners,double normalWidth,boolean print,boolean wholePointJpegs) throws IOException {
+    private static String render(int number,String codePage,Uint8Array partners,double normalWidth,boolean print,boolean wholePointJpegs,io.github.carstenartur.document.pdf.PdfDocument pdf) throws IOException {
         if (index==null || number<1 || number>index.count()) throw new IOException("Unknown page");
         var range=index.page(number-1);
         var input=new Window((start,length)->file.read(range.start()+start,Math.min(length,range.length()-start)));
@@ -233,8 +269,12 @@ public class Preview {
                     labels.put(mark,unicode);
             }
         };
-        new PreviewReader(codePage,10,6).read(input,page->new SvgWriter(writer,Png::encode,labels::get,print ? new SvgWriter.JpegCache() : photos,outlines)
-                .render(wholePointJpegs ? page.withWholePointJpegs() : page),index,options);
+        new PreviewReader(codePage,10,6).read(input,page->{
+            var view=wholePointJpegs ? page.withWholePointJpegs() : page;
+            if(pdf!=null) pdf.accept(new io.github.carstenartur.afp.render.DocumentPage(view));
+            else new SvgWriter(writer,Png::encode,labels::get,print ? new SvgWriter.JpegCache() : photos,outlines)
+                .render(view);
+        },index,options);
         return writer.toString();
     }
 }

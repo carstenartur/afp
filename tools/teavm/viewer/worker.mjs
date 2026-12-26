@@ -1,5 +1,5 @@
 import {engine} from './fonts.mjs'
-import {openDocument, renderPage} from './preview.mjs'
+import {openDocument, renderPage, exportPdf} from './preview.mjs'
 import directions from './direction.mjs'
 import cp500 from './cp500.mjs'
 
@@ -145,6 +145,15 @@ async function request(data) {
     if (data.file) await open(data)
     else if (renderer) {
       renderer.reset(data.portable)
+      if (data.pdf) {
+        const {last,font,srgbProfile}=data.pdf
+        const parts=[]
+        await call(exportPdf,data.number,last,cp500,data.partners,data.gocaNormalWidthPt,
+          data.wholePointJpegs,font,srgbProfile,crypto.getRandomValues(new Uint8Array(16)),
+          bytes=>parts.push(new Blob([bytes])))
+        self.postMessage({id:data.id,pdf:new Blob(parts,{type:'application/pdf'})})
+        return
+      }
       self.postMessage({id: data.id, svg: await call(renderPage, data.number, cp500, data.partners, data.gocaNormalWidthPt, data.print, data.wholePointJpegs)})
     } else throw new Error('Missing font engine')
   } catch (error) {

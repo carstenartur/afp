@@ -4,7 +4,7 @@
 [![FOP interoperability](https://github.com/carstenartur/afp/actions/workflows/fop-interoperability.yml/badge.svg?event=pull_request)](https://github.com/carstenartur/afp/actions/workflows/fop-interoperability.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Read Advanced Function Presentation print streams in Java, inspect their structure and render supported pages to SVG or Java2D. Each page is delivered as it becomes available. A caller can inspect the first page without retaining the rest of the job.
+Read Advanced Function Presentation print streams in Java, inspect their structure and render supported pages to [PDF or PDF/A-2b](docs/pdf.md), SVG or Java2D. Each page is delivered as it becomes available. A caller can inspect the first page without retaining the rest of the job.
 
 **Status** · Experimental Java 25 library · Maven 3.9+ · Build from source.
 The supported subset covers text, selected image formats and font resources. Validate output against an independent reference before using it for print or archival decisions. [Check compatibility](docs/user-guide.md#compatibility) before processing a new document family.

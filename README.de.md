@@ -2,7 +2,7 @@
 
 [English](README.md) · [Nutzerhandbuch](docs/user-guide.md) · [Entwicklerhandbuch](docs/developer-guide.md)
 
-Mit dieser Java-25-Bibliothek kannst du AFP-Druckdaten seitenweise untersuchen und unterstützte Seiten als SVG oder über Java2D ausgeben. Die Bibliothek ist experimentell. Ein strukturell gültiges Dokument kann Schrift- oder Bildressourcen benötigen, die der Leser noch nicht unterstützt.
+Mit dieser Java-25-Bibliothek kannst du AFP-Druckdaten seitenweise untersuchen und unterstützte Seiten als [PDF oder PDF/A-2b](docs/pdf.md), als SVG oder über Java2D ausgeben. Die Bibliothek ist experimentell. Ein strukturell gültiges Dokument kann Schrift- oder Bildressourcen benötigen, die der Leser noch nicht unterstützt.
 
 **[AFP-Demo im Browser öffnen](https://carstenartur.github.io/afp/)** · [AFP-Demo mit drei Beispieldokumenten und eigenen Dateien](docs/browser-rendering.md#afp-gallery)
 

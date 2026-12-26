@@ -228,7 +228,8 @@ export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, va
         if (!request) return close(new Error('Unexpected page response'))
         try {
           if (data.error) throw new Error(data.error)
-          request.resolve(pageElement(data.svg, prefix, variationSettings, palette, photos))
+          if (request.message.pdf) request.resolve(data.pdf)
+          else request.resolve(pageElement(data.svg, prefix, variationSettings, palette, photos))
         } catch (error) { request.reject(error) }
         pending.delete(data.id)
         dispatch()
@@ -248,13 +249,13 @@ export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, va
             faces.map(face => face.family).join(',') + ';base-palette:' + palette + '}'
           document.head.append(style)
         }
-        function render(number, portable, print=false) {
+        function render(number, portable, print=false, pdf=null) {
           if (closed) return Promise.reject(new Error('Preview closed'))
           if (!Number.isInteger(number) || number < 1 || number > data.count)
             return Promise.reject(new RangeError('Page out of range'))
           return new Promise((resolvePage, rejectPage) => {
             const id = ++serial
-            const message={id, number, partners, portable, print, gocaNormalWidthPt, wholePointJpegs}
+            const message={id, number, pdf, partners, portable, print, gocaNormalWidthPt, wholePointJpegs}
             pending.set(id, {message, resolve:resolvePage, reject:rejectPage})
             if (pending.size===1) dispatch()
           })
@@ -270,6 +271,14 @@ export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, va
                 first<1 || last>data.count || first>last) throw new RangeError('Invalid page range')
             const portable=await (portableMode ??= probe())
             for (let n=first;n<=last;n++) yield await render(n,portable)
+          },
+          async pdf({first=1,last=data.count,font=null,srgbProfile=null}={}) {
+            if (!Number.isInteger(last) || last<first || last>data.count)
+              throw new RangeError('Invalid PDF page range')
+            for (const resource of [font,srgbProfile])
+              if (resource!==null && (!(resource instanceof Uint8Array) || resource.length>16777216))
+                throw new TypeError('Expected a local font or profile up to 16 MiB')
+            return render(first,true,true,{last,font,srgbProfile})
           },
           async printSvg(number) {
             return serializePrint(await render(number,true,true))

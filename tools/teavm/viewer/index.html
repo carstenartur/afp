@@ -40,6 +40,15 @@
   <input type="file" id="document" accept=".afp" aria-label="Open AFP file">
   <button id="cancel" disabled>Close</button>
   <form hidden><button type="button" id="previous">Previous</button> <label>Page <input type="number" min="1" value="1" required></label> <button>Go</button> <button type="button" id="next">Next</button></form>
+  <details id="export" hidden>
+    <summary>Export all pages as PDF</summary>
+    <p>For live text choose an embeddable static TrueType font. Outlined letters stay graphics.
+      Add a trusted sRGB display profile for PDF/A-2b and validate the result before archiving.</p>
+    <p><label>Fallback font <input type="file" id="pdf-font" accept=".ttf"></label></p>
+    <p><label>Optional sRGB profile <input type="file" id="pdf-icc" accept=".icc,.icm"></label></p>
+    <button type="button" id="pdf">Download PDF</button>
+    <span id="pdf-status" role="status"></span>
+  </details>
   <output aria-live="polite">Choose an AFP file.</output>
 </header>
 <main></main>

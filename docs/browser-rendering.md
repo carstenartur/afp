@@ -173,3 +173,10 @@ reference checks at 240 dpi the browser test sets
 `svg.style.imageRendering = 'pixelated'` before display. The Java test
 uses `RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR`. Filtered
 sampling is generally preferable for small on-screen previews.
+
+## Local PDF download
+
+Open the document in the local viewer and expand **Export all pages as
+PDF**. Choose a trusted static TrueType fallback for live text. A local
+sRGB ICC profile enables experimental PDF/A-2b. See [PDF output](pdf.md)
+for API examples, restrictions, independent validation and performance.

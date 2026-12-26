@@ -89,3 +89,16 @@ single-image bilevel tiles and selected RGB gradients. The worker scopes
 SVG clip, pattern and gradient identifiers separately for every displayed
 page. Other GOCA font mappings and full-color custom patterns are not
 supported in this preview.
+
+## Local PDF export
+
+With the document still open, call `await preview.pdf({font})` to obtain
+a PDF Blob. Supply a Uint8Array containing a trusted, embeddable static
+TrueType font for live text. The full font is embedded when used.
+Use `first` and `last` to select an inclusive one-based range.
+For experimental PDF/A-2b, also supply `srgbProfile` as a Uint8Array
+containing a verified sRGB display ICC profile. Check the actual file
+with veraPDF before archiving it. The exporter checks the ICC header
+only. Existing outlines remain graphics. Unresolved live embedded fonts,
+gradients and unsupported paints cause export to fail. The output limit
+is 128 MiB. No server, print dialog or page screenshot is involved.

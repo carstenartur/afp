@@ -23,6 +23,19 @@ class RenderingArchitectureTest {
         }
     }
 
+    @Test void portableDocumentCoreHasNoFormatOrDesktopDependencies() throws Exception {
+        Path classes=Path.of(PageModel.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        try(var files=Files.walk(classes.resolve("io/github/carstenartur/document"))){
+            var binaries=files.filter(p->p.toString().endsWith(".class")).toList();
+            assertFalse(binaries.isEmpty());
+            for(var file:binaries){
+                var data=Files.readString(file,java.nio.charset.StandardCharsets.ISO_8859_1);
+                for(String forbidden:new String[]{ROOT,"io/github/carstenartur/postscript/","java/awt/","javax/imageio/","org/teavm/"})
+                    assertFalse(data.contains(forbidden),file+" -> "+forbidden);
+            }
+        }
+    }
+
     // Existing public contracts are deliberately grandfathered, not arbitrary backend dependencies.
     private static boolean legacyModelContract(Path file, String name) {
         return switch (file.getFileName().toString()) {

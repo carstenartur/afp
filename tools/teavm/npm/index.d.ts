@@ -6,6 +6,8 @@ export interface AfpPreview {
   pages(first?: number, last?: number): AsyncIterableIterator<SVGSVGElement>
   /** One-based print SVG with portable PNG paints. Rejects live embedded text. */
   printSvg(number: number): Promise<string>
+  /** One-based inclusive pages. Supply a trusted sRGB ICC profile for PDF/A-2b. */
+  pdf(options?: {first?: number, last?: number, font?: Uint8Array, srgbProfile?: Uint8Array}): Promise<Blob>
   close(): void
 }
 export function openAfp(file: Blob, options?: {signal?: AbortSignal, sharedPhotos?: boolean, wholePointJpegs?: boolean, gocaNormalWidthPt?: number, resources?: ReadonlyArray<Blob>, variations?: Record<string, number>, palette?: number, mixedFonts?: ReadonlyArray<{singleByte: number, doubleByte: number}>}): Promise<AfpPreview>

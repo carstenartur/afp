@@ -15,6 +15,10 @@ flowchart TD
     I --> J[SVG]
     I --> K[Java2D]
     I --> L[Application receiver]
+    I --> M[DocumentPage]
+    N[Optional PostScriptPage bridge] --> O[Page and Canvas]
+    M --> O
+    O --> P[PDF and PDF/A-2b]
 ```
 
 ## Framing and structure
@@ -126,3 +130,15 @@ PageModel.Fill is consumed by both Java2D and SvgWriter. SVG definitions
 are scoped by the browser for each inserted page, including repeated views
 of the same page. Repeated tiles and gradient stops are charged against
 the raster and outline budgets. See [coverage and limitations](user-guide.md#graphics-coverage).
+
+## Portable page replay
+
+The [PDF design and tests](pdf.md) exercise a second input adapter.
+The portable package owns the Page, Canvas, Pen and Sink contracts.
+DocumentPage replays an AFP PageModel without copying the display list.
+PostScriptPage is an optional integration example compiled with
+JavaPostScript. Neither interpreter depends on the other. The legacy
+render.PageModel types remain public for compatibility. Their existing
+model package exceptions have not been extended. An architecture test
+checks the new core for dependencies on either input format, desktop
+graphics and browser bindings.
