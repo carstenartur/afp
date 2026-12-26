@@ -129,3 +129,32 @@ options and tiled/advanced IOCA formats remain outside this subset. The
 strict generated-font probe must fail with a typed unresolved-font error
 for the exact externally referenced resource; substitute font tests remain
 explicit diagnostics, not native FOCA rendering.
+
+## Local afplib comparison, 26 December 2026
+
+Compared AFP for Java afc5c73 with org.afplib:afplib:0.0.15 using Java 25.
+The 12 .afp files in [the pinned upstream tree](https://github.com/yan74/afplib/tree/770eec9e745199cee5c69fddfaae595defa9e59f)
+contain 238 fields. All field ID sequences matched. Reading and writing
+with StructuredField reproduced each input byte for byte. This does not
+test the decoding of field bodies by afplib or compare throughput.
+
+Only start.afp and ende.afp contain a Begin Page field. Both fail our
+document grammar before a page is delivered. Their leading resource groups
+contain D3A8CD after D3A8CE, outside the alternatives in ModcaParser.resource.
+Check the resource semantics before extending that production. Do not ignore
+unhandled resources. Of the ten files without pages, hello.afp and
+asciiComment.afp passed structural parsing. Standalone resources and fragments
+are not complete print jobs. No rendering accuracy claim follows from these results.
+
+To reproduce, use a clean checkout of the linked revision as REF and place
+afplib 0.0.15, org.eclipse.emf.common, org.eclipse.emf.ecore and
+org.eclipse.emf.ecore.xmi 2.10.1 and slf4j-api 1.7.36 jars in LIB.
+Keep these local and outside the AFP source tree. Run from this repository
+on a POSIX host after checking the input provenance.
+
+```sh
+test "$(git -C "$REF" rev-parse HEAD)" = 770eec9e745199cee5c69fddfaae595defa9e59f || exit 1
+mvn compile dependency:build-classpath -Dmdep.outputFile=target/classpath.txt
+java -Xmx256m -cp "target/classes:$(cat target/classpath.txt):$LIB/*" tools/CompareFields.java \
+  "$REF"/HelloWorld/*.afp "$REF"/*/testdata/*.afp
+```

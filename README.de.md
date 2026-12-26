@@ -6,6 +6,8 @@ Mit dieser Java-25-Bibliothek kannst du AFP-Druckdaten seitenweise untersuchen u
 
 **[AFP-Demo im Browser öffnen](https://carstenartur.github.io/afp/)** · [AFP-Demo mit drei Beispieldokumenten und eigenen Dateien](docs/browser-rendering.md#afp-gallery)
 
+[npm @carstenhammer/afp](https://www.npmjs.com/package/@carstenhammer/afp) · [Zenodo · Alle Versionen](https://doi.org/10.5281/zenodo.25653171)
+
 ## Erstes Beispiel
 
 Führe die folgenden Befehle mit JDK 25 und Maven 3.9 oder neuer im Projektverzeichnis aus.

@@ -29,7 +29,13 @@ jobs:
           baseline=2569844a11c60330d633e4d5cc4e9d0248e7d661
           if [[ "${{ matrix.profile }}" == mixed ]]; then baseline=26cc86a54f43cc972c2d6825d2086949f8f6f542; fi
           git worktree add --detach "$RUNNER_TEMP/afp-baseline" "$baseline"
-          cp src/test/java/io/github/carstenartur/afp/PageStreamingLoadTest.java "$RUNNER_TEMP/afp-baseline/src/test/java/io/github/carstenartur/afp/"
+          # Freeze the parser-only workload before it gained renderer dependencies.
+          harness=e294d9e6f1992e344d00a4b3e7d2b7c6655eb09f
+          test_path=src/test/java/io/github/carstenartur/afp/PageStreamingLoadTest.java
+          git worktree add --detach "$RUNNER_TEMP/afp-optimized" HEAD
+          for variant in baseline optimized; do
+            git show "$harness:$test_path" > "$RUNNER_TEMP/afp-$variant/$test_path"
+          done
       - name: Compare repeated measurements
         shell: bash
         run: |
@@ -39,11 +45,7 @@ jobs:
             args+=(-Dafp.load.pages=100000 -Dafp.load.text=true -Dafp.load.image=true -Dafp.load.lines=40)
           fi
           for variant in baseline optimized optimized baseline; do
-            if [[ "$variant" == baseline ]]; then
-              directory="$RUNNER_TEMP/afp-baseline"
-            else
-              directory="$GITHUB_WORKSPACE"
-            fi
+            directory="$RUNNER_TEMP/afp-$variant"
             (cd "$directory" && mvn "${args[@]}") | tee -a "$RUNNER_TEMP/$variant.log"
           done
           python3 - <<'PY'

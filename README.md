@@ -13,6 +13,8 @@ The supported subset covers text, selected image formats and font resources. Val
 
 **[Open the live AFP gallery](https://carstenartur.github.io/afp/)** · [Try the AFP gallery with three samples or your own file](docs/browser-rendering.md#afp-gallery)
 
+[npm @carstenhammer/afp](https://www.npmjs.com/package/@carstenhammer/afp) · [Zenodo · All versions](https://doi.org/10.5281/zenodo.25653171)
+
 ## Render your first page
 
 Run the following in a POSIX shell with JDK 25 and Maven on PATH.
