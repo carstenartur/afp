@@ -13,6 +13,7 @@ final class PdfCanvas implements Page.Canvas, Page.Pen {
     private final PdfDocument doc;
     private final StringBuilder code = new StringBuilder();
     private final LinkedHashSet<Integer> images = new LinkedHashSet<>();
+    private final LinkedHashSet<Integer> shades = new LinkedHashSet<>();
     private int font, depth;
     private double minX = Double.POSITIVE_INFINITY, minY = minX, maxX = -minX, maxY = -minX;
 
@@ -158,6 +159,18 @@ final class PdfCanvas implements Page.Canvas, Page.Pen {
 
     @Override
     public void pixels(int w, int h, int[] argb) throws IOException {
+        pixels(w,h,argb,false);
+    }
+
+    @Override public void shade(Page.Gradient gradient) throws IOException {
+        int id=doc.reserve();
+        doc.object(id,PdfShading.gradient(gradient));
+        shades.add(id);
+        op("/Sh"+id+" sh");
+    }
+
+    @Override public void pixels(int w,int h,int[] argb,boolean interpolate) throws IOException {
+        if (interpolate && doc.archival) throw new IOException("PDF/A requires interpolation off");
         if (w < 1 || h < 1 || (long) w * h != argb.length || argb.length > 16000000)
             throw new IOException("Invalid PDF raster");
         byte[] rgb = new byte[3 * argb.length];
@@ -174,6 +187,7 @@ final class PdfCanvas implements Page.Canvas, Page.Pen {
                         + w
                         + " /Height "
                         + h
+                        + (interpolate ? " /Interpolate true" : "")
                         + " /BitsPerComponent 8 /ColorSpace ";
         String mask = "";
         if (alpha) {
@@ -193,6 +207,11 @@ final class PdfCanvas implements Page.Canvas, Page.Pen {
         StringBuilder r = new StringBuilder("/XObject << ");
         for (int id : images) r.append("/I").append(id).append(' ').append(id).append(" 0 R ");
         r.append(">>");
+        if(!shades.isEmpty()){
+            r.append(" /Shading << ");
+            for(int id:shades)r.append("/Sh").append(id).append(' ').append(id).append(" 0 R ");
+            r.append(">>");
+        }
         if (font != 0) r.append(" /Font << /F ").append(font).append(" 0 R >>");
         return r.toString();
     }

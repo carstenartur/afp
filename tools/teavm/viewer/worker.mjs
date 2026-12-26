@@ -1,5 +1,5 @@
 import {engine} from './fonts.mjs'
-import {openDocument, renderPage, exportPdf} from './preview.mjs'
+import {openDocument, renderPage, renderRgba, exportPdf} from './preview.mjs'
 import directions from './direction.mjs'
 import cp500 from './cp500.mjs'
 
@@ -140,11 +140,49 @@ async function open({file,resources,axes,palette,variationSettings,sharedPhotos}
   self.postMessage({count, fonts})
 }
 
+// Use the worker's registered fonts. Transfer only the transformed ink rectangle.
+function textTile(width,height) {
+  const tile=new OffscreenCanvas(1,1)
+  const ctx=tile.getContext('2d',{willReadFrequently:true})
+  return (family,text,size,color,a,b,c,d,x,y,done)=>{
+    if (!(size>0 && size<=16384) || text.length>1000000) return
+    const font=size+'px '+family
+    ctx.font=font
+    const m=ctx.measureText(text)
+    const xs=[-m.actualBoundingBoxLeft,m.actualBoundingBoxRight]
+    const ys=[-m.actualBoundingBoxAscent,m.actualBoundingBoxDescent]
+    const corners=xs.flatMap(u=>ys.map(v=>[a*u+c*v+x,b*u+d*v+y]))
+    const left=Math.max(0,Math.floor(Math.min(...corners.map(p=>p[0])))-2)
+    const top=Math.max(0,Math.floor(Math.min(...corners.map(p=>p[1])))-2)
+    const w=Math.min(width,Math.ceil(Math.max(...corners.map(p=>p[0])))+2)-left
+    const h=Math.min(height,Math.ceil(Math.max(...corners.map(p=>p[1])))+2)-top
+    if(w<=0 || h<=0) return done(0,0,0,0,new Uint8Array())
+    if(!(w*h<=4000000))return
+    tile.width=w
+    tile.height=h
+    ctx.font=font
+    ctx.setTransform(a,b,c,d,x-left,y-top)
+    ctx.fillStyle='rgb('+(color>>16&255)+','+(color>>8&255)+','+(color&255)+')'
+    ctx.globalAlpha=(color>>>24)/255
+    ctx.fillText(text,0,0)
+    done(left,top,w,h,new Uint8Array(ctx.getImageData(0,0,w,h).data.buffer))
+  }
+}
+
 async function request(data) {
   try {
     if (data.file) await open(data)
     else if (renderer) {
       renderer.reset(data.portable)
+      if (data.raster) {
+        const {width,height}=data.raster
+        const bytes=await call(renderRgba,data.number,cp500,data.partners,data.gocaNormalWidthPt,
+          data.wholePointJpegs,width,height,textTile(width,height))
+        const rgba=new Uint8ClampedArray(bytes.length)
+        for(let i=0;i<bytes.length;i++) rgba[i]=bytes.charCodeAt(i)
+        self.postMessage({id:data.id,rgba},[rgba.buffer])
+        return
+      }
       if (data.pdf) {
         const {last,font,srgbProfile}=data.pdf
         const parts=[]

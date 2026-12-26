@@ -88,7 +88,10 @@ box, content and resource dictionary. Object offsets and page IDs grow
 with the number of objects. The writer limits output to 500,000 objects,
 page dimensions to 1–14,400 pt and page content to about 16 MiB.
 
-Unsupported gradients, patterned paints, translucent vector paint,
+Opaque sRGB gradients with PAD extension use axial or radial PDF shading.
+Intermediate stops use a stitching function. Clipping and the gradient
+transform are local to the fill, so a separate outline keeps its original
+geometry. Repeat and reflect modes, patterned paints, translucent vector paint,
 unresolved embedded live fonts, missing glyphs and unresolved SVG images
 fail explicitly. A single fallback cannot recreate arbitrary font families,
 kerning, complex Unicode shaping or vertical text. The PDF is untagged.

@@ -1,4 +1,5 @@
 import io.github.carstenartur.afp.render.PageModel;
+import io.github.carstenartur.document.raster.RasterPage;
 import java.util.ArrayList;
 import java.util.List;
 import io.github.carstenartur.afp.PreviewReader;
@@ -72,6 +73,44 @@ public class Preview {
         new Thread(()->{
             try { callback.done(null,Integer.toString(open(source,count,resources,register,measure,direction,painter))); }
             catch (Exception e) { callback.done(message(e),null); }
+        }).start();
+    }
+    @JSFunctor public interface TileSink extends JSObject {
+        void done(int x,int y,int width,int height,Uint8Array rgba);
+    }
+    @JSFunctor public interface TextTile extends JSObject {
+        void draw(String family,String text,double size,int color,double a,double b,double c,double d,
+                  double x,double y,TileSink result);
+    }
+    private static RasterPage.TextPainter textPainter(TextTile host){
+        return (family,text,size,color,a,b,c,d,x,y)->{
+            RasterPage.Tile[] result=new RasterPage.Tile[1];
+            host.draw(family,text,size,color,a,b,c,d,x,y,(left,top,w,h,rgba)->{
+                if(w<0 || h<0 || (long)w*h>4_000_000 || rgba.getLength()!=4*w*h)return;
+                int[] argb=new int[w*h];
+                for(int i=0;i<argb.length;i++){
+                    int j=i*4;
+                    argb[i]=(rgba.get(j+3)<<24)|(rgba.get(j)<<16)|(rgba.get(j+1)<<8)|rgba.get(j+2);
+                }
+                result[0]=new RasterPage.Tile(left,top,w,h,argb);
+            });
+            return result[0];
+        };
+    }
+
+    @JSExport public static void renderRgba(int number,String codePage,Uint8Array partners,
+            double normalWidth,boolean rounded,int width,int height,TextTile text,Reply callback) {
+        new Thread(()->{
+            try {
+                String[] result=new String[1];
+                render(number,codePage,partners,normalWidth,true,rounded,
+                        page->result[0]=RasterPage.rgba(
+                                page,width,height,(bytes,w,h)->jpeg(bytes,w,h,4_000_000).argb(),textPainter(text)));
+                if(result[0]==null)throw new IOException("Missing page");
+                callback.done(null,result[0]);
+            } catch(UnsupportedOperationException unsupported) {
+                callback.done("Unsupported raster: "+message(unsupported),null);
+            } catch(Exception e){ callback.done(message(e),null); }
         }).start();
     }
     @JSExport public static void renderPage(int number,String codePage,Uint8Array partners,double normalWidth,boolean print,boolean wholePointJpegs,Reply callback) {
@@ -250,7 +289,7 @@ public class Preview {
         return marks;
     }
 
-    private static String render(int number,String codePage,Uint8Array partners,double normalWidth,boolean print,boolean wholePointJpegs,io.github.carstenartur.document.pdf.PdfDocument pdf) throws IOException {
+    private static String render(int number,String codePage,Uint8Array partners,double normalWidth,boolean print,boolean wholePointJpegs,io.github.carstenartur.document.Page.Sink pdf) throws IOException {
         if (index==null || number<1 || number>index.count()) throw new IOException("Unknown page");
         var range=index.page(number-1);
         var input=new Window((start,length)->file.read(range.start()+start,Math.min(length,range.length()-start)));

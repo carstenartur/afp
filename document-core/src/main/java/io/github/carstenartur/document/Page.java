@@ -38,6 +38,31 @@ public interface Page {
         }
     }
 
+    record Stop(double offset,double red,double green,double blue) {
+        public Stop {
+            for(double value:new double[]{offset,red,green,blue})
+                if (!(value>=0 && value<=1)) throw new IllegalArgumentException("Invalid gradient stop");
+        }
+    }
+
+    /** Axial (two points) or radial (two circles) sRGB shading with a unit domain. */
+    record Gradient(List<Double> coordinates,List<Stop> stops,boolean extendStart,boolean extendEnd) {
+        public Gradient {
+            coordinates=List.copyOf(coordinates);
+            stops=List.copyOf(stops);
+            if(coordinates.size()!=4 && coordinates.size()!=6 || stops.size()<2 || stops.size()>4096
+                    || stops.getFirst().offset()!=0 || stops.getLast().offset()!=1)
+                throw new IllegalArgumentException("Invalid gradient geometry");
+            for(double value:coordinates)
+                if(!Double.isFinite(value))throw new IllegalArgumentException("Invalid coordinate");
+            if(coordinates.size()==6 && (coordinates.get(2)<0 || coordinates.get(5)<0))
+                throw new IllegalArgumentException("Negative radius");
+            for(int i=1;i<stops.size();i++)
+                if(!(stops.get(i).offset()>stops.get(i-1).offset()))
+                    throw new IllegalArgumentException("Non-increasing gradient offsets");
+        }
+    }
+
     /** Colors are packed sRGB ARGB. A null paint omits that operation. */
     interface Canvas {
         void save();
@@ -66,5 +91,14 @@ public interface Page {
 
         /** Unit rectangle at the origin. Input is straight-alpha row-major ARGB, top row first. */
         void pixels(int width, int height, int[] argb) throws IOException;
+
+        default void pixels(int width,int height,int[] argb,boolean interpolate) throws IOException {
+            if(interpolate) throw new IOException("Image interpolation unavailable");
+            pixels(width,height,argb);
+        }
+
+        default void shade(Gradient gradient) throws IOException {
+            throw new IOException("Gradient shading unavailable");
+        }
     }
 }

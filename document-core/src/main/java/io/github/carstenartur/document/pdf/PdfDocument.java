@@ -11,6 +11,7 @@ import java.util.*;
 public final class PdfDocument implements Page.Sink {
     private static final int MAX_OBJECTS = 500000;
     private final PdfObjects objects;
+    final boolean archival;
     private boolean finished;
     private final PdfFont font;
     private final IdentityHashMap<Object, Integer> photos = new IdentityHashMap<>();
@@ -30,6 +31,7 @@ public final class PdfDocument implements Page.Sink {
     public PdfDocument(OutputStream output, byte[] fontData, byte[] profile, byte[] id, long limit)
             throws IOException {
         font = fontData == null ? null : new PdfFont(fontData);
+        archival = profile != null;
         objects = new PdfObjects(output, profile, id, limit, MAX_OBJECTS, false);
     }
 

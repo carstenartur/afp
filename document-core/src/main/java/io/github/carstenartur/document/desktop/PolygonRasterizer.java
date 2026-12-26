@@ -5,301 +5,44 @@ import java.awt.geom.PathIterator;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.awt.image.SinglePixelPackedSampleModel;
-import java.util.Arrays;
+import io.github.carstenartur.document.raster.ScanConverter;
 
-/** Bounded, four-by-four scan conversion for solid straight-edged marks.
- * Complete validation precedes any writes, so unsupported geometry can fall back. */
-public class PolygonRasterizer {
-    public static class Window {
-        protected int top,bottom,left,right;
-        public void reset(int width,int height){ top=left=0; bottom=height; right=width; }
-        public boolean row(int row){ return true; }
-    }
-
-    private static final int LIMIT=64;
-    private final double[] x=new double[LIMIT],y=new double[LIMIT],cross=new double[LIMIT],point=new double[6];
-    private final int[] direction=new int[LIMIT],previous=new int[LIMIT];
-    private final int[] ordered=new int[LIMIT],active=new int[LIMIT];
-    private int cursor,live;
-    private final DataBufferInt buffer;
-    private int[] data;
-    private final int opaque;
-    protected final Window window;
-    protected final int width,height,offset,stride;
-    protected final double scale,tx,ty;
-    private int[] coverage=new int[0];
-
+/** Desktop storage and path adapters for the portable scan converter. */
+public class PolygonRasterizer extends ScanConverter {
     public PolygonRasterizer(BufferedImage image,double scale,double left,double top){
         this(image,scale,left,top,new Window());
     }
 
     protected PolygonRasterizer(BufferedImage image,double scale,double left,double top,Window window){
+        super(storage(image),image.getWidth(),image.getHeight(),
+                ((SinglePixelPackedSampleModel)image.getSampleModel()).getScanlineStride(),
+                offset(image),scale,left,top,image.getType()==BufferedImage.TYPE_INT_RGB,window);
+    }
+
+    private static java.util.function.Supplier<int[]> storage(BufferedImage image){
         if (image.getType()!=BufferedImage.TYPE_INT_RGB && image.getType()!=BufferedImage.TYPE_INT_ARGB)
             throw new IllegalArgumentException("Expected RGB or straight ARGB");
-        if (!(scale>0) || !Double.isFinite(scale) || !Double.isFinite(left) || !Double.isFinite(top))
-            throw new IllegalArgumentException("Invalid viewport");
-        opaque=image.getType()==BufferedImage.TYPE_INT_RGB ? 0xff000000 : 0;
-        this.window=window;
-        this.scale=scale;tx=-left*scale;ty=top*scale;
-        width=image.getWidth();height=image.getHeight();
+        return ((DataBufferInt)image.getRaster().getDataBuffer())::getData;
+    }
+
+    private static int offset(BufferedImage image){
         var raster=image.getRaster();
-        buffer=(DataBufferInt)raster.getDataBuffer();
         var model=(SinglePixelPackedSampleModel)raster.getSampleModel();
-        window.reset(width,height);
-        stride=model.getScanlineStride();
-        offset=buffer.getOffset()+model.getOffset(-raster.getSampleModelTranslateX(),-raster.getSampleModelTranslateY());
+        return raster.getDataBuffer().getOffset()+model.getOffset(
+                -raster.getSampleModelTranslateX(),-raster.getSampleModelTranslateY());
     }
 
-    private boolean sameVertex(int i,int j){
-        return Double.compare(x[i]+0.0,x[j]+0.0)==0&&Double.compare(y[i]+0.0,y[j]+0.0)==0;
+    private record Iterator(PathIterator path) implements Segments {
+        public boolean isDone(){return path.isDone();}
+        public void next(){path.next();}
+        public int currentSegment(double[] point){return path.currentSegment(point);}
     }
 
-    private int vertices(java.awt.Shape path,double dx,double dy){
-        var it=path.getPathIterator(null);
-        int n=0;
-        while(!it.isDone()){
-            int kind=it.currentSegment(point);
-            it.next();
-            if(kind==PathIterator.SEG_CLOSE){
-                if(!it.isDone())return 0;
-                break;
-            }
-            if(n==LIMIT||kind!=(n==0?PathIterator.SEG_MOVETO:PathIterator.SEG_LINETO))return 0;
-            x[n]=point[0]*scale+tx+dx;y[n]=ty-point[1]*scale+dy;
-            if(n==0||!sameVertex(n,n-1))n++;
-        }
-        if(n>1&&sameVertex(n-1,0))n--;
-        return n;
-    }
-
-    // Each contour closes on itself. Crossings are sorted together so holes
-    // and overlapping contours obey the original winding rule.
     public boolean fill(Path2D.Double path,int rgb){
-        int n=0,start=-1;
-        boolean curved=false;
-        for(var it=path.getPathIterator(null);!it.isDone();it.next()){
-            int kind=it.currentSegment(point);
-            if(kind==PathIterator.SEG_CLOSE){
-                if(start<0||n-start<3)return false;
-                previous[start]=n-1;
-                start=-1;
-                continue;
-            }
-            if(n>=LIMIT)return false;
-            if(kind==PathIterator.SEG_MOVETO){
-                if(start>=0){
-                    if(curved||n-start<3)return false;
-                    previous[start]=n-1;
-                }
-                start=n;
-            }else if(start<0)return false;
-            else if(kind==PathIterator.SEG_CUBICTO){
-                curved=true;
-                n=cubic(n,x[n-1],y[n-1],point[0]*scale+tx,ty-point[1]*scale,
-                        point[2]*scale+tx,ty-point[3]*scale,point[4]*scale+tx,ty-point[5]*scale,0);
-                if(n<0)return false;
-                continue;
-            }else if(kind!=PathIterator.SEG_LINETO)return false;
-            x[n]=point[0]*scale+tx;y[n]=ty-point[1]*scale;
-            if(n!=start&&sameVertex(n,n-1))continue;
-            previous[n]=n-1;
-            n++;
-        }
-        if(start>=0){
-            if(curved||n-start<3)return false;
-            previous[start]=n-1;
-        }
-        return n>=3&&paint(n,path.getWindingRule()==PathIterator.WIND_EVEN_ODD,rgb,false);
+        return fill(new Iterator(path.getPathIterator(null)),path.getWindingRule()==PathIterator.WIND_EVEN_ODD,rgb);
     }
 
-    // De Casteljau subdivision in device space. Never accept a coarser
-    // approximation just because the depth or vertex budget is exhausted.
-    private int cubic(int n,double ax,double ay,double bx,double by,double cx,double cy,double dx,double dy,int depth){
-        if(n>=LIMIT)return -1;
-        if(java.awt.geom.CubicCurve2D.getFlatnessSq(ax,ay,bx,by,cx,cy,dx,dy)<=1.0/256){
-            x[n]=dx;y[n]=dy;previous[n]=n-1;
-            return n+1;
-        }
-        if(depth>=8)return -1;
-        double ex=(ax+bx)*.5,ey=(ay+by)*.5,fx=(bx+cx)*.5,fy=(by+cy)*.5;
-        double gx=(cx+dx)*.5,gy=(cy+dy)*.5,hx=(ex+fx)*.5,hy=(ey+fy)*.5;
-        double ix=(fx+gx)*.5,iy=(fy+gy)*.5,mx=(hx+ix)*.5,my=(hy+iy)*.5;
-        int next=cubic(n,ax,ay,ex,ey,hx,hy,mx,my,depth+1);
-        return next<0?-1:cubic(next,mx,my,ix,iy,gx,gy,dx,dy,depth+1);
-    }
-
-    /** In small previews count touched subpixels, including shallow edges.
-     * Only triangles and convex quads have a single guaranteed interval. */
     public boolean sampled(java.awt.Shape path,double dx,double dy,int rgb){
-        int n=vertices(path,dx,dy);
-        if(n<3||n>4)return false;
-        int sign=0;
-        for(int i=0;i<n;i++){
-            int j=(i+1)%n,k=(i+2)%n;
-            double turn=(x[j]-x[i])*(y[k]-y[j])-(y[j]-y[i])*(x[k]-x[j]);
-            if(turn==0)continue;
-            int side=turn>0?1:-1;
-            if(sign!=0&&sign!=side)return false;
-            sign=side;
-        }
-        return sign!=0&&paint(n,false,rgb,true);
-    }
-
-    public boolean line(double x0,double y0,double x1,double y1,double thickness,
-                        boolean clipped,boolean square,int rgb){
-        double ax=x0*scale+tx,ay=ty-y0*scale;
-        double bx=x1*scale+tx,by=ty-y1*scale;
-        double dx=bx-ax,dy=by-ay,length=Math.hypot(dx,dy);
-        if(!(length>0))return false;
-        double half=Math.max(0.25,thickness*scale)*0.5;
-        // Quarter-pixel ties can change the darkness of a thin axis by a full sample.
-        if(clipped&&half<1.5&&(dx==0||dy==0))return false;
-        double u=dx/length*half,v=dy/length*half;
-        if(square){ax-=u;ay-=v;bx+=u;by+=v;}
-        x[0]=ax-v;y[0]=ay+u;x[1]=bx-v;y[1]=by+u;
-        x[2]=bx+v;y[2]=by-u;x[3]=ax+v;y[3]=ay-u;
-        previous[0]=3;previous[1]=0;previous[2]=1;previous[3]=2;
-        return paint(4,false,rgb,false);
-    }
-
-    private boolean paint(int n,boolean evenOdd,int rgb,boolean sampled){
-        double low=Double.POSITIVE_INFINITY,high=Double.NEGATIVE_INFINITY;
-        for(int i=0;i<n;i++){
-            if(!(Math.abs(x[i])<1e7&&Math.abs(y[i])<1e7))return false;
-            low=Math.min(low,y[i]);high=Math.max(high,y[i]);
-        }
-        // A very thin filled mark can fall between all four sample centres.
-        if(!sampled&&high-low<.25)return false;
-        int first=Math.max(window.top,(int)Math.floor(low)),end=Math.min(window.bottom,(int)Math.ceil(high));
-        if(first>=end)return true;
-        if(width>65536||(long)n*n*(end-first)>32_000_000L)return false;
-        if(coverage.length==0){
-            coverage=new int[width];
-            data=buffer.getData();
-        }
-        boolean sweep=!sampled&&n>=12&&end-first>=8;
-        if(sweep)sortEdges(n);
-        for(int row=first;row<end;row++){
-            if(!window.row(row))continue;
-            int left=width,right=0;
-            for(int sub=0;sub<4;sub++){
-                double sample=row+(sub+.5)*.25;
-                int count=sampled?band(n,row+sub*.25):intersections(sweep?advance(n,sample):n,sample,sweep);
-                int winding=0,start=0,last=window.left*4;
-                for(int k=0;k<count;k++){
-                    int before=winding;
-                    winding=(sampled||evenOdd)?winding^1:winding+direction[k];
-                    if(before==0)start=k;
-                    if(winding!=0||cross[k]<=cross[start])continue;
-                    int a=Math.max(last,(int)Math.floor(cross[start]*4));
-                    int b=Math.min(window.right*4,(int)Math.ceil(cross[k]*4));
-                    if(a>=b)continue;
-                    last=b;
-                    left=Math.min(left,a>>2);right=Math.max(right,(b+3)>>2);
-                    int firstPixel=a>>2,lastPixel=(b-1)>>2;
-                    if(firstPixel==lastPixel)coverage[firstPixel]+=b-a;
-                    else{
-                        coverage[firstPixel]+=4-(a&3);
-                        for(int i=firstPixel+1;i<lastPixel;i++)coverage[i]+=4;
-                        coverage[lastPixel]+=1+((b-1)&3);
-                    }
-                }
-            }
-            int base=offset+row*stride;
-            for(int i=left;i<right;i++){
-                int hits=coverage[i];
-                if(hits==0)continue;
-                coverage[i]=0;
-                if(hits==16){
-                    int j=i+1;
-                    while(j<right&&coverage[j]==16)j++;
-                    Arrays.fill(data,base+i,base+j,rgb);
-                    Arrays.fill(coverage,i,j,0);
-                    i=j-1;
-                }else data[base+i]=over(data[base+i]|opaque,rgb,sampled?opacity(hits):(hits*255+8)/16);
-            }
-        }
-        return true;
-    }
-
-    // Project the part of each edge inside a quarter-pixel band onto x.
-    private int band(int n,double top){
-        double low=Double.POSITIVE_INFINITY,high=Double.NEGATIVE_INFINITY;
-        for(int i=0,j=n-1;i<n;j=i++){
-            int a=y[i]<y[j]?i:j,b=a==i?j:i;
-            if(y[b]<=top||y[a]>=top+.25||y[b]<=y[a])continue;
-            double slope=(x[b]-x[a])/(y[b]-y[a]);
-            double u=y[a]>=top?x[a]:x[a]+slope*(top-y[a]);
-            double v=y[b]<=top+.25?x[b]:x[a]+slope*(top+.25-y[a]);
-            low=Math.min(low,Math.min(u,v));high=Math.max(high,Math.max(u,v));
-        }
-        if(!(low<high))return 0;
-        cross[0]=low;cross[1]=high;
-        return 2;
-    }
-
-    // Complex contours often have only two crossings per scan line. Retire
-    // finished edges and evaluate x using the original equation to avoid drift.
-    private void sortEdges(int n){
-        cursor=live=0;
-        for(int i=0;i<n;i++){
-            int k=i;
-            double low=Math.min(y[i],y[previous[i]]);
-            while(k>0){
-                int j=ordered[k-1];
-                if(Math.min(y[j],y[previous[j]])<=low)break;
-                ordered[k--]=j;
-            }
-            ordered[k]=i;
-        }
-    }
-
-    private int advance(int n,double sample){
-        while(cursor<n){
-            int i=ordered[cursor];
-            if(Math.min(y[i],y[previous[i]])>sample)break;
-            active[live++]=i;
-            cursor++;
-        }
-        int keep=0;
-        for(int k=0;k<live;k++){
-            int i=active[k];
-            if(Math.max(y[i],y[previous[i]])>sample)active[keep++]=i;
-        }
-        live=keep;
-        return keep;
-    }
-
-    // Half-open edges count shared vertices exactly once. Sort crossings
-    // together with their direction for nonzero winding and self-intersections.
-    private int intersections(int n,double sample,boolean sweep){
-        int count=0;
-        for(int edge=0;edge<n;edge++){
-            int i=sweep?active[edge]:edge,j=previous[i];
-            if(!sweep&&(y[j]>sample)==(y[i]>sample))continue;
-            double at=x[j]+(sample-y[j])*(x[i]-x[j])/(y[i]-y[j]);
-            int k=count++;
-            while(k>0&&cross[k-1]>at){
-                cross[k]=cross[k-1];direction[k]=direction[k-1];k--;
-            }
-            cross[k]=at;direction[k]=y[i]>y[j]?1:-1;
-        }
-        return count;
-    }
-
-    public static int opacity(int count){
-        return Math.min(255,(count>8?count-1:count)*17+(count>=8?1:0));
-    }
-
-    private static int over(int dst,int src,int alpha){
-        int old=dst>>>24;
-        if(old==0)return alpha<<24|(src&0xffffff);
-        int back=old*(255-alpha),front=alpha*255,total=back+front;
-        int result=((total+127)/255)<<24;
-        for(int shift=0;shift<=16;shift+=8){
-            int sum=((src>>>shift)&255)*front+((dst>>>shift)&255)*back;
-            result|=((sum+total/2)/total)<<shift;
-        }
-        return result;
+        return sampled(new Iterator(path.getPathIterator(null)),dx,dy,rgb);
     }
 }

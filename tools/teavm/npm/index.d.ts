@@ -1,5 +1,7 @@
 export interface AfpPreview {
   readonly pageCount: number
+  /** Shared rasterizer with print SVG fallback unless strict is set. */
+  raster(number: number, width: number, height: number, options?: {strict?: boolean}): Promise<ImageData>
   /** One-based. Keep the handle open while displaying this SVG. */
   page(number: number): Promise<SVGSVGElement>
   /** Inclusive one-based range. Renders only when the consumer asks for another page. */

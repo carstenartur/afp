@@ -1,0 +1,44 @@
+"""Render a 300 dpi PTOCA rule into a one-pixel-per-source-unit target."""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
+import os
+from threading import Thread
+from playwright.sync_api import sync_playwright
+
+
+def field(tag,data=b''):
+    return b'\x5a'+(8+len(data)).to_bytes(2,'big')+bytes.fromhex(tag)+bytes(3)+data
+
+
+rule=bytes.fromhex('2bd304c7000a04d3001407e40064000a00')
+doc=(field('d3a8a8')+field('d3a8af')+field('d3a8c9')+
+     field('d3a6af',bytes.fromhex('00000bb80bb80000c8000064000000'))+
+     field('d3a9c9')+field('d3a89b')+field('d3ee9b',rule)+field('d3a99b')+
+     field('d3a9af')+field('d3a9a8'))
+handler=partial(SimpleHTTPRequestHandler,directory='target/consumer')
+with ThreadingHTTPServer(('127.0.0.1',0),handler) as server,sync_playwright() as pw:
+    Thread(target=server.serve_forever,daemon=True).start()
+    browser=pw.chromium.launch(executable_path=os.getenv('CHROME_BIN'))
+    page=browser.new_page()
+    page.goto('http://127.0.0.1:%d/'%server.server_port)
+    result=page.evaluate("""async bytes=>{
+        const {openAfp}=await import('./index.mjs')
+        const doc=await openAfp(new Blob([new Uint8Array(bytes)]))
+        try {
+            const image=await doc.raster(1,200,100,{strict:true})
+            if(!(image instanceof ImageData))throw Error('Missing ImageData')
+            for(let y=0;y<100;y++)for(let x=0;x<200;x++){
+                const k=4*(y*200+x)
+                const expected=x>=10&&x<110&&y>=20&&y<30?0:255
+                const pixel=image.data.slice(k,k+4)
+                if(pixel[3]!==255||pixel.slice(0,3).some(c=>c!==expected))
+                    throw Error('Pixel mismatch '+x+' '+y+' '+pixel)
+            }
+            try { await doc.raster(1,3000,3000); return false }
+            catch(e){ if(!(e instanceof RangeError)) throw e }
+            return !!(await doc.page(1)).querySelector('line,path')
+        } finally {doc.close()}
+    }""", list(doc))
+    assert result
+    browser.close()
+    server.shutdown()

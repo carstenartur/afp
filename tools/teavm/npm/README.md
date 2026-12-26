@@ -54,6 +54,21 @@ Portions of this software are copyright © 2025 The FreeType Project (www.freety
 
 Original AFP sources are MIT licensed. Retain LICENSE, NOTICE and licenses/ with redistributed bundles. See [the browser guide](https://github.com/carstenartur/afp/blob/main/docs/browser-rendering.md).
 
+## Raster pages
+
+Call `const image = await preview.raster(1, 600, 800)` for a white-backed
+ImageData, then use `ctx.putImageData(image, 0, 0)`. The full page is scaled
+to the requested width and height. Choose the page aspect ratio to avoid
+distortion. Dimensions must be integers in 1–16384 with at most four million
+pixels total. The worker uses the shared Java scan converter, local font
+faces and the browser JPEG decoder. Some compound strokes and clips require
+a second pass through the print SVG renderer. Allow blob images for that
+fallback. It can fail if live embedded text cannot be outlined.
+
+Use `preview.raster(1, 600, 800, {strict:true})` to require direct rendering.
+An unsupported operation then rejects the promise. Invalid data and resource
+limits propagate in both modes. Keep the handle open until the promise settles.
+
 ## Print SVG
 
 Call `const xml = await preview.printSvg(1)` before closing the handle. Save the string as UTF-8 SVG, for example with `new Blob([xml], {type:'image/svg+xml'})`. Paths and lines stay vector. Complex COLR glyphs are embedded as PNG at four samples per point, capped at 1024 pixels per em. This avoids browser-specific SVG features when printing through Inkscape or librsvg.

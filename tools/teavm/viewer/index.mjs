@@ -35,6 +35,26 @@ async function probe() {
   } catch { return true }
 }
 
+async function rasterFromSvg(svg,width,height) {
+  svg.setAttribute('width',String(width))
+  svg.setAttribute('height',String(height))
+  svg.setAttribute('preserveAspectRatio','none')
+  const url=URL.createObjectURL(new Blob([serializePrint(svg)],{type:'image/svg+xml'}))
+  try {
+    const image=new Image()
+    image.src=url
+    await image.decode()
+    const canvas=document.createElement('canvas')
+    canvas.width=width
+    canvas.height=height
+    const ctx=canvas.getContext('2d')
+    ctx.fillStyle='white'
+    ctx.fillRect(0,0,width,height)
+    ctx.drawImage(image,0,0,width,height)
+    return ctx.getImageData(0,0,width,height)
+  } finally { URL.revokeObjectURL(url) }
+}
+
 function serializePrint(svg) {
   for (const text of svg.querySelectorAll('text')) {
     if (text.getAttribute('font-family')?.includes('AFPEmbedded'))
@@ -228,7 +248,10 @@ export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, va
         if (!request) return close(new Error('Unexpected page response'))
         try {
           if (data.error) throw new Error(data.error)
-          if (request.message.pdf) request.resolve(data.pdf)
+          if (request.message.raster) {
+            const {width,height}=request.message.raster
+            request.resolve(new ImageData(data.rgba,width,height))
+          } else if (request.message.pdf) request.resolve(data.pdf)
           else request.resolve(pageElement(data.svg, prefix, variationSettings, palette, photos))
         } catch (error) { request.reject(error) }
         pending.delete(data.id)
@@ -249,13 +272,13 @@ export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, va
             faces.map(face => face.family).join(',') + ';base-palette:' + palette + '}'
           document.head.append(style)
         }
-        function render(number, portable, print=false, pdf=null) {
+        function render(number, portable, print=false, pdf=null, raster=null) {
           if (closed) return Promise.reject(new Error('Preview closed'))
           if (!Number.isInteger(number) || number < 1 || number > data.count)
             return Promise.reject(new RangeError('Page out of range'))
           return new Promise((resolvePage, rejectPage) => {
             const id = ++serial
-            const message={id, number, pdf, partners, portable, print, gocaNormalWidthPt, wholePointJpegs}
+            const message={id, number, pdf, raster, partners, portable, print, gocaNormalWidthPt, wholePointJpegs}
             pending.set(id, {message, resolve:resolvePage, reject:rejectPage})
             if (pending.size===1) dispatch()
           })
@@ -263,6 +286,15 @@ export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, va
         resolve({
           pageCount: data.count,
           close: abort,
+          async raster(number,width,height,{strict=false}={}) {
+            if (![width,height].every(x=>Number.isInteger(x)&&x>0&&x<=16384) || width*height>4000000)
+              throw new RangeError('Invalid raster size')
+            try { return await render(number,true,true,null,{width,height}) }
+            catch(error) {
+              if (strict || !error.message.startsWith('Unsupported raster: ')) throw error
+              return rasterFromSvg(await render(number,true,true),width,height)
+            }
+          },
           async page(number) {
             return render(number, await (portableMode ??= probe()))
           },

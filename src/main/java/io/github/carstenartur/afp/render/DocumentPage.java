@@ -47,8 +47,23 @@ public record DocumentPage(PageModel model) implements Page {
                 c.restore();
             }
             case PageModel.Path p -> {
-                if (p.fillStyle() != null)
-                    throw new IOException("Pattern or gradient requires a paint adapter");
+                if (p.fillStyle() instanceof PageModel.Gradient g) {
+                    if (g.spread()!=PageModel.Spread.PAD)
+                        throw new IOException("Repeating gradient requires a pattern");
+                    var stops=new java.util.ArrayList<Page.Stop>();
+                    for(var stop:g.stops()){
+                        int rgb=stop.argb();
+                        if(rgb>>>24!=255)throw new IOException("Gradient alpha requires a soft mask");
+                        stops.add(new Page.Stop(stop.offset(),(rgb>>16&255)/255.,(rgb>>8&255)/255.,(rgb&255)/255.));
+                    }
+                    c.save();
+                    c.clip(shape(p.segments(),Transform.IDENTITY),p.evenOdd());
+                    transform(c,g.transform());
+                    c.shade(new Page.Gradient(g.radial()?List.of(0.,0.,0.,0.,0.,1.):List.of(0.,0.,1.,0.),
+                            stops,true,true));
+                    c.restore();
+                    if(p.strokeArgb()==null)return;
+                } else if (p.fillStyle()!=null)throw new IOException("Pattern requires a paint adapter");
                 var s = p.stroke();
                 int cap =
                         switch (s.cap()) {
@@ -65,7 +80,7 @@ public record DocumentPage(PageModel model) implements Page {
                 c.path(
                         shape(p.segments(), Transform.IDENTITY),
                         p.evenOdd(),
-                        p.fillArgb(),
+                        p.fillStyle()==null?p.fillArgb():null,
                         p.strokeArgb(),
                         new Stroke(p.strokeWidth(), cap, join, 10, s.dash(), 0));
             }

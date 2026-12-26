@@ -1,4 +1,5 @@
 """Opt-in local check after check_pack.py. Pass the afplib samples testdata directory."""
+import base64
 from functools import partial
 from hashlib import sha256
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -37,6 +38,18 @@ def check(page, folder, name, digest):
     count, width, height, lines, runs = result
     assert count == 1 and abs(width-595.2) < .001 and abs(height-841.8) < .001
     assert lines == 4 and [s.strip('\u2066\u2069') for s in runs] == [name.upper()] * 8
+    rgba = page.evaluate("""async () => {
+        const image=await handle.raster(1,1488,2105,{strict:true})
+        const c=document.createElement('canvas')
+        c.width=image.width
+        c.height=image.height
+        c.getContext('2d').putImageData(image,0,0)
+        return c.toDataURL().split(',')[1]
+    }""")
+    raster=Image.open(BytesIO(base64.b64decode(rgba)))
+    decoded=zxingcpp.read_barcodes(raster)
+    assert len(decoded)==1 and decoded[0].format==zxingcpp.BarcodeFormat.DataMatrix
+    assert decoded[0].bytes==data[data.rindex(bytes.fromhex('d3eeeb'))+21:][:34]
     pixels = page.locator('main > svg').screenshot()
     codes = zxingcpp.read_barcodes(Image.open(BytesIO(pixels)))
     assert len(codes) == 1 and codes[0].format == zxingcpp.BarcodeFormat.DataMatrix
