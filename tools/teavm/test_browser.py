@@ -27,7 +27,7 @@ def illustrated():
     return field('d3a8a8') + page('RGB').replace(field('d3a9af'), image*2 + field('d3a9af')) + field('d3a9a8')
 
 
-def foca(outline=False):
+def foca(outline=False, double=False, short=False, sections=False):
     def name(s):
         return s.encode('cp500')
 
@@ -36,9 +36,12 @@ def foca(outline=False):
                 + fields + field('d3a9ce', name(label)))
 
     glyph = name('GLYPH001')
+    code = b'BA' if double else b'A'
+    content = b'AABA' if sections else code*2
+    if short: content = content[:-1]
     cp = resource('TESTPAGE', 0x41,
-                  field('d3a887', name('TESTPAGE')) + field('d3a687', bytes(32)+bytes.fromhex('00080000000100000000'))
-                  + field('d3a787', glyph + bytes.fromhex('800a004088')) + field('d38c87', glyph + b'\x00A')
+                  field('d3a887', name('TESTPAGE')) + field('d3a687', bytes(32)+bytes.fromhex('00080000000100000000')+(bytes.fromhex('6200') if double else b''))
+                  + field('d3a787', glyph + bytes.fromhex('800b404088' if double else '800a004088')) + field('d38c87', glyph + bytes(1) + code)
                   + field('d3a987', name('TESTPAGE')))
     strike = resource('TESTFONT', 0x40,
                       field('d3a889', name('TESTFONT')) + field('d3a689', bytes(80))
@@ -63,13 +66,14 @@ def foca(outline=False):
                           + field('d38c89', glyph+bytes.fromhex('02ee')) + field('d3ab89', names)
                           + b''.join(field('d3ee89', data[i:i+8192]) for i in range(0,len(data),8192))
                           + field('d3a989', name('TESTFONT')))
+    pairs = b''.join(name('TESTFONTTESTPAGE')+bytes(8)+bytes([section]) for section in ([65,66] if sections else [0]))
     alias = resource('TESTNAME', 0x42,
                      field('d3a88a', name('TESTNAME')) + field('d3a78a', bytes([25, 1]))
-                     + field('d38c8a', name('TESTFONTTESTPAGE')+bytes(9)) + field('d3a98a', name('TESTNAME')))
+                     + field('d38c8a', pairs) + field('d3a98a', name('TESTNAME')))
     mapping = field('d3ab8a', bytes.fromhex('00120c028400')+name('TESTNAME')+bytes.fromhex('04240502'))
     start = page('A').split(field('d3a89b'))[0].replace(field('d3a9c9'), mapping+field('d3a9c9'))
     return (field('d3a8c6', name('RESGROUP')) + cp + alias + strike + field('d3a9c6', name('RESGROUP'))
-            + field('d3a8a8') + start + field('d3a89b') + field('d3ee9b', bytes.fromhex('2bd304c7006404d300c803f10204da4141'))
+            + field('d3a8a8') + start + field('d3a89b') + field('d3ee9b', bytes.fromhex('2bd304c7006404d300c803f102')+bytes([len(content)+2,218])+content)
             + field('d3a99b') + field('d3a9af') + field('d3a9a8'))
 
 
@@ -128,7 +132,7 @@ def glc(font, bad, glyph):
     return chain(oid)+chain(b'')
 
 
-def unicode_file(restricted=False, collection=False, angle=0, explicit=False, bad=False, custom=None):
+def unicode_file(restricted=False, collection=False, angle=0, explicit=False, bad=False, custom=None, glyph=1):
     # Installed test font only. No font files are copied into the package.
     font = bytearray(Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf').read_bytes())
     if custom is not None: font = custom
@@ -166,7 +170,7 @@ def unicode_file(restricted=False, collection=False, angle=0, explicit=False, ba
         return bytes.fromhex('2bd3106a0100') + len(data).to_bytes(2,'big') + bytes.fromhex('00000501') + bytes(6) + data
     text = field('d3ee9b', bytes.fromhex('2bd304c7009604d3012c03f001') + uct('سل')) + field('d3ee9b', uct('ام'))
     if explicit or angle or custom:
-        run = glc(font,bad,1 if custom else 36) if explicit else uct('AA')
+        run = glc(font,bad,glyph if custom else 36) if explicit else uct('AA')
         controls = bytes.fromhex('2bd304c7009604d3012c03f001') + run
         text = field('d3ee9b', controls[:22]) + field('d3ee9b', controls[22:])
     if collection:
@@ -283,14 +287,21 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
             ctx.drawImage(img, 0, 0)
             return ctx.getImageData(0,0,2,1).data.join(',') === '0,0,0,255,0,0,0,0'
         }''')
-        load(foca(True), 'Page 1 of 1')
-        expect(tab.locator('image')).to_have_count(2)
-        assert tab.evaluate("Number(document.querySelector('image').getAttribute('width')) > 10")
+        load(foca(double=True,short=True), 'Truncated double-byte')
+        for fixture in [foca(sections=True), foca(double=True)]:
+            load(fixture, 'Page 1 of 1')
+            expect(tab.locator('image')).to_have_count(2)
+        for fixture in [foca(True), foca(True,True)]:
+            load(fixture, 'Page 1 of 1')
+            expect(tab.locator('path')).to_have_count(2)
+            expect(tab.locator('image')).to_have_count(0)
+            assert tab.evaluate("document.querySelector('path').getBBox().width > 10")
         load(unicode_file(explicit=True, bad=True), 'GLC font identifier')
         load(unicode_file(explicit=True), 'Page 1 of 1')
-        expect(tab.locator('image')).to_have_count(2)
+        expect(tab.locator('path')).to_have_count(2)
+        expect(tab.locator('image')).to_have_count(0)
         assert tab.evaluate('''() => {
-            const [a,b] = [...document.querySelectorAll('image')].map(e=>e.ownerSVGElement.getCTM().inverse().multiply(e.getCTM()))
+            const [a,b] = [...document.querySelectorAll('path')].map(e=>e.ownerSVGElement.getCTM().inverse().multiply(e.getCTM()))
             return Math.abs(b.e-a.e-24) < 0.1 && a.f===b.f
         }''')
         for angle in [90,270]:
@@ -316,12 +327,12 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
                         if (text) {
                             results.push([text.getComputedTextLength(),getComputedStyle(text).fontPalette])
                         } else {
-                            const img = new Image()
-                            img.src = svg.querySelector('image').getAttribute('href')
-                            await img.decode()
+                            const path = svg.querySelector('path')
                             const ctx = document.createElement('canvas').getContext('2d')
-                            ctx.drawImage(img,0,0)
-                            results.push([img.width,...ctx.getImageData(img.width-4,5,1,1).data])
+                            ctx.translate(0,20)
+                            ctx.fillStyle = path.getAttribute('fill')
+                            ctx.fill(new Path2D(path.getAttribute('d')))
+                            results.push([path.getBBox().width,...ctx.getImageData(3,10,1,1).data])
                         }
                     } finally { svg.remove(); handle.close() }
                 }
@@ -333,6 +344,34 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
                 assert first[1:] == [255,0,0,255] and second[1:] == [0,255,0,255], results
             else:
                 assert second[1].startswith('--afp'), results
+        load(unicode_file(custom=Path('target/solid.ttf').read_bytes(),explicit=True),'Page 1 of 1')
+        expect(tab.locator('path')).to_have_count(2)
+        expect(tab.locator('path').first).to_have_attribute('fill','#0000ff')
+        expect(tab.locator('image')).to_have_count(0)
+        for font, glyph in [('gradients',1),('gradients',2),('paint',1),('paint',2),('clip',1)]:
+            load(unicode_file(custom=Path('target/'+font+'.ttf').read_bytes(),explicit=True,glyph=glyph),'Page 1 of 1')
+            expect(tab.locator('image')).to_have_count(2)
+            samples = tab.evaluate('''async () => {
+                const img = new Image()
+                img.src = document.querySelector('image').getAttribute('href')
+                await img.decode()
+                const ctx = document.createElement('canvas').getContext('2d')
+                ctx.drawImage(img,0,0)
+                return [[3,25],[14,25],[25,25],[3,5]].map(([x,y])=>[...ctx.getImageData(x,y,1,1).data])
+            }''')
+            left, center, right, upper = samples
+            if font=='clip':
+                assert left[3]==0 and center[3]==255 and right[3]==0, samples
+                continue
+            assert all(p[3]==255 for p in samples), samples
+            if font=='gradients' and glyph==1:
+                assert left[0]>210 and right[2]>210, samples
+            elif font=='gradients':
+                assert center[0]>220 and left[2]>150, samples
+            elif glyph==1:
+                assert abs(right[2]-left[2])>100, samples
+            else:
+                assert left[0]<5 and upper[0]>210 and right[2]>210, samples
         load(compressed(True), 'Invalid JPEG')
         load(compressed(), 'Page 1 of 1')
         expect(tab.locator('image')).to_have_count(4)

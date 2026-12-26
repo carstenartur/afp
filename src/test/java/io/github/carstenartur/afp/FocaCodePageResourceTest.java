@@ -27,4 +27,25 @@ class FocaCodePageResourceTest {
         assertEquals(128, resource.lookup(65).orElseThrow().usageFlags());
         assertTrue(resource.lookup(66).isEmpty());
     }
+
+    @Test void preservesHighByteAndRejectsShortOrConflictingCodes() throws IOException {
+        var builder=new FocaCodePageResource.Builder();
+        byte[] group=java.util.Arrays.copyOf("GLYPH001".getBytes(Charset.forName("IBM500")),11);
+        byte[] control=java.util.Arrays.copyOf(group,13);
+        control[9]=11;
+        builder.control(control);
+        group[9]=65;
+        group[10]=(byte)255;
+        builder.index(group);
+        group[9]=(byte)254;
+        builder.index(group);
+        assertThrows(IOException.class,()->builder.index(group));
+        var page=builder.finish();
+        assertEquals(2,page.entries().size());
+        assertTrue(page.lookup(0xfeff).isPresent());
+        assertArrayEquals(new int[]{0x41ff,0xfeff},page.codes(new byte[]{65,-1,-2,-1}));
+        assertThrows(IOException.class,()->page.codes(new byte[]{65}));
+        var descriptor=new FocaCodePageDescriptor("",2,0,0,java.util.OptionalInt.of(0x6100));
+        assertThrows(IOException.class,()->descriptor.validateCount(page));
+    }
 }

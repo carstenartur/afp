@@ -1,3 +1,6 @@
+import io.github.carstenartur.afp.render.PageModel;
+import java.util.ArrayList;
+import java.util.List;
 import io.github.carstenartur.afp.PreviewReader;
 import io.github.carstenartur.afp.PreviewIndex;
 import io.github.carstenartur.afp.render.SvgWriter;
@@ -109,27 +112,74 @@ public class Preview {
             @Override public String identifier(byte[] bytes) { return send(null,bytes); }
             @Override public void register(String alias,byte[] bytes) { send(alias,bytes); }
 
-            @Override public io.github.carstenartur.afp.render.PageModel.Image glyph(String alias,int id,String label,
+            @Override public List<PageModel.Mark> glyph(String alias,int id,String label,
                     double size,boolean vertical,io.github.carstenartur.afp.model.DocumentBudget budget) throws IOException {
                 int pixels=Math.min(1024,(int)Math.ceil(size*4));
                 double scale=size/pixels;
                 var data=painter.paint(alias,id,label,pixels,vertical);
                 if (data==null || data.getLength()<8) throw new IOException("Invalid or restricted glyph");
                 int w=data.get(0)*256+data.get(1),h=data.get(2)*256+data.get(3);
-                if (w==0 || h==0) return null;
+                if (w==65535) return outlines(data,size,budget);
+                if (w==0 || h==0) return List.of();
                 int left=(short)(data.get(4)*256+data.get(5)),top=(short)(data.get(6)*256+data.get(7));
                 budget.reserveRaster(w,h);
                 if (data.getLength()!=8+4*w*h) throw new IOException("Invalid glyph pixels");
                 int[] argb=new int[w*h];
                 for (int i=0,p=8;i<argb.length;i++,p+=4)
                     argb[i]=(data.get(p)<<24)|(data.get(p+1)<<16)|(data.get(p+2)<<8)|data.get(p+3);
-                return new io.github.carstenartur.afp.render.PageModel.Image(left*scale,top*scale,w*scale,h*scale,w,h,argb);
+                return List.of(new PageModel.Image(left*scale,top*scale,w*scale,h*scale,w,h,argb));
             }
             @Override public double measure(String alias,double size,String run) {
                 return alias.startsWith("Vertical")?vertical(alias.substring(8),size,run):measure.width(alias,size,run);
             }
         },Preview::jpeg);
         return index.count();
+    }
+
+    // The worker sends only numeric commands. No font-provided markup crosses this boundary.
+    private static List<PageModel.Mark> outlines(Uint8Array data,double size,
+            io.github.carstenartur.afp.model.DocumentBudget budget) throws IOException {
+        if (data.getLength()%4!=0 || data.getLength()<20) throw new IOException("Invalid outline length");
+        var words=new int[data.getLength()/4];
+        for (int i=0,p=0;i<words.length;i++,p+=4)
+            words[i]=data.get(p)|(data.get(p+1)<<8)|(data.get(p+2)<<16)|(data.get(p+3)<<24);
+        if (words[1]<=0 || words[4]!=-1) throw new IOException("Invalid outline header");
+        double k=size/words[1];
+        var marks=new ArrayList<PageModel.Mark>();
+        double[] xy=new double[6];
+        for (int p=5;p<words.length;) {
+            int color=words[p++];
+            var segments=new ArrayList<PageModel.Segment>();
+            while (true) {
+                if (p>=words.length) throw new IOException("Unterminated contour");
+                int op=words[p++];
+                if (op==0) break;
+                int count=switch (op) {
+                    case 1,2 -> 2;
+                    case 3 -> 4;
+                    case 4 -> 6;
+                    default -> throw new IOException("Invalid outline command");
+                };
+                if (words.length-p<count) throw new IOException("Truncated outline");
+                for (int j=0;j<count;j+=2) {
+                    xy[j]=(words[2]+(double)words[p++])*k;
+                    xy[j+1]=(words[3]-(double)words[p++])*k;
+                }
+                if (op==1 && !segments.isEmpty()) segments.add(new PageModel.Close());
+                segments.add(switch (op) {
+                    case 1 -> new PageModel.Move(xy[0],xy[1]);
+                    case 2 -> new PageModel.To(xy[0],xy[1]);
+                    case 3 -> new PageModel.Quad(xy[0],xy[1],xy[2],xy[3]);
+                    default -> new PageModel.Cubic(xy[0],xy[1],xy[2],xy[3],xy[4],xy[5]);
+                });
+            }
+            if (!segments.isEmpty()) {
+                segments.add(new PageModel.Close());
+                budget.reserveOutlineSegments(segments.size());
+                marks.add(new PageModel.Path(segments,color,null,1));
+            }
+        }
+        return marks;
     }
 
     private static String render(int number,String codePage) throws IOException {

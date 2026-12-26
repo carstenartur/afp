@@ -9,7 +9,7 @@ final class InlineFonts {
     private final DocumentBudget budget;
     private final Map<String,byte[]> sets=new HashMap<>();
     private final Map<String,FocaRasterFont.NamedPage> pages=new HashMap<>();
-    private final Map<String,String> aliases=new HashMap<>();
+    private final Map<String,Map<Integer,String>> aliases=new HashMap<>();
     private final Map<String,FocaFace> cache=new HashMap<>();
     private ByteArrayOutputStream data;
     private String name;
@@ -61,10 +61,18 @@ final class InlineFonts {
             if (!Arrays.equals(StructuredField.read(in).body(),new byte[]{25,1}))
                 throw new IOException("Unsupported coded font control");
             byte[] b=StructuredField.read(in).body();
-            if (b.length!=25) throw new IOException("Unsupported coded font index");
-            for (int i=16;i<25;i++) if (b[i]!=0) throw new IOException("Unsupported scaling or section");
-            String pair=FocaRasterFont.name(b,0)+"/"+FocaRasterFont.name(b,8);
-            if (aliases.putIfAbsent(name,pair)!=null) throw new IOException("Duplicate coded font");
+            if (b.length==0 || b.length%25!=0 || b.length>190*25) throw new IOException("Invalid coded font index");
+            var sections=new LinkedHashMap<Integer,String>();
+            int previous=-1;
+            for (int p=0;p<b.length;p+=25) {
+                for (int i=16;i<24;i++) if (b[p+i]!=0) throw new IOException("Unsupported coded font scaling");
+                int section=b[p+24]&255;
+                if (section<=previous || section==0 && b.length!=25 || section!=0 && (section<65 || section>254))
+                    throw new IOException("Invalid coded font section");
+                sections.put(section,FocaRasterFont.name(b,p)+"/"+FocaRasterFont.name(b,p+8));
+                previous=section;
+            }
+            if (aliases.putIfAbsent(name,sections)!=null) throw new IOException("Duplicate coded font");
         } else if (begin==0xd3a887) {
             var cp=FocaRasterFont.page(new Bytes(bytes));
             if (pages.putIfAbsent(name,cp)!=null) throw new IOException("Duplicate code page");
@@ -72,14 +80,44 @@ final class InlineFonts {
     }
 
     FocaFace resolve(String key) throws IOException {
-        String pair=aliases.getOrDefault(key,key);
+        var sections=aliases.get(key);
+        if (sections==null) return pair(key,false);
+        if (sections.containsKey(0)) return pair(sections.get(0),true);
+        var faces=new HashMap<Integer,FocaFace>();
+        for (var entry:sections.entrySet()) {
+            var face=pair(entry.getValue(),true);
+            if (!(face instanceof FocaRasterFont)) throw new IOException("Expected sectioned raster font");
+            faces.put(entry.getKey(),face);
+        }
+        return new Sections(faces);
+    }
+
+    private record Sections(Map<Integer,FocaFace> faces) implements FocaFace {
+        @Override public FocaFace atRotation(int angle) throws IOException {
+            var rotated=new HashMap<Integer,FocaFace>();
+            for (var e:faces.entrySet()) rotated.put(e.getKey(),e.getValue().atRotation(angle));
+            return new Sections(rotated);
+        }
+
+        @Override public int[] codes(byte[] data) throws IOException {
+            return FocaCodePageResource.decode(data,2);
+        }
+
+        @Override public Glyph resolve(int code,Double space) throws IOException {
+            var face=faces.get(code>>>8);
+            if (face==null) throw new IOException("Unknown FOCA section");
+            return face.resolve(face.doubleByte()?code:code&255,space);
+        }
+    }
+
+    private FocaFace pair(String pair,boolean required) throws IOException {
         int slash=pair.indexOf('/');
         if (slash<0) return null;
         if (cache.containsKey(pair)) return cache.get(pair);
         String set=pair.substring(0,slash), page=pair.substring(slash+1);
         byte[] font=sets.get(set);
         var cp=pages.get(page);
-        if (font==null && cp==null && !aliases.containsKey(key)) return null;
+        if (font==null && cp==null && !required) return null;
         if (font==null || cp==null) throw new UnresolvedFontException(pair);
         var input=new Bytes(font);
         StructuredField.read(input);

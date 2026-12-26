@@ -79,6 +79,12 @@ sweep = gradient(PF.PaintSweepGradient, centerX=200, centerY=350, startAngle=0, 
 multiply = dict(Format=PF.PaintComposite, CompositeMode=CompositeMode.MULTIPLY,
                 BackdropPaint=linear, SourcePaint=dict(Format=PF.PaintGlyph, Glyph="front",
                 Paint=dict(Format=PF.PaintSolid, PaletteIndex=1, Alpha=1)))
+solid = clipped(dict(Format=PF.PaintSolid, PaletteIndex=1, Alpha=1))
+font["COLR"] = buildCOLR({"A": solid}, version=1)
+font.save("target/solid.ttf")
+shifted = dict(Format=PF.PaintTranslate, dx=100, dy=0, Paint=linear)
+font["COLR"] = buildCOLR({"A": shifted}, version=1, clipBoxes={"A": (200, 0, 400, 700)})
+font.save("target/clip.ttf")
 for name, first, second in [("gradients", linear, radial), ("paint", sweep, multiply)]:
     font["COLR"] = buildCOLR({"A": first, "B": second}, version=1)
     font.save(f"target/{name}.ttf")

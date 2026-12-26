@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Parsed single-byte resource; usage flags and default glyph are retained, not applied. */
+/** Parsed fixed-width resource; usage flags and default glyph are retained, not applied. */
 public record FocaCodePageResource(FocaCodePageControl control,
                                    Map<Integer, FocaCodePageIndex.Entry> entries) {
     public FocaCodePageResource {
@@ -14,8 +14,23 @@ public record FocaCodePageResource(FocaCodePageControl control,
     }
 
     public Optional<FocaCodePageIndex.Entry> lookup(int code) {
-        if (code < 0 || code > 255) throw new IllegalArgumentException("Invalid code");
+        if (code < 0 || code > (control.groupLength()==11?65535:255)) throw new IllegalArgumentException("Invalid code");
         return Optional.ofNullable(entries.get(code));
+    }
+
+    int[] codes(byte[] data) throws IOException {
+        return decode(data,control.groupLength()-9);
+    }
+
+    static int[] decode(byte[] data,int width) throws IOException {
+        if (data.length%width!=0) throw new IOException("Truncated double-byte FOCA character");
+        int[] values=new int[data.length/width];
+        for (int i=0,p=0;i<values.length;i++) {
+            int code=data[p++]&255;
+            if (width==2) code=(code<<8)|(data[p++]&255);
+            values[i]=code;
+        }
+        return values;
     }
 
     public static final class Builder {

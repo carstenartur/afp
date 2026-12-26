@@ -15,7 +15,9 @@ class FocaCodePageControlTest {
         body[12] = 64;
         assertEquals(new FocaCodePageControl("GLYPH001", 128, 10, 0, 255, 64),
                 FocaCodePageControl.parse(body));
-        for (int format : new int[] {11, 254, 255}) {
+        body[9]=11;
+        assertEquals(11,FocaCodePageControl.parse(body).groupLength());
+        for (int format : new int[] {9, 12, 254, 255}) {
             body[9] = (byte) format;
             assertThrows(IOException.class, () -> FocaCodePageControl.parse(body));
         }

@@ -1,3 +1,5 @@
+import {compose, solidLayers} from './colr.mjs'
+
 // Memory-only WASI reactor. No filesystem, network or process capabilities.
 export async function engine(axes, palette) {
   const response = await fetch(new URL('./fonts.wasm', import.meta.url))
@@ -12,7 +14,7 @@ export async function engine(axes, palette) {
   const ft = instance.exports
   ft._initialize()
   const sources = new Map()
-  let current, failed = false, remaining = 4000000
+  let current, failed = false, remaining = 4000000, work = 32000000
   function copy(bytes) {
     current = null
     const p = ft.allocate(bytes.length)
@@ -58,6 +60,20 @@ export async function engine(axes, palette) {
         const p = ft.label()
         new Uint8Array(ft.memory.buffer, p, 129).set(new TextEncoder().encode(label+'\0'))
       }
+      const ptr = ft.vector(id,vertical,palette)
+      if (!ptr) return null
+      const size = new Int32Array(ft.memory.buffer,ptr,1)[0]
+      const words = new Int32Array(ft.memory.buffer,ptr,size)
+      const layers = solidLayers(words)
+      if (layers) {
+        const result = new Uint8Array(layers.buffer,layers.byteOffset,layers.byteLength).slice()
+        result[0]=result[1]=255
+        return result
+      }
+      if (words[4]!==-2) return compose(words,pixels,(count,leaves)=>{
+        if ((work-=count*leaves)<0) throw new Error('Color paint budget')
+        if ((remaining-=count)<0) throw new Error('Color glyph budget')
+      })
       const p = ft.render(id, vertical)
       if (!p) return null
       const [width,height,x,y,start,pitch,color] = new Int32Array(ft.memory.buffer,p,7)
@@ -81,5 +97,5 @@ export async function engine(axes, palette) {
       return result
     } catch { failed = true; return null }
   }
-  return {register, paint, reset() { remaining = 4000000 }}
+  return {register, paint, reset() { remaining = 4000000; work = 32000000 }}
 }

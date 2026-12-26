@@ -8,6 +8,7 @@ interface FocaFace {
         Glyph(PageModel.Mark mask,double advance) { this(mask,advance,java.util.List.of()); }
         public Glyph { overlays=java.util.List.copyOf(overlays); }
     }
+    default boolean doubleByte() { return false; }
     default int[] codes(byte[] data) throws IOException {
         int[] values=new int[data.length];
         for (int i=0;i<data.length;i++) values[i]=Byte.toUnsignedInt(data[i]);
@@ -26,7 +27,8 @@ interface FocaFace {
         var entry=page.entries().get(code);
         int flags=entry==null ? control.defaultFlags() : entry.usageFlags();
         if ((flags & ~0x60)!=0) throw new IOException("Invalid or unsupported FOCA character: "+code);
-        if (code==control.spaceCode() && (control.useFlags()&8)!=0)
+        int space=control.spaceCode()+(control.groupLength()==11?control.spaceSection()<<8:0);
+        if (code==space && (control.useFlags()&8)!=0)
             return new Glyph(null,(flags&0x20)!=0 ? 0 : variableSpace==null ? spaceAdvance : variableSpace);
         if (flags==0x60) return new Glyph(null,0);
         String id=entry==null ? control.defaultGlyphId() : entry.glyphId();
