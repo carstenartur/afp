@@ -17,7 +17,7 @@ java -cp "target/classes:$(cat target/classpath.txt)" examples/RenderAfp.java
 
 ## Komplexer Text
 
-Mit der optionalen [HarfBuzz-Anbindung](docs/user-guide.md#shape-complex-unicode-text-with-harfbuzz) unterstützt UCT sprachabhängige Glyphen, Ligaturen, Kerning, kombinierende Zeichen und vertikale Schrift. [Variable Schriftachsen und Farbpaletten](docs/user-guide.md#select-variable-axes-and-color-palettes) stehen für UCT, TRN und GLC zur Verfügung. [Mehrfarbige Glyphen](docs/user-guide.md#advanced-color-glyphs) unterstützen auch COLR-v1-Verläufe und Mischmodi, statisches OpenType-SVG sowie PNG-, JPEG-, TIFF- und unkomprimierte Bitmaps. Die [lokale Browservorschau](docs/browser-rendering.md) zeigt AFP-Text und Linien mit TeaVM und einer festen Ersatzschrift. Der Standardmodus verwendet die Textverarbeitung des JDK.
+Mit der optionalen [HarfBuzz-Anbindung](docs/user-guide.md#shape-complex-unicode-text-with-harfbuzz) unterstützt UCT sprachabhängige Glyphen, Ligaturen, Kerning, kombinierende Zeichen und vertikale Schrift. [Variable Schriftachsen und Farbpaletten](docs/user-guide.md#select-variable-axes-and-color-palettes) stehen für UCT, TRN und GLC zur Verfügung. [Mehrfarbige Glyphen](docs/user-guide.md#advanced-color-glyphs) unterstützen auch COLR-v1-Verläufe und Mischmodi, statisches OpenType-SVG sowie PNG-, JPEG-, TIFF- und unkomprimierte Bitmaps. Die [lokale TeaVM-Vorschau](docs/browser-rendering.md) zeigt einzelne Seiten mit eingebetteten Schriften, Unicode-Text und unkomprimierten Bildern. Der Standardmodus verwendet die Textverarbeitung des JDK.
 
 ## Entstehung
 

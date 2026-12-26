@@ -1,0 +1,27 @@
+AFP browser preview
+
+The original AFP code is distributed under the MIT license in LICENSE.
+The generated preview.mjs combines minified, transpiled code from the
+project and the following components. Retain the accompanying notices
+and license texts when distributing this bundle.
+
+ANTLR 4.13.2 Java runtime (BSD-3-Clause)
+https://github.com/antlr/antlr4/tree/4.13.2/runtime/Java
+See licenses/ANTLR.txt.
+
+TeaVM 0.14.1 runtime and class library (Apache-2.0)
+https://github.com/konsoletyper/teavm/tree/0.14.1
+See licenses/Apache-2.0.txt. Upstream NOTICE follows.
+
+This product includes software developed by Alexey Andreev
+(http://teavm.org).
+
+
+This product includes software developed by The Apache Software
+Foundation (http://www.apache.org/).
+
+=============================================================================
+= NOTICE file corresponding to section 4d of the Apache License Version 2.0 =
+=============================================================================
+This product includes software developed by
+Joda.org (http://www.joda.org/).

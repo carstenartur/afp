@@ -20,5 +20,7 @@ jobs:
           java-version: '25'
           cache: maven
       - run: bash tools/teavm/build.sh
+      - run: python3 tools/teavm/check_pack.py
+      - run: sudo apt-get update && sudo apt-get install -y fonts-dejavu-core
       - run: python3 -m pip install playwright==1.51.0
       - run: python3 tools/teavm/test_browser.py

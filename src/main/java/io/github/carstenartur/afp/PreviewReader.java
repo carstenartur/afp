@@ -8,9 +8,13 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import io.github.carstenartur.afp.model.DocumentBudget;
 import java.util.OptionalDouble;
 
-/** Portable diagnostic preview. Every local font maps to one explicit single-byte, fixed-pitch font. */
+/** Portable diagnostic preview. Indexed browser reads can additionally resolve embedded resources. */
 public record PreviewReader(String codePage, double size, double advance) implements DocumentReader {
     public PreviewReader {
         if (codePage.length()!=256 || !Double.isFinite(size) || size<=0 || !Double.isFinite(advance) || advance<=0)
@@ -18,10 +22,17 @@ public record PreviewReader(String codePage, double size, double advance) implem
     }
 
     @Override public void read(InputStream input, PageRenderer receiver) throws IOException {
-        new AfpParser().parse(input,new AfpListener() {
+        read(input,receiver,null);
+    }
+
+    public void read(InputStream input, PageRenderer receiver,PreviewIndex index) throws IOException {
+        var listener=new AfpListener() {
             private final PageEnvironment environment=new PageEnvironment();
             private final List<PageModel.Mark> marks=new ArrayList<>();
             private PreviewText text;
+            private final HashMap<Integer,PreviewIndex.Font> selected=new HashMap<>();
+            private ImageObjectReader image;
+            private DocumentBudget budget;
             private PtxStream stream;
             private int depth,fields,controls;
 
@@ -33,6 +44,8 @@ public record PreviewReader(String codePage, double size, double advance) implem
                 environment.beginPage();
                 marks.clear();
                 controls=0;
+                selected.clear();
+                budget=new DocumentBudget(4_000_000,12_000_000);
             }
             @Override public void field(StructuredField field) {
                 try {
@@ -45,7 +58,7 @@ public record PreviewReader(String codePage, double size, double advance) implem
                         case 0xd3a9c9 -> environment.endEnvironment();
                         case 0xd3a89b -> {
                             if (!environment.ready()) throw new IOException("Missing preview page geometry");
-                            text=new PreviewText(environment.textGeometry());
+                            text=new PreviewText(environment.textGeometry(),index,selected);
                             stream=new PtxStream(text);
                         }
                         case 0xd3ee9b -> {
@@ -60,8 +73,21 @@ public record PreviewReader(String codePage, double size, double advance) implem
                             stream=null;
                             text=null;
                         }
-                        case 0xd3a8fb,0xd3afc3,0xd3a8c6,0xd3abc3 ->
-                            throw new IOException("Images and resource objects require the full renderer");
+                        case 0xd3abc3 -> {
+                            if (index==null) throw new IOException("Missing resource index");
+                            index.map(field.body(),selected);
+                        }
+                        case 0xd3a8fb -> image=PreviewIndex.image(budget);
+                        case 0xd3a9fb -> {
+                            marks.add(image.finish());
+                            image=null;
+                        }
+                        case 0xd3a8c7,0xd3a6c3,0xd3acc3,0xd3a66b,0xd3ac6b,0xd3abfb,0xd3a6fb,0xd3a9c7,0xd3eefb ->
+                            image.field(field);
+                        case 0xd3afc3 -> {
+                            if (index==null || !environment.ready()) throw new IOException("Missing image context");
+                            marks.add(index.include(field.body(),environment.geometry(),budget));
+                        }
                         case 0xd3a8a8,0xd3a9a8,0xd3a8ad,0xd3a9ad,0xd3a8af,0xd3a9af,0xd3ab8a -> { }
                         default -> throw new IOException("Unsupported preview field "+Integer.toHexString(field.identifier()));
                     }
@@ -73,19 +99,52 @@ public record PreviewReader(String codePage, double size, double advance) implem
                 try { receiver.render(new PageModel(geometry.width(),geometry.height(),marks)); }
                 catch (IOException e) { throw new UncheckedIOException(e); }
             }
-        });
+        };
+        var parser=new AfpParser();
+        if (index==null) parser.parse(input,listener);
+        else parser.parsePage(input,listener);
     }
 
     private final class PreviewText extends TextPlacement {
-        PreviewText(PageGeometry geometry) {
+        private final PreviewIndex index;
+        private final java.util.Map<Integer,PreviewIndex.Font> selected;
+        private PreviewIndex.Font active;
+        PreviewText(PageGeometry geometry,PreviewIndex index,java.util.Map<Integer,PreviewIndex.Font> selected) {
             super(geometry.inlineScale(),geometry.baselineScale());
+            this.index=index;
+            this.selected=selected;
             dimensions(geometry.width(),geometry.height());
         }
 
-        @Override public void selectFont(int id) { /* All IDs explicitly share the preview font. */ }
+        @Override public void selectFont(int id) throws IOException {
+            active=selected.get(id);
+            if (active==null && !selected.isEmpty()) throw new IOException("Unresolved Unicode font ID");
+        }
+
+        @Override public void complexText(int flags,int bidi,int glyphs,int alternate,byte[] data) throws IOException {
+            if (bidi==32 && glyphs==32) { transparentData(data); return; }
+            if (glyphs!=1 || (flags&0x60)!=0 || bidi!=2 && bidi!=4 && bidi!=5)
+                throw new IOException("Unsupported preview UCT control");
+            var original=inline;
+            if (data.length!=0) unicode(data,bidi);
+            if ((flags&16)!=0) inline=original;
+        }
+
+        private void unicode(byte[] data,int bidi) throws IOException {
+            if (inline==null || baseline==null) throw new IOException("Missing Unicode position");
+            String run=StandardCharsets.UTF_16BE.newDecoder().decode(ByteBuffer.wrap(data)).toString();
+            String family=active==null?"sans-serif":active.alias();
+            double points=active==null?size:active.size();
+            if (bidi==5) run="\u202b"+run+"\u202c";
+            if (bidi==4) run="\u202a"+run+"\u202c";
+            logicalText(run,family,points,value->OptionalDouble.of(index==null?
+                    value.codePointCount(0,value.length())*advance:
+                    index.measure(new PreviewIndex.Font(family,points),value)));
+        }
 
         @Override public void transparentData(byte[] data) throws IOException {
             if (inline==null || baseline==null) throw new IOException("Missing preview text position");
+            if (active!=null) { unicode(data,2); return; }
             var value=new StringBuilder(data.length);
             for (byte b:data) value.append(codePage.charAt(b&255));
             logicalText(value.toString(),"monospace",size,run->OptionalDouble.of(run.length()*advance));

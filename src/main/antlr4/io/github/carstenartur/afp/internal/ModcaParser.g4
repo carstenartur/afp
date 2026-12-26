@@ -4,6 +4,8 @@ tokens { BDT, EDT, BPG, EPG, BNG, ENG, BCP, CPD, CPC, CPI, ECP, BRG, ERG, BRS, E
 
 // Initial structural subset, not a complete MO:DCA conformance grammar.
 stream : resourceGroup* document* EOF ;
+// Indexed readers have already validated the enclosing document.
+singlePage : page EOF ;
 document : BDT (page | pageGroup | OTHER)* EDT ;
 pageGroup : BNG (page | pageGroup | OTHER)* ENG ;
 page : BPG activeEnvironment? (image | text | IOB | OTHER)* EPG ;
