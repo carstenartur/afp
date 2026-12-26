@@ -222,7 +222,7 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
             int[] codes=activeFace.codes(data);
             Double space=spaceSet ? variableSpaceIncrement : null;
             var run=activeFace instanceof UnicodeFace unicode ? unicode.resolveRun(codes,space) : null;
-            for (int i=0;i<codes.length;i++) {
+            for (int i=0;i<(run==null ? codes.length : run.length);i++) {
                 var glyph=run==null ? activeFace.resolve(codes[i],space) : run[i];
                 place(glyph,x,pending);
                 x+=glyph.advance();

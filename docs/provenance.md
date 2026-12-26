@@ -1,0 +1,27 @@
+# Implementation provenance and validation
+
+## How this project was developed
+
+AFP is an independent clean-room implementation developed with AI assistance from publicly available descriptions of the AFP format. The project implements the documented behavior in Java. Historical GPL implementation code is excluded from the project. The term clean-room describes the independent implementation approach. It is not a claim of a formally audited two-team process.
+
+We compared the reader with output files from AFP generation software, including Apache FOP, and with purpose-built positive and negative test files. FOP implementation details were also consulted to understand the structure of its generated resource triplets. Apache FontBox is an explicit dependency for Type 1 outlines. The Java runtime supplies physical font loading and text layout.
+
+## Reference map
+
+| Reference | Implementation use |
+| --- | --- |
+| [MO:DCA Reference, edition 10](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/modca-reference-10.pdf) | Structured fields, page and object nesting |
+| [MO:DCA Reference, edition 09](https://afpconsortium.org/uploads/1/1/8/4/118458708/modca-reference-09.pdf) | Resource links, vertical metrics and object identifiers |
+| [FOCA Reference, edition 06](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/foca-reference-06.pdf) | Code pages, font indices, outlines and raster strikes |
+| [PTOCA Reference, edition 03](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/ptoca-reference-03.pdf) | Positions, text axes, glyph layout and Unicode controls |
+| [OpenType GSUB](https://learn.microsoft.com/en-us/typography/opentype/spec/gsub) | Font substitutions and contextual lookup behavior |
+
+## What has been checked
+
+Synthetic streams isolate byte-level invariants, truncation and invalid ordering. The [interoperability workflow](../.github/workflows/fop-interoperability.yml) generates AFP and reference material with independent tools. Some tests modify a generated stream to exercise controls the producer did not emit. Other tests rely on installed fonts and constructed resource envelopes. These cases are identified separately from independent output in the [corpus record](external-afp-corpus.md).
+
+Neither fixture agreement nor a green CI run establishes general conformance, pixel equality on arbitrary printers or compatibility with every resource library.
+
+## Rights and contributions
+
+The MIT license covers original project code. Dependencies, specification documents, input fonts and third-party samples retain their own terms. Keep specifications and font programs out of commits. Record source, edition, license and redistribution authority for any proposed external fixture. Prefer a generator plus expected assertions. Do not copy code from historical or incompatible implementations. Disclose material use of AI and explain how results were checked.

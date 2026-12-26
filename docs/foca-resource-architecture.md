@@ -131,12 +131,18 @@ var simplifiedChinese = reader.withOpenTypeLanguage("hani", "ZHS");
 
 This selects a LangSys for Unicode TRN and applies locl before the
 vertical feature. Missing languages fall back to the script default.
-The setting is independent of the host locale. It does not configure
-Java TextLayout for UCT. Context spans one TRN run in a single physical
-font. Contextual and chained contextual formats 1–3, reverse chaining
-and nested length-preserving lookups are supported. Lookup flags that
-require glyph filtering, insertions, deletions and ligatures are outside
-this profile. Nested lookups have depth and work limits.
+For shaped UCT the reader can replace localized BMP letters with glyph
+outlines in Java TextLayout. This covers regional Han forms. Java still
+controls surrounding bidirectional layout and complex shaping. Do not
+assume general language-specific shaping of supplementary characters
+or joining scripts.
+
+TRN context spans one run in a single physical font. Contextual and
+chained contextual formats 1–3, reverse chaining, multiple substitution
+(type 2, nonempty output) and ligatures (type 4) are supported. Metrics
+follow the resulting glyph sequence. A resized run is limited to 65,536
+glyphs. Nested lookups have depth and work limits. Glyph filtering flags
+and empty replacement sequences are outside the profile.
 See [OpenType GSUB](https://learn.microsoft.com/en-us/typography/opentype/spec/gsub).
 
 ### External font libraries
@@ -159,7 +165,7 @@ a corresponding BRS identifier.
 
 ### Unicode complex text
 
-Each UCT version 1 control within one PTX consumes exactly CTLNGTH
+Each UCT version 1 control consumes exactly CTLNGTH
 bytes. For horizontal zero-degree Unicode fonts, NFC normalization and
 Java TextLayout provide bidirectional layout and shaping. Supported
 BIDICT values are 02, 04, 05 and 12 with GLYPHCT 01 (hex). Disabling
@@ -170,7 +176,7 @@ enabled shaping, and ordinary cursor advance are required. The run is
 limited to 64 KiB of UTF-16BE. Each sequence must be valid on its own.
 An intervening control, a change in settings or the end of the text
 object flushes pending text. Individual low-level PtocaReader callbacks
-remain per sequence. Split control headers are unsupported. See PTOCA
+remain per sequence. Direct PtocaReader.read calls require self-contained input. See PTOCA
 Reference 03, UCT, pp. 114–119.
 
 CI uses system Noto Sans CJK and DejaVu Sans with generated resource
@@ -187,7 +193,10 @@ from input fonts. Independent printer comparisons remain outstanding.
 
 ### Glyph layout control
 
-Within one PTX payload, GLC accepts one or more chained GIR/GAR groups,
+Within a text object, AfpPageReader buffers up to 1 MiB per chained
+sequence. PTX boundaries may split a prefix, a control header, its
+parameters or the trailing UCT data. An incomplete chain fails at EPT.
+GLC accepts one or more chained GIR/GAR groups,
 optional GOR per group and an optional final UCT. That UCT is metadata
 and is not drawn. Glyph positions are relative to the chain origin.
 Only IADVNCE moves the final cursor. Missing groups, mismatched counts,

@@ -1,0 +1,26 @@
+name: Parser or rendering defect
+description: Report a reproducible error with synthetic data
+body:
+  - type: markdown
+    attributes:
+      value: "Report vulnerabilities privately via SECURITY.md. Omit production documents, fonts and private logs."
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Minimal steps and synthetic input
+      description: Include the field sequence, page and offset if known.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior
+      description: Include the specification section or independent reference when available.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Commit, JDK, OS and renderer
+    validations:
+      required: true

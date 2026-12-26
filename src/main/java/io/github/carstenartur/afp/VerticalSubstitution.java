@@ -70,30 +70,32 @@ final class VerticalSubstitution {
 
     int apply(int glyph,int glyphCount) throws IOException {
         int[] run={glyph};
-        apply(run,glyphCount);
-        return run[0];
+        var result=apply(run,glyphCount);
+        if (result.length!=1) throw new IOException("Expected one glyph");
+        return result[0];
     }
 
-    void apply(int[] run,int glyphCount) throws IOException {
+    int[] apply(int[] run,int glyphCount) throws IOException {
         try {
             var engine=new Engine(run,glyphCount);
             for (var lookup:lookups) {
                 int type=u(lookup,0);
                 if (type==7 && u(lookup,4)>0) type=u(lookup,u(lookup,6)+2);
                 if (type==8) {
-                    for (int i=run.length-1;i>=0;i--) engine.match(lookup,i,0);
+                    for (int i=engine.run.length-1;i>=0;i--) engine.match(lookup,i,0);
                 } else {
-                    for (int i=0;i<run.length;) i+=Math.max(1,engine.match(lookup,i,0));
+                    for (int i=0;i<engine.run.length;) i+=Math.max(1,engine.match(lookup,i,0));
                 }
             }
+            return engine.run;
         } catch (IndexOutOfBoundsException | IllegalArgumentException e) {
             throw new IOException("Invalid GSUB offset",e);
         }
     }
 
-    /** Length-preserving substitutions only. No implicit glyph skipping. */
+    /** Nested actions address the updated glyph sequence. No implicit glyph skipping. */
     private final class Engine {
-        final int[] run;
+        int[] run;
         final int count;
         int remaining=1_000_000;
         Engine(int[] run,int count) { this.run=run; this.count=count; }
@@ -104,6 +106,16 @@ final class VerticalSubstitution {
             if (id<=0 || id>=count) throw new IOException("Invalid replacement glyph");
             run[i]=id;
         }
+        void splice(int i,int consumed,int[] replacement) throws IOException {
+            int length=run.length-consumed+replacement.length;
+            if (length>65536 || (remaining-=length)<0) throw new IOException("GSUB expansion limit exceeded");
+            int[] next=new int[length];
+            System.arraycopy(run,0,next,0,i);
+            System.arraycopy(run,i+consumed,next,i+replacement.length,run.length-i-consumed);
+            run=next;
+            for (int j=0;j<replacement.length;j++) replace(i+j,replacement[j]);
+        }
+
         int match(ByteBuffer lookup,int i,int depth) throws IOException {
             if (depth>8 || u(lookup,2)!=0) throw new IOException("Unsupported GSUB flags or nesting");
             for (int j=0;j<u(lookup,4);j++) {
@@ -124,6 +136,28 @@ final class VerticalSubstitution {
                 if (pos<0) continue;
                 if (type==1 && u(sub,0)==1) replace(i,(run[i]+sub.getShort(4))&65535);
                 else if (type==1 && u(sub,0)==2 && pos<u(sub,4)) replace(i,u(sub,6+2*pos));
+                else if (type==2 && u(sub,0)==1 && pos<u(sub,4)) {
+                    var sequence=at(sub,u(sub,6+2*pos));
+                    int n=u(sequence,0);
+                    if (n==0 || n>remaining || n>(sequence.limit()-2)/2)
+                        throw new IOException("Invalid GSUB sequence");
+                    int[] ids=new int[n];
+                    for (int k=0;k<n;k++) ids[k]=u(sequence,2+2*k);
+                    splice(i,1,ids);
+                    return n;
+                } else if (type==4 && u(sub,0)==1 && pos<u(sub,4)) {
+                    var set=at(sub,u(sub,6+2*pos));
+                    for (int k=0;k<u(set,0);k++) {
+                        charge();
+                        var ligature=at(set,u(set,2+2*k));
+                        int n=u(ligature,2);
+                        if (n<2) throw new IOException("Invalid ligature length");
+                        if (sequence(ligature,4,n-1,i+1,1,null,1)<0) continue;
+                        splice(i,n,new int[]{u(ligature,0)});
+                        return 1;
+                    }
+                    continue;
+                }
                 else if (type==8 && u(sub,0)==1) {
                     int p=pattern(sub,4,i-1,-1,null,3);
                     if (p<0) continue;
@@ -200,7 +234,11 @@ final class VerticalSubstitution {
                 charge();
                 int index=u(rule,p);
                 if (index>=n) throw new IOException("Invalid contextual glyph index");
-                match(lookup(u(rule,p+2)),i+index,depth+1);
+                int before=run.length;
+                int produced=match(lookup(u(rule,p+2)),i+index,depth+1);
+                int change=run.length-before;
+                if (index+produced-change>n) throw new IOException("GSUB action exceeds context");
+                n+=change;
             }
             return n;
         }

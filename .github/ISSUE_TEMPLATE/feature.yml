@@ -1,0 +1,16 @@
+name: Format support or feature
+description: Propose a use case and a way to verify it
+body:
+  - type: textarea
+    id: use
+    attributes:
+      label: Which workflow is blocked?
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Expected result and acceptance test
+      description: Cite the public specification or describe a synthetic example. Omit customer data and licensed assets.
+    validations:
+      required: true

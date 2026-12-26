@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "Please cite this software and include the revision used."
+title: AFP for Java
+type: software
+authors:
+  - family-names: Hammer
+    given-names: Carsten
+repository-code: https://github.com/carstenartur/afp
+license: MIT

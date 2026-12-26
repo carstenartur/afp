@@ -24,4 +24,12 @@ jobs:
           test -s /usr/share/fonts/X11/Type1/NimbusSans-Regular.pfb
           test -s /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
           test -s /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
-      - run: mvn --batch-mode verify
+      - run: mvn --batch-mode verify dependency:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+      - name: Check documentation and render the quick start
+        run: |
+          python3 tools/check-docs.py
+          cp="target/classes:$(cat target/classpath.txt)"
+          javac -cp "$cp" target/doc-examples/*.java
+          java -cp "$cp" examples/RenderAfp.java | tee target/example.log
+          grep -Fx 'Pages rendered = 1' target/example.log
+          grep -F 'Hello, AFP!' afp-pages-*/page-1.svg

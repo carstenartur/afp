@@ -34,10 +34,10 @@ final class VerticalMetrics {
 
     private final ByteBuffer gsub;
     private final VerticalSubstitution substitutions;
-    void substitute(int[] ids,OpenTypeLanguage language,boolean vertical) throws IOException {
+    int[] substitute(int[] ids,OpenTypeLanguage language,boolean vertical) throws IOException {
         if (language.language()!=0)
-            new VerticalSubstitution(gsub,language.script(),language.language(),vertical).apply(ids,glyphs);
-        else if (vertical) substitutions.apply(ids,glyphs);
+            return new VerticalSubstitution(gsub,language.script(),language.language(),vertical).apply(ids,glyphs);
+        return vertical ? substitutions.apply(ids,glyphs) : ids;
     }
     int verticalGlyph(int id) throws IOException { return substitutions.apply(id,glyphs); }
     private final int units,count,glyphs;
