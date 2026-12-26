@@ -16,7 +16,7 @@ Open [the viewer](http://127.0.0.1:8080/) and select a file. The server delivers
 | --- | --- |
 | Embedded TrueType or OpenType | Shared BRS, BOC and MDR parsing. Named TTC/OTC members are relocated in memory and linked families form a fallback list. The worker measures with OffscreenCanvas. The browser shapes SVG text with the matching FontFace. |
 | Unicode | UTF-16BE TRN for mapped fonts and horizontal and vertical UCT with automatic, LTR or RTL direction. Compatible UCT controls are joined across PTX fields. Runs retain combining marks and contextual shaping. Paragraph continuation, NFC selection, alternate RTL positions, suppressed advances and orthogonal MDR rotations are supported. |
-| Legacy text | Fixed single- and double-byte FOCA raster and Type 1 PFB fonts use embedded code pages, coded font aliases, original masks and advances. Unmapped text uses IBM500, 10 pt monospace and a six-point advance. |
+| Legacy text | Single-byte, double-byte and explicitly paired mixed FOCA raster and Type 1 PFB fonts use embedded code pages, coded font aliases, original masks and advances. Unmapped text uses IBM500, 10 pt monospace and a six-point advance. |
 | Images | Inline and print-file IOCA resources with row-aligned bilevel, gray or RGB samples, JPEG and MSB-first CCITT Group 3 (1D or mixed) and Group 4 strips. IOB placement uses the same geometry as the JVM. |
 | Navigation | Structural validation at open, semantic rendering on demand. A selected page can still fail after indexing. |
 
@@ -24,11 +24,25 @@ MDR angles 90 and 270 select upright vertical SVG layout with OpenType vert subs
 
 Explicit GLC chains resolve the MO:DCA identifier of the original font container and the mapped member name. Identifiers are protocol metadata and confer no trust. FreeType decomposes outlines into numeric line, quadratic and cubic segments. The shared SVG writer emits paths for Type 1, monochrome GLC, COLR v0 layers and direct solid PaintGlyph stacks in v1. A page may contain up to one million path segments. Glyph paths have no searchable text.
 
-The worker evaluates [COLR v1](https://learn.microsoft.com/en-us/typography/opentype/spec/colr) paint graphs for explicit glyph IDs. It supports color lines, linear, radial and sweep gradients, nested glyphs, transforms, clips and isolated compositing. Complex paints produce inline PNGs at four samples per point, capped at 1024 pixels per em. A glyph is limited to 2048 paint nodes, depth 32, 256 stops per gradient and eight million accumulated surface pixels. Degenerate gradients and oversized graphs can fail. The browser test checks representative pixels for all three gradients, multiply and translated clipping. For all 28 composite modes it checks alpha inside and outside the overlap. Exact RGB values are tested for a subset.
+The worker evaluates [COLR v1](https://learn.microsoft.com/en-us/typography/opentype/spec/colr) paint graphs for explicit glyph IDs. It supports color lines, linear, radial and sweep gradients, nested glyphs, transforms, clips and isolated compositing. Complex paints are serialized as isolated SVG images from numeric geometry, generated fragment IDs and a fixed set of operators. Linear and radial paints use SVG gradients. Opaque sweep gradients use 720 overlapping vector sectors. Alpha masks and isolated CSS blend groups preserve the source and backdrop. The renderer falls back to inline PNG for varying stop opacity, translucent sweeps, incompatible radial geometry, some extended stop ranges and excessive SVG expansion. The fallback uses four samples per point, capped at 1024 pixels per em. A glyph is limited to 2048 paint nodes, depth 32, 256 stops per gradient and eight million accumulated surface pixels. Degenerate gradients and oversized graphs can fail. The browser test checks representative pixels for all three gradients, multiply and translated clipping. For all 28 composite modes it requires SVG and checks alpha inside and outside the overlap. Exact RGB values are tested for a subset.
 
 Browser shaping and fallback vary across platforms. The returned SVG depends on the loaded fonts until close. It is not a standalone export.
 
 Limits are less than 2 GiB per file, four million fields, 100,000 pages, 64 nested groups, 16 MiB per page and 256 KiB of PTX per page. Shared resources allow 64 embedded OpenType faces, 32 million expanded font bytes, 32 million encoded bytes and eight million image pixels. A page allows four million image pixels and 12 million encoded image bytes. OpenType loading requires a readable OS/2 embedding policy permitting preview. Rights flags are a technical check only. Verify permission to use the document and its fonts.
+
+## Mixed FOCA text
+
+When a print stream retains EBCDIC shift controls inside TRN, identify the two local font IDs from the page MCF. Enter them under **Mixed EBCDIC text** before choosing the file or pass the pairs to the module.
+
+```js
+const preview = await openAfp(file, {
+  mixedFonts: [{singleByte: 2, doubleByte: 3}]
+})
+```
+
+This example starts with local font 2. Shift-out (0x0E) selects 3 and shift-in (0x0F) restores 2. The shift state lasts across adjacent TRN and PTX fields in a presentation text object. A two-byte character can span adjacent TRNs. Finish the pair before another control and shift back before a font change or the end of the object. Unconfigured fonts treat both bytes as ordinary data. Explicit SCFL changes between fixed-width faces continue to work without options.
+
+CPI formats 0xFE and 0xFF supply optional Unicode labels. Visible glyph groups use escaped SVG aria-label values. This preserves the original font geometry and the order of combining and supplementary characters. Missing mappings, explicitly empty sequences and labels containing XML-incompatible characters produce no label. The optional CPC default applies to absent entries only.
 
 ## Decoder boundaries
 

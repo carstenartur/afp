@@ -49,7 +49,9 @@ The initial profile uses 8-byte names without triplets, 80-byte FND,
 nonnegative baseline offsets, up to four orthogonal strikes, fixed-width code pages and unscaled
 aliases. FND and FNP are checked structurally only. The raster profile excludes kerning data.
 
-The shared parser reads 10-byte and 11-byte CPI groups, checks the CPD encoding scheme when specified and preserves the high byte of every double-byte code. Inline CFI sections 0x41 through 0xFE select a raster pair using the first byte. Section zero selects a single pair, including double-byte Type 1 outlines. The standalone alias helper accepts only a single pair. Each TRN must contain whole codes. Variable CPI groups carrying Unicode scalar lists (0xFE and 0xFF) and mixed shift-state text are outside this profile.
+The shared parser reads 10-byte and 11-byte CPI groups, checks the CPD encoding scheme when specified and preserves the high byte of every double-byte code. Inline CFI sections 0x41 through 0xFE select a raster pair using the first byte. Section zero selects a single pair, including double-byte Type 1 outlines. The standalone alias helper accepts only a single pair. For fixed-width rendering each TRN must contain whole codes. The [browser mixed-font option](browser-rendering.md#mixed-foca-text) additionally supports EBCDIC shift-out and shift-in across adjacent TRNs.
+
+For formats 0xFE and 0xFF the code width is one or two bytes respectively. Each CPI entry then carries a one-byte count and that many big-endian four-byte Unicode scalars. The parser rejects truncated sequences, surrogate values, values above U+10FFFF and duplicate codes. FocaCodePageResource.unicode returns the ordered string for a code. Zero count means no mapping. An optional four-byte CPC default applies only to codes without an entry.
 
 See [FOCA Reference 06](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/foca-reference-06.pdf), printed pages 130–142.
 

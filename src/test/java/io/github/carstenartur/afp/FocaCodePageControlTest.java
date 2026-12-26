@@ -17,7 +17,7 @@ class FocaCodePageControlTest {
                 FocaCodePageControl.parse(body));
         body[9]=11;
         assertEquals(11,FocaCodePageControl.parse(body).groupLength());
-        for (int format : new int[] {9, 12, 254, 255}) {
+        for (int format : new int[] {9, 12, 252, 253}) {
             body[9] = (byte) format;
             assertThrows(IOException.class, () -> FocaCodePageControl.parse(body));
         }

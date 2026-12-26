@@ -59,7 +59,10 @@ input.onchange = async () => {
   const active = controller = new AbortController()
   cancel.disabled = false
   try {
-    const doc = await openAfp(file, {signal:active.signal})
+    const single = document.querySelector('#single').value.trim()
+    const double = document.querySelector('#double').value.trim()
+    const mixedFonts = single || double ? [{singleByte:Number(single), doubleByte:Number(double)}] : []
+    const doc = await openAfp(file, {signal:active.signal, mixedFonts})
     if (active.signal.aborted) return
     handle = doc
     number.max = doc.pageCount

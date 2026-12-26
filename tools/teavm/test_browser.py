@@ -27,7 +27,7 @@ def illustrated():
     return field('d3a8a8') + page('RGB').replace(field('d3a9af'), image*2 + field('d3a9af')) + field('d3a9a8')
 
 
-def foca(outline=False, double=False, short=False, sections=False):
+def foca(outline=False, double=False, short=False, sections=False, mixed=None):
     def name(s):
         return s.encode('cp500')
 
@@ -71,9 +71,25 @@ def foca(outline=False, double=False, short=False, sections=False):
                      field('d3a88a', name('TESTNAME')) + field('d3a78a', bytes([25, 1]))
                      + field('d38c8a', pairs) + field('d3a98a', name('TESTNAME')))
     mapping = field('d3ab8a', bytes.fromhex('00120c028400')+name('TESTNAME')+bytes.fromhex('04240502'))
+    controls = bytes.fromhex('2bd304c7006404d300c803f102')
+    text = field('d3ee9b', controls+bytes([len(content)+2,218])+content)
+    if mixed is not None:
+        def mapped(label,wide,scalars):
+            desc = bytes(32)+bytes.fromhex('00080000000100000000')+bytes([98 if wide else 97,0])
+            control = glyph+bytes([0,255 if wide else 254,64,64,136])+(63).to_bytes(4,'big')
+            group = glyph+bytes(1)+(b'BA' if wide else b'A')+bytes([len(scalars)])
+            group += b''.join(c.to_bytes(4,'big') for c in scalars)
+            return resource(label,65,field('d3a887',name(label))+field('d3a687',desc)+field('d3a787',control)
+                            +field('d38c87',group)+field('d3a987',name(label)))
+        cp = mapped('TESTPAGE',False,[38,60])+mapped('WIDEPAGE',True,[117,776,0x1f680])
+        mapping = field('d3ab8a',bytes.fromhex('00120c028400')+name('TESTNAME')+bytes.fromhex('04240502')
+                        +bytes.fromhex('001e0c028600')+name('TESTFONT')+bytes.fromhex('0c028500')
+                        +name('WIDEPAGE')+bytes.fromhex('04240503'))
+        text = b''.join(field('d3ee9b',(controls if i==0 else bytes.fromhex('2bd3'))+bytes([len(run)+2,218])+run)
+                        for i,run in enumerate(mixed))
     start = page('A').split(field('d3a89b'))[0].replace(field('d3a9c9'), mapping+field('d3a9c9'))
     return (field('d3a8c6', name('RESGROUP')) + cp + alias + strike + field('d3a9c6', name('RESGROUP'))
-            + field('d3a8a8') + start + field('d3a89b') + field('d3ee9b', bytes.fromhex('2bd304c7006404d300c803f102')+bytes([len(content)+2,218])+content)
+            + field('d3a8a8') + start + field('d3a89b') + text
             + field('d3a99b') + field('d3a9af') + field('d3a9a8'))
 
 
@@ -184,6 +200,16 @@ def unicode_file(restricted=False, collection=False, angle=0, explicit=False, ba
             + field('d3a89b') + text + field('d3a99b') + field('d3a9af') + field('d3a9a8'))
 
 
+def translucent_gradient():
+    from io import BytesIO
+    from fontTools.ttLib import TTFont
+    font = TTFont('target/gradients.ttf')
+    font['COLR'].table.BaseGlyphList.BaseGlyphPaintRecord[0].Paint.Paint.ColorLine.ColorStop[0].Alpha = 0.25
+    stream = BytesIO()
+    font.save(stream)
+    return stream.getvalue()
+
+
 def check_composites(tab):
     # The source covers only the left sample. The backdrop covers both.
     from io import BytesIO
@@ -202,6 +228,7 @@ def check_composites(tab):
             const svg=await doc.page(1)
             const img=new Image()
             img.src=svg.querySelector('image').getAttribute('href')
+            if (!img.src.startsWith('data:image/svg+xml;base64,')) throw Error('Expected vector composition')
             await img.decode()
             const ctx=document.createElement('canvas').getContext('2d')
             ctx.drawImage(img,0,0)
@@ -325,6 +352,21 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
             expect(tab.locator('path')).to_have_count(2)
             expect(tab.locator('image')).to_have_count(0)
             assert tab.evaluate("document.querySelector('path').getBBox().width > 10")
+        tab.locator('summary').click()
+        tab.locator('#single').fill('2')
+        tab.locator('#double').fill('3')
+        load(foca(mixed=[b'A\x0eB',b'A\x0fAZ']), 'Page 1 of 1')
+        assert tab.locator('g[aria-label]').evaluate_all("els=>els.map(e=>e.getAttribute('aria-label'))")==['&<','u\u0308🚀','&<','?']
+        expect(tab.locator('image')).to_have_count(4)
+        interrupted = foca(mixed=[b'\x0eB',b'A\x0f'])
+        last = field('d3ee9b',bytes.fromhex('2bd304da410f'))
+        load(interrupted.replace(last,field('d3ee9b',bytes.fromhex('2bd304c60064'))+last), 'Incomplete mixed FOCA character')
+        load(foca(mixed=[b'\x0eB']), 'Incomplete mixed FOCA character')
+        load(foca(mixed=[b'\x0eBA']), 'Missing FOCA shift-in')
+        load(foca(mixed=[b'\x0f']), 'Invalid FOCA shift')
+        tab.locator('#single').fill('')
+        tab.locator('#double').fill('')
+        tab.locator('summary').click()
         load(unicode_file(explicit=True, bad=True), 'GLC font identifier')
         load(unicode_file(explicit=True), 'Page 1 of 1')
         expect(tab.locator('path')).to_have_count(2)
@@ -380,6 +422,12 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
         for font, glyph in [('gradients',1),('gradients',2),('paint',1),('paint',2),('clip',1)]:
             load(unicode_file(custom=Path('target/'+font+'.ttf').read_bytes(),explicit=True,glyph=glyph),'Page 1 of 1')
             expect(tab.locator('image')).to_have_count(2)
+            href = tab.locator('image').first.get_attribute('href')
+            assert href.startswith('data:image/svg+xml;base64,')
+            from base64 import b64decode
+            xml = b64decode(href.split(',')[1])
+            assert b'<clipPath' in xml and b'<image' not in xml
+            if font=='gradients': assert (b'<linearGradient' if glyph==1 else b'<radialGradient') in xml
             samples = tab.evaluate('''async () => {
                 const img = new Image()
                 img.src = document.querySelector('image').getAttribute('href')
@@ -401,6 +449,9 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
                 assert abs(right[2]-left[2])>100, samples
             else:
                 assert left[0]<5 and upper[0]>210 and right[2]>210, samples
+        load(unicode_file(custom=translucent_gradient(),explicit=True),'Page 1 of 1')
+        expect(tab.locator('image')).to_have_count(2)
+        assert tab.locator('image').first.get_attribute('href').startswith('data:image/png;base64,')
         check_composites(tab)
         load(compressed(True), 'Invalid JPEG')
         load(compressed(), 'Page 1 of 1')

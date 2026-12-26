@@ -10,8 +10,8 @@ function pageElement(svg, prefix, variationSettings, palette) {
   if (root.localName !== 'svg') throw new Error('Invalid preview output')
   for (const node of root.querySelectorAll('*')) {
     if (!['line', 'text', 'image', 'g', 'path'].includes(node.localName)) throw new Error('Unexpected page element')
-    if (node.localName === 'image' && !node.getAttribute('href')?.startsWith('data:image/png;base64,'))
-      throw new Error('Expected inline PNG')
+    if (node.localName === 'image' && !/^data:image\/(?:png|svg\+xml);base64,/.test(node.getAttribute('href')))
+      throw new Error('Expected isolated image')
     let family = node.getAttribute('font-family')
     if (node.localName === 'text') {
       node.style.whiteSpace = 'pre'
@@ -29,7 +29,15 @@ function pageElement(svg, prefix, variationSettings, palette) {
 }
 
 /** Index a Blob without uploading it. Keep the handle alive while displaying its pages. */
-export function openAfp(file, {signal, variations = {}, palette = 0} = {}) {
+export function openAfp(file, {signal, variations = {}, palette = 0, mixedFonts = []} = {}) {
+  const partners = new Uint8Array(256)
+  const valid = id => Number.isInteger(id) && id>0 && id<=253
+  if (!Array.isArray(mixedFonts) || mixedFonts.length>253) return Promise.reject(new TypeError('Invalid mixed fonts'))
+  for (const pair of mixedFonts) {
+    if (!valid(pair?.singleByte) || !valid(pair?.doubleByte) || pair.singleByte===pair.doubleByte || partners[pair.singleByte])
+      return Promise.reject(new TypeError('Expected distinct FOCA local identifiers'))
+    partners[pair.singleByte] = pair.doubleByte
+  }
   const axes = Object.entries(variations)
   if (axes.length>64 || axes.some(([tag,value]) => !/^[a-zA-Z0-9 ]{4}$/.test(tag)
       || !Number.isFinite(value) || value < -32768 || value >= 32768))
@@ -112,7 +120,7 @@ export function openAfp(file, {signal, variations = {}, palette = 0} = {}) {
             return new Promise((resolvePage, rejectPage) => {
               const id = ++serial
               pending.set(id, {resolve:resolvePage, reject:rejectPage})
-              worker.postMessage({id, number})
+              worker.postMessage({id, number, partners})
             })
           }
         })

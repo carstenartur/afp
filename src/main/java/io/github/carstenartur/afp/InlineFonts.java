@@ -99,6 +99,13 @@ final class InlineFonts {
             return new Sections(rotated);
         }
 
+        @Override public boolean doubleByte() { return true; }
+
+        @Override public String unicode(int code) {
+            var face=faces.get(code>>>8);
+            return face==null?"":face.unicode(face.doubleByte()?code:code&255);
+        }
+
         @Override public int[] codes(byte[] data) throws IOException {
             return FocaCodePageResource.decode(data,2);
         }

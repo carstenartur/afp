@@ -12,10 +12,16 @@ public final class SvgWriter implements PageRenderer {
     }
     private final PngEncoder png;
     private final Writer output;
+    private final java.util.function.Function<PageModel.Positioned,String> labels;
     private boolean written;
     private int clipId;
 
     public SvgWriter(Writer output, PngEncoder png) {
+        this(output,png,mark->"");
+    }
+
+    public SvgWriter(Writer output,PngEncoder png,java.util.function.Function<PageModel.Positioned,String> labels) {
+        this.labels=Objects.requireNonNull(labels);
         this.png = Objects.requireNonNull(png);
         this.output = Objects.requireNonNull(output);
     }
@@ -60,7 +66,9 @@ public final class SvgWriter implements PageRenderer {
                                 + pathData(clip.segments()) + "\" transform=\"" + matrix(clip.transform())
                                 + "\"/></clipPath></defs><g clip-path=\"url(#" + id + ")\">\n");
                     }
-                    output.write("<g transform=\"" + matrix(positioned.state().transform()) + "\">\n");
+                    String label=labels.apply(positioned);
+                    String attributes=label==null || label.isEmpty()?"":" role=\"img\" aria-label=\""+escape(label)+"\"";
+                    output.write("<g"+attributes+" transform=\"" + matrix(positioned.state().transform()) + "\">\n");
                     writeMark(positioned.mark());
                     output.write("</g>\n");
                     for (var clip : positioned.state().clips()) output.write("</g>\n");
