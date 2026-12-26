@@ -58,6 +58,30 @@ with ThreadingHTTPServer(('127.0.0.1',0),handler) as server,sync_playwright() as
         } finally {doc.close()}
         }""", [runtime,list(doc)])
         assert result
+        # Alternate pages at the same dimensions, with a partial final block and strip.
+        first=doc[9:-9]
+        second=first.replace(rule,rule.replace(bytes.fromhex('d30014'),bytes.fromhex('d30032')))
+        job=doc[:9]+first+second+doc[-9:]
+        page.evaluate("""async ([runtime,bytes])=>{
+            const {openAfp}=await import('./index.mjs')
+            const doc=await openAfp(new Blob([new Uint8Array(bytes)]),{runtime})
+            try {
+                if(doc.pageCount!==2)throw Error('Missing page')
+                for(const number of [1,2,1]){
+                    const full=await doc.raster(number,201,101,{strict:true})
+                    if(full.data[4*(201*24+40)]!==(number===1?0:255) ||
+                       full.data[4*(201*54+40)]!==(number===2?0:255))
+                        throw Error('Wrong page')
+                    let end=0
+                    for await(const {top,image} of doc.rasterBands(number,201,101,13)){
+                        if(top!==end || image.data.some((v,i)=>full.data[4*201*end+i]!==v))
+                            throw Error('Stale or incomplete band')
+                        end+=image.height
+                    }
+                    if(end!==101)throw Error('Incomplete page')
+                }
+            }finally{doc.close()}
+        }""",[runtime,list(job)])
     if os.getenv("RASTER_600"):
         # 300 dpi page description. The 100x10 rule becomes 200x20 at 600 dpi.
         large=doc.replace(bytes.fromhex("0000c8000064"),bytes.fromhex("0009b0000db4"))

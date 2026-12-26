@@ -207,12 +207,8 @@ async function request(data) {
         if (!Number.isInteger(width) || !Number.isInteger(height) || width<1 || height<1 ||
             width*height>4000000) throw new RangeError('Invalid raster dimensions')
         const rgba=new Uint8ClampedArray(width*height*4)
-        let offset=0
         await call(streamRgba,data.number,cp500,data.partners,data.gocaNormalWidthPt,
-          data.wholePointJpegs,width,height,fullHeight,top,textTile(width,height),bytes=>{
-            for(let i=0;i<bytes.length;i++) rgba[offset++]=bytes.charCodeAt(i)
-          })
-        if(offset!==rgba.length)throw Error('Incorrect raster size')
+          data.wholePointJpegs,width,height,fullHeight,top,textTile(width,height),new Uint32Array(rgba.buffer))
         self.postMessage({id:data.id,rgba},[rgba.buffer])
         return
       }

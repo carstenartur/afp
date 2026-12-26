@@ -18,6 +18,27 @@ class PortablePaintTest {
         return p->{p.move(0,0);p.line(2,0);p.line(2,height);p.line(0,height);p.close();};
     }
 
+    @Test void packedTransferMatchesBinaryRgbaAtEveryBlockBoundary()throws IOException{
+        for(int w=1;w<=17;w++){
+            var model=page(w,3,c->c.path(rectangle(2),false,0xff123456,null,null));
+            var reader=new RasterPage.BandReader(model,w,3,2);
+            for(int row=0;row<3;row+=2){
+                int rows=Math.min(2,3-row);
+                String expected=reader.read(row,rows);
+                var actual=new StringBuilder();
+                reader.packed(row,rows,(offset,n,a,b,c,d,e,f,g,h)->{
+                    assertEquals(actual.length(),4*offset);
+                    assertEquals(Math.min(8,expected.length()/4-offset),n);
+                    int[] words={a,b,c,d,e,f,g,h};
+                    for(int j=0;j<n;j++)
+                        for(int shift=0;shift<32;shift+=8)actual.append((char)((words[j]>>>shift)&255));
+                });
+                assertEquals(expected,actual.toString());
+            }
+            assertThrows(IllegalArgumentException.class,()->reader.packed(0,3,null));
+        }
+    }
+
     @Test void rectangularClipCannotReopenEmptyContourInAnotherBand()throws IOException{
         var page=page(2,8,c->{
             c.clip(p->{p.move(0,0);p.line(2,0);p.line(1,2);p.close();},false);

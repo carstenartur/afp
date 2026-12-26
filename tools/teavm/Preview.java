@@ -68,6 +68,7 @@ public class Preview {
             for (int i=0;i<bytes.length;i++) data.set(i,(short)(bytes[i]&255));
             share.add(data);
         });
+        nextStrip=null;
         cachedPage=null;
         layout=vertical;
         decoder=jpeg;
@@ -108,6 +109,7 @@ public class Preview {
     private static io.github.carstenartur.document.Page prepare(int number,String codePage,Uint8Array partners,
             double normalWidth,boolean rounded)throws IOException {
         if(cachedPage==null || cachedNumber!=number || cachedWidth!=normalWidth || cachedRounded!=rounded){
+            nextStrip=null;
             cachedPage=null;
             io.github.carstenartur.document.Page[] result=new io.github.carstenartur.document.Page[1];
             render(number,codePage,partners,normalWidth,true,rounded,page->result[0]=page);
@@ -120,16 +122,46 @@ public class Preview {
         return cachedPage;
     }
 
-    @JSFunctor public interface RgbaChunk extends JSObject { void add(String rgba); }
+    @org.teavm.jso.JSBody(params={"out","n"},script="""
+            if (!(out instanceof Uint32Array) || out.length !== n) throw Error('Expected one word per pixel');
+            return new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+            """)
+    private static native boolean littleEndian(org.teavm.jso.JSObject out,int n);
+
+    @org.teavm.jso.JSBody(params={"out","i","a","b","c","d","e","f","g","h"},script="""
+            out[i]=a;out[i+1]=b;out[i+2]=c;out[i+3]=d;
+            out[i+4]=e;out[i+5]=f;out[i+6]=g;out[i+7]=h;
+            """)
+    private static native void put(org.teavm.jso.JSObject out,int i,int a,int b,int c,int d,int e,int f,int g,int h);
+
+    private static RasterPage.BandReader.PixelBlock destination(org.teavm.jso.JSObject out,int size){
+        boolean little=littleEndian(out,size);
+        return (i,n,a,b,c,d,e,f,g,h)->{
+            // The final partial block ends at the exact typed array boundary.
+            if(little)put(out,i,a,b,c,d,e,f,g,h);
+            else put(out,i,Integer.reverseBytes(a),Integer.reverseBytes(b),Integer.reverseBytes(c),Integer.reverseBytes(d),
+                    Integer.reverseBytes(e),Integer.reverseBytes(f),Integer.reverseBytes(g),Integer.reverseBytes(h));
+        };
+    }
+
+    // Keep at most one scratch raster between consecutive calls on the worker.
+    private record Strip(RasterPage.BandReader reader,int top,int rows) {}
+    private static Strip nextStrip;
 
     @JSExport public static void streamRgba(int number,String codePage,Uint8Array partners,
-            double normalWidth,boolean rounded,int width,int height,int fullHeight,int top,TextTile text,RgbaChunk sink,Reply callback) {
+            double normalWidth,boolean rounded,int width,int height,int fullHeight,int top,TextTile text,JSObject out,Reply callback) {
         new Thread(()->{
             try {
                 var page=prepare(number,codePage,partners,normalWidth,rounded);
-                var reader=new RasterPage.BandReader(page,width,fullHeight,height,
+                var pending=nextStrip;
+                nextStrip=null;
+                // The text painter is bound to the tile dimensions of its first call.
+                var reader=pending!=null && pending.top()==top && pending.rows()==height &&
+                        pending.reader().fits(width,fullHeight,height) ? pending.reader() :
+                        new RasterPage.BandReader(page,width,fullHeight,height,
                         (bytes,w,h)->jpeg(bytes,w,h,4_000_000),textPainter(text));
-                reader.stream(top,height,sink::add);
+                reader.packed(top,height,destination(out,width*height));
+                if(fullHeight-top>=2*height)nextStrip=new Strip(reader,top+height,height);
                 callback.done(null,"");
             } catch(UnsupportedOperationException unsupported) {
                 callback.done("Unsupported raster: "+message(unsupported),null);

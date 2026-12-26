@@ -99,7 +99,14 @@ with TemporaryDirectory() as root, sync_playwright() as pw:
                                 const add=s=>{
                                     for(let k=0;k<s.length;k++)rgba[offset++]=s.charCodeAt(k)
                                 }
-                                if(mod.streamRasterBand)mod.streamRasterBand(w,h,top,n,add)
+                                if(mod.copyRasterBand && new Uint8Array(new Uint32Array([1]).buffer)[0]===1){
+                                    const words=new Uint32Array(rgba.buffer,0,w*n)
+                                    mod.copyRasterBand(w,h,top,n,(i,len,a,b,c,d,e,f,g,h)=>{
+                                        words[i]=a;words[i+1]=b;words[i+2]=c;words[i+3]=d
+                                        words[i+4]=e;words[i+5]=f;words[i+6]=g;words[i+7]=h
+                                        offset+=4*len
+                                    })
+                                }else if(mod.streamRasterBand)mod.streamRasterBand(w,h,top,n,add)
                                 else add(mod.readRasterBand(w,h,top,n))
                                 if(offset!==w*n*4)throw Error('Incorrect strip length')
                                 yield {top,data:rgba.subarray(0,offset)}

@@ -170,6 +170,29 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
             target.replay(page,height,top,rows);
             return target.rgbaString(bytes.length>=rows*target.width*4?bytes:new byte[rows*target.width*4],rows);
         }
+        /** Opaque RGBA in little-endian words. Only the first count words are valid. */
+        @FunctionalInterface public interface PixelBlock {
+            void put(int offset,int count,int a,int b,int c,int d,int e,int f,int g,int h);
+        }
+        private static int rgba(int rgb){
+            return 0xff000000 | (rgb & 255)<<16 | (rgb & 0xff00) | ((rgb>>>16)&255);
+        }
+        /** One callback per eight pixels, with no intermediate byte array or string. */
+        public void packed(int top,int rows,PixelBlock sink) throws IOException {
+            checkBand(target.width,height,top,rows);
+            if(rows>target.height)throw new IllegalArgumentException("Strip too large");
+            target.replay(page,height,top,rows);
+            int[] p=target.pixels;
+            int n=target.width*rows,i=0;
+            for(;i+8<=n;i+=8)
+                sink.put(i,8,rgba(p[i]),rgba(p[i+1]),rgba(p[i+2]),rgba(p[i+3]),
+                        rgba(p[i+4]),rgba(p[i+5]),rgba(p[i+6]),rgba(p[i+7]));
+            if(i<n){
+                int[] tail=new int[8];
+                for(int j=0;j<n-i;j++)tail[j]=rgba(p[i+j]);
+                sink.put(i,n-i,tail[0],tail[1],tail[2],tail[3],tail[4],tail[5],tail[6],tail[7]);
+            }
+        }
         /** Emit at most 16,384 opaque pixels per callback in row-major order. */
         public void stream(int top,int rows,java.util.function.Consumer<String> sink) throws IOException {
             checkBand(target.width,height,top,rows);

@@ -206,3 +206,43 @@ Repeating fillet.AFP with 128 rows reduced absolute Wasm memory, but
 did not reverse its regression. Wasm took 1559 → 1685 ms at 304.1 →
 337.8 MiB peak PSS. JS took 2107 → 2055 ms at 349.7 → 322.7 MiB.
 These single observations do not justify changing the default row count.
+
+### Packed browser delivery
+
+The worker now passes an exact-sized Uint32Array over its final RGBA
+buffer to TeaVM. BandReader.packed emits eight opaque pixels at a time
+and reports the valid length of the last group. The adapter accounts
+for native byte order. The worker transfers the backing buffer after
+the render, without creating an intermediate binary string.
+
+Only the next consecutive strip of the same dimensions on the same
+prepared page can reuse the scratch raster. The cache is invalidated on
+a new document, page change, changed geometry or failed replay. A shorter
+final strip gets a separate text painter. The browser test alternates
+pages 1, 2 and 1 at 201 × 101 pixels to exercise the final partial group
+and the partial strip in both runtimes.
+
+The five pages of xAFP fillet.AFP were also checked at 5100 × 6600,
+512 rows at a time. All 65 SHA-256 strip hashes matched between JS,
+Wasm and the Wasm build at 2e1b94dc. This checks preservation of the
+previous pixels, independently of any printer reference.
+
+#### Serial Chromium measurements after buffer reuse
+
+The same page of fillet.AFP was measured in fresh browsers using
+--bands --pages 1 and either 512 or 128 rows. For each Wasm strip
+height, builds ran in order A, B, C, C, B, A. A denotes 868d58c8
+before the initial regression, B denotes 2e1b94dc, C denotes packed
+transfer with sequential reuse. The table shows the larger sampled
+process-tree PSS peak and mean render plus transfer time of the two
+runs. JS was measured once per build. All hashes matched within each
+strip height. Timing excludes hashing and transport to the HTTP sink.
+
+| Engine and rows | A MiB | B MiB | C MiB | A ms | B ms | C ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Wasm 512 | 337.5 | 344.6 | 328.0 | 1655 | 1704 | 941 |
+| Wasm 128 | 312.9 | 339.5 | 287.9 | 1594 | 1801 | 780 |
+| JS 512 | — | 333.3 | 311.9 | — | 2265 | 944 |
+
+Both Wasm peaks were below the pre-regression baseline on this fixture.
+The test does not impose a universal memory bound on AFP jobs.
