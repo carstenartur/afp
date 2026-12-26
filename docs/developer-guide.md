@@ -60,12 +60,15 @@ Run `git diff --check`, inspect staged files and update behavior, limits and exa
 
 ## Exercise native shaping
 
-On Ubuntu install `libharfbuzz0b` in addition to the test fonts. Run the native suite explicitly.
+Use HarfBuzz 7+ and Python FontTools. On Ubuntu 24.04 install `libharfbuzz0b` and `python3-fonttools` in addition to the test fonts. Generate the fixture after cleaning and before running the native suite.
 
 ```sh
+/usr/bin/python3 tools/make-test-font.py
 mvn -B -Dafp.test.harfBuzz=true -Dtest=UnicodeFontTest test
 ```
 
 Java CI sets the property and requires the native fixtures. The FOP job compares AFP with an embedded font and one UCT payload against an equivalent external mapping and two PTX fields. The test injects the UCT controls. The FOP generator supplies the document envelope and embedded sfnt.
 
 When changing HarfBuzzLayout, check ABI widths, ownership of every pointer, glyph IDs, font collection indices, baseline signs and total advances. Run the ordinary Java configuration without JNA as well. See the [native layout contract](foca-resource-architecture.md#harfbuzz-uct-engine).
+
+The [fixture generator](../tools/make-test-font.py) builds two original width masters, solid color layers and two palettes. Its output stays under target. The tests verify intermediate and endpoint advances, glyph geometry, opacity, layer order, SVG colors and composited Java2D pixels. They also compare UCT, TRN and explicit GLC placement. Never commit generated font binaries.

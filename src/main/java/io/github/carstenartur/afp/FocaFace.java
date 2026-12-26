@@ -4,7 +4,10 @@ import java.io.IOException;
 import io.github.carstenartur.afp.render.PageModel;
 
 interface FocaFace {
-    record Glyph(PageModel.Mark mask, double advance) {}
+    record Glyph(PageModel.Mark mask, double advance,java.util.List<PageModel.Path> overlays) {
+        Glyph(PageModel.Mark mask,double advance) { this(mask,advance,java.util.List.of()); }
+        public Glyph { overlays=java.util.List.copyOf(overlays); }
+    }
     default int[] codes(byte[] data) throws IOException {
         int[] values=new int[data.length];
         for (int i=0;i<data.length;i++) values[i]=Byte.toUnsignedInt(data[i]);

@@ -1,4 +1,6 @@
-# Preparing a public repository
+# Public repository maintenance
+
+The repository became public on 26 December 2026. Anonymous cloning and the active main branch ruleset were verified after the transition. Private vulnerability reporting, secret scanning and push protection were enabled. The checklists below are reusable procedures.
 
 This guide separates repository preparation from changing visibility. The setup command below does not publish code, create releases or change access.
 
