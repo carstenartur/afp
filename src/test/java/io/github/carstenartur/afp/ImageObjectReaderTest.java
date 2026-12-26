@@ -7,12 +7,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ImageObjectReaderTest {
     @Test void rejectsUnsupportedField() {
-        var reader = new ImageObjectReader(DocumentLimits.DEFAULT.newBudget());
+        var reader = new ImageObjectReader(DocumentLimits.DEFAULT.newBudget(),new IocaImageReader(16_000_000,true));
         assertThrows(IOException.class, () -> reader.field(field(0xd3a89b)));
     }
 
     @Test void rejectsIncompleteEnvironmentAndPrematureData() throws IOException {
-        var reader = new ImageObjectReader(DocumentLimits.DEFAULT.newBudget());
+        var reader = new ImageObjectReader(DocumentLimits.DEFAULT.newBudget(),new IocaImageReader(16_000_000,true));
         reader.field(field(0xd3a8c7));
         assertThrows(IOException.class, () -> reader.field(field(0xd3eefb)));
         assertThrows(IOException.class, () -> reader.field(field(0xd3a9c7)));

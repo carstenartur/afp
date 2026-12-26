@@ -56,6 +56,36 @@ class PreviewReaderTest {
         assertEquals(read(new AfpPageReader(font),out.toByteArray()),actual);
     }
 
+    @Test void indexesGroupedPagesWithoutCountingParserLookahead() throws IOException {
+        var out=new ByteArrayOutputStream();
+        field(out,0xd3a8a8,"");
+        field(out,0xd3a8ad,"");
+        for (int i=0;i<1001;i++) {
+            field(out,0xd3a8af,"");
+            field(out,0xd3a8c9,"");
+            field(out,0xd3a6af,"00000bb80bb80009f6000ce4000000");
+            field(out,0xd3a9c9,"");
+            field(out,0xd3a9af,"");
+        }
+        field(out,0xd3a9ad,"");
+        field(out,0xd3a9a8,"");
+        var data=out.toByteArray();
+        var index=PreviewIndex.read(new ByteArrayInputStream(data),new PreviewIndex.Fonts() {
+            @Override public void register(String alias,byte[] font) { fail("Unexpected font"); }
+            @Override public double measure(String alias,double size,String text) { return fail("Unexpected text"); }
+        });
+        assertEquals(1001,index.count());
+        assertEquals(18,index.page(0).start());
+        var last=index.page(1000);
+        assertEquals(data.length-18,last.start()+last.length());
+        var pages=new ArrayList<PageModel>();
+        preview().read(new ByteArrayInputStream(data,last.start(),last.length()),pages::add,index);
+        assertEquals(1,pages.size());
+        assertEquals(612,pages.getFirst().width(),.001);
+        assertThrows(IOException.class,()->preview().read(
+                new ByteArrayInputStream(data,last.start(),last.length()+9),pages::add,index));
+    }
+
     @Test void rejectsBadFramingNestingAndMissingGeometry() throws IOException {
         assertThrows(EOFException.class,()->read(preview(),new byte[]{0x5a}));
         var out=new ByteArrayOutputStream();

@@ -62,7 +62,7 @@ final class ExternalImageResources {
             }
             case 0xd3a8fb -> {
                 if(resource==null || reader!=null || resolved!=null) throw new IOException("Unexpected resource image");
-                imageName=ImageInclude.name(b); reader=new ImageObjectReader(budget);
+                imageName=ImageInclude.name(b); reader=new ImageObjectReader(budget,new IocaImageReader(16_000_000,true));
             }
             case 0xd3a9fb -> {
                 if(reader==null || !ImageInclude.name(b).equals(imageName)) throw new IOException("Mismatched resource image");

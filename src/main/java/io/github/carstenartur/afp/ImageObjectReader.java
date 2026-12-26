@@ -6,11 +6,13 @@ import io.github.carstenartur.afp.render.PageModel;
 
 /** Per-object IOCA decoding and placement, sharing the document allocation budget. */
 final class ImageObjectReader {
-    private final IocaImageReader image = new IocaImageReader(16_000_000, true);
+    private final IocaDecoder image;
     private final ObjectEnvironment environment = new ObjectEnvironment();
-    private final IocaParameterReader.Stream parameters = new IocaParameterReader.Stream(image);
+    private final IocaParameterReader.Stream parameters;
 
-    ImageObjectReader(DocumentBudget budget) {
+    ImageObjectReader(DocumentBudget budget,IocaDecoder image) {
+        this.image=image;
+        parameters=new IocaParameterReader.Stream(image);
         image.documentBudget(budget);
     }
 

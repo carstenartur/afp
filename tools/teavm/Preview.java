@@ -1,41 +1,68 @@
 import io.github.carstenartur.afp.PreviewReader;
+import io.github.carstenartur.afp.PreviewIndex;
 import io.github.carstenartur.afp.render.SvgWriter;
-import java.io.StringWriter;
+import java.io.*;
 import org.teavm.jso.JSFunctor;
 import org.teavm.jso.JSObject;
-import java.io.IOException;
-import java.io.InputStream;
 import org.teavm.jso.JSExport;
 import org.teavm.jso.typedarrays.Uint8Array;
 
-/** Synchronous worker entry point. Returns only after the full grammar has accepted the stream. */
+/** One indexed file per dedicated worker. */
 public class Preview {
-    @JSFunctor
-    public interface Sink extends JSObject { void page(String svg); }
+    @JSFunctor public interface Slice extends JSObject { Uint8Array read(int start,int length); }
+    @JSFunctor public interface Register extends JSObject { void add(String alias,Uint8Array data); }
+    @JSFunctor public interface Measure extends JSObject { double width(String alias,double size,String text); }
 
-    @JSExport
-    public static int render(Uint8Array bytes, String codePage, double size, double advance, Sink sink)
-            throws IOException {
-        if (bytes.getLength()>16777216) throw new IOException("Preview input exceeds 16 MiB");
-        var input=new InputStream() {
-            int position;
-            @Override public int read() {
-                return position==bytes.getLength()?-1:bytes.get(position++)&255;
+    private static PreviewIndex index;
+    private static Slice file;
+
+    private static final class Window extends InputStream {
+        private final Slice source;
+        private Uint8Array buffer;
+        private int offset,position;
+        Window(Slice source) { this.source=source; }
+        @Override public int read() {
+            if (buffer==null || position==buffer.getLength()) {
+                buffer=source.read(offset,262144);
+                offset+=buffer.getLength();
+                position=0;
+                if (buffer.getLength()==0) return -1;
             }
-            @Override public byte[] readNBytes(int n) {
-                byte[] result=new byte[Math.min(n,bytes.getLength()-position)];
-                for (int i=0;i<result.length;i++) result[i]=(byte)bytes.get(position++);
-                return result;
+            return buffer.get(position++)&255;
+        }
+        @Override public byte[] readNBytes(int n) {
+            var result=new byte[n];
+            for (int i=0;i<n;i++) {
+                int value=read();
+                if (value<0) return java.util.Arrays.copyOf(result,i);
+                result[i]=(byte)value;
             }
-        };
-        int[] count={0};
-        new PreviewReader(codePage,size,advance).read(input,page->{
-            if (++count[0]>512) throw new IOException("Preview page limit");
-            var writer=new StringWriter();
-            new SvgWriter(writer,image->{ throw new IOException("No preview PNG encoder"); }).render(page);
-            sink.page(writer.toString());
+            return result;
+        }
+    }
+
+    @JSExport public static int openDocument(Slice source,Register register,Measure measure) throws IOException {
+        index=null;
+        file=source;
+        index=PreviewIndex.read(new Window(source),new PreviewIndex.Fonts() {
+            @Override public void register(String alias,byte[] bytes) {
+                var data=new Uint8Array(bytes.length);
+                for (int i=0;i<bytes.length;i++) data.set(i,(short)(bytes[i]&255));
+                register.add(alias,data);
+            }
+            @Override public double measure(String alias,double size,String run) {
+                return measure.width(alias,size,run);
+            }
         });
-        if (count[0]==0) throw new IOException("No pages in input");
-        return count[0];
+        return index.count();
+    }
+
+    @JSExport public static String renderPage(int number,String codePage) throws IOException {
+        if (index==null || number<1 || number>index.count()) throw new IOException("Unknown page");
+        var range=index.page(number-1);
+        var input=new Window((start,length)->file.read(range.start()+start,Math.min(length,range.length()-start)));
+        var writer=new StringWriter();
+        new PreviewReader(codePage,10,6).read(input,page->new SvgWriter(writer,Png::encode).render(page),index);
+        return writer.toString();
     }
 }

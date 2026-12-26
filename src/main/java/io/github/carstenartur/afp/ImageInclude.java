@@ -8,16 +8,20 @@ import io.github.carstenartur.afp.render.PageModel;
 
 /** Include Object, for unrotated IOCA images in the page reference coordinate system. */
 record ImageInclude(String name, ObjectArea area, boolean preserveAspect) {
-    private static final Charset NAMES=Charset.forName("IBM037");
+
 
     static String name(byte[] bytes) throws IOException {
         if(bytes.length<8) throw new IOException("Missing resource name");
-        String name=new String(bytes,0,8,NAMES).stripTrailing();
+        String name=new String(bytes,0,8,Charset.forName("IBM037")).stripTrailing();
         if(name.isBlank()) throw new IOException("Empty resource name");
         return name;
     }
 
     static ImageInclude read(byte[] b, PageGeometry page) throws IOException {
+        return read(b,page,name(b));
+    }
+
+    static ImageInclude read(byte[] b,PageGeometry page,String resource) throws IOException {
         if(b.length<27 || b[8]!=0 || b[9]!=(byte)0xfb || b[16]!=0 || b[17]!=0
                 || b[18]!=0x2d || b[19]!=0 || b[26]!=1)
             throw new IOException("Unsupported image include type, orientation or coordinate system");
@@ -47,7 +51,7 @@ record ImageInclude(String name, ObjectArea area, boolean preserveAspect) {
         // Position is relative to the page coordinate system; extent has its own measurement units.
         var area=new ObjectArea(signed24(b,10)*page.inlineScale(),signed24(b,13)*page.baselineScale(),
                 720.0*descriptor.width()/descriptor.xUnits(),720.0*descriptor.height()/descriptor.yUnits());
-        return new ImageInclude(name(b),area,mapping==0x20);
+        return new ImageInclude(resource,area,mapping==0x20);
     }
 
     PageModel.Image place(PageModel.Image image) {

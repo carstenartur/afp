@@ -29,7 +29,7 @@ public final class IocaImageContent {
     public void append(byte[] chunk) throws IOException {
         if(finished || (expected>=0 && chunk.length>expected-data.size())) throw new IOException("Excess or late IOCA image data");
         limits.checkAppend(data.size(),chunk.length);
-        data.writeBytes(chunk);
+        data.write(chunk,0,chunk.length);
     }
     public PageModel.Image finish(double x,double y,double pointWidth,double pointHeight) throws IOException {
         if(finished || (expected>=0 && data.size()!=expected)) throw new IOException("Incomplete or closed IOCA image");

@@ -24,7 +24,11 @@ public final class AfpParser {
         parse(input, listener, Mode.CODE_PAGE_RESOURCE);
     }
 
-    private enum Mode { DOCUMENT, CODE_PAGE_FIELDS, CODE_PAGE_RESOURCE }
+    void parsePage(InputStream input,AfpListener listener) throws IOException {
+        parse(input,listener,Mode.PAGE);
+    }
+
+    private enum Mode { DOCUMENT, PAGE, CODE_PAGE_FIELDS, CODE_PAGE_RESOURCE }
 
     private void parse(InputStream input, AfpListener listener, Mode mode) throws IOException {
         Objects.requireNonNull(input);
@@ -40,7 +44,7 @@ public final class AfpParser {
     }
 
     private void parseFields(InputStream input,AfpListener listener,Mode mode) {
-        var source = new Fields(input, mode != Mode.DOCUMENT);
+        var source = new Fields(input, mode == Mode.CODE_PAGE_FIELDS || mode == Mode.CODE_PAGE_RESOURCE);
         var parser = new ModcaParser(new UnbufferedTokenStream<Token>(source));
         parser.setBuildParseTree(false);
         parser.removeErrorListeners();
@@ -65,6 +69,7 @@ public final class AfpParser {
         });
         switch (mode) {
             case DOCUMENT -> parser.stream();
+            case PAGE -> parser.singlePage();
             case CODE_PAGE_FIELDS -> parser.codePageFields();
             case CODE_PAGE_RESOURCE -> parser.codePageResource();
         }

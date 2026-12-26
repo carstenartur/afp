@@ -21,6 +21,8 @@ public record StructuredField(int identifier, int flags, int reserved, byte[] bo
 
     @Override public byte[] body() { return body.clone(); }
 
+    int encodedLength() { return 9+body.length; }
+
     /** Decode page geometry without exposing the internal mutable array. */
     PageGeometry pageGeometry() throws IOException { return PageGeometry.read(body); }
 

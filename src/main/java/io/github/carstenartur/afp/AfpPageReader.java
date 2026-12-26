@@ -172,7 +172,7 @@ public final class AfpPageReader implements DocumentReader {
                         case 0xd3a8fb -> {
                             if (!page.ready() || text != null || image != null)
                                 fail("Unexpected image object");
-                            image = new ImageObjectReader(budget);
+                            image = new ImageObjectReader(budget,new IocaImageReader(16_000_000,true));
                         }
                         case 0xd3a8c7, 0xd3a6c3, 0xd3acc3, 0xd3a66b, 0xd3ac6b, 0xd3abfb, 0xd3a6fb, 0xd3a9c7, 0xd3eefb, 0xd3a9fb -> {
                             if (image == null) fail("Field outside image object");
