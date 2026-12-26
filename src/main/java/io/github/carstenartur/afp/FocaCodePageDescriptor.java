@@ -25,7 +25,7 @@ public record FocaCodePageDescriptor(String description, int entryCount,
     }
 
     public void validateCount(FocaCodePageResource resource) throws IOException {
-        int width=resource.control().groupLength()-9;
+        int width=resource.control().codeWidth();
         int expected=switch (encodingScheme.orElse(0)) {
             case 0 -> width;
             case 0x0100,0x2100,0x6100 -> 1;

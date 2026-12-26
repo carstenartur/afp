@@ -36,7 +36,7 @@ public final class FocaRasterFont implements FocaFace {
         new AfpParser().parseCodePageResource(codePage, cp);
         var page = cp.builder.finish();
         cp.descriptor.validateCount(page);
-        if (page.control().groupLength()==10 && page.control().spaceSection()!=0
+        if (page.control().codeWidth()==1 && page.control().spaceSection()!=0
                 && page.control().spaceSection()!=page.control().spaceCode() || (page.control().useFlags() & ~0x88)!=0)
             throw new IOException("Unsupported code page section or flags");
 
@@ -143,7 +143,8 @@ public final class FocaRasterFont implements FocaFace {
         var strike=strikes.get(degrees);
         if (strike==null) throw new IOException("Missing raster orientation: "+degrees);
         return new FocaFace() {
-            @Override public boolean doubleByte() { return page.control().groupLength()==11; }
+            @Override public String unicode(int code) { return page.unicode(code); }
+            @Override public boolean doubleByte() { return page.control().codeWidth()==2; }
             @Override public int[] codes(byte[] data) throws IOException { return page.codes(data); }
             @Override public Glyph resolve(int code,Double space) throws IOException {
                 return FocaFace.lookup(page,strike.glyphs(),strike.space(),code,space);
@@ -151,7 +152,8 @@ public final class FocaRasterFont implements FocaFace {
         };
     }
 
-    @Override public boolean doubleByte() { return page.control().groupLength()==11; }
+    @Override public String unicode(int code) { return page.unicode(code); }
+    @Override public boolean doubleByte() { return page.control().codeWidth()==2; }
     @Override public int[] codes(byte[] data) throws IOException { return page.codes(data); }
 
     @Override public Glyph resolve(int code, Double variableSpace) throws IOException {

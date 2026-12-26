@@ -62,9 +62,9 @@ public class Preview {
             catch (Exception e) { callback.done(message(e),null); }
         }).start();
     }
-    @JSExport public static void renderPage(int number,String codePage,Reply callback) {
+    @JSExport public static void renderPage(int number,String codePage,Uint8Array partners,Reply callback) {
         new Thread(()->{
-            try { callback.done(null,render(number,codePage)); }
+            try { callback.done(null,render(number,codePage,partners)); }
             catch (Exception e) { callback.done(message(e),null); }
         }).start();
     }
@@ -122,6 +122,16 @@ public class Preview {
                 if (w==65535) return outlines(data,size,budget);
                 if (w==0 || h==0) return List.of();
                 int left=(short)(data.get(4)*256+data.get(5)),top=(short)(data.get(6)*256+data.get(7));
+                if (w==65534) {
+                    if (data.getLength()<11) throw new IOException("Truncated vector paint");
+                    int width=data.get(8)*256+data.get(9);
+                    budget.reserveEncodedBytes(data.getLength());
+                    byte[] ascii=new byte[data.getLength()-10];
+                    for (int i=0;i<ascii.length;i++) ascii[i]=(byte)data.get(i+10);
+                    // This adapter targets only SvgWriter. Use its isolated vector rendition.
+                    var vector=new PageModel.VectorImage(new String(ascii,java.nio.charset.StandardCharsets.US_ASCII),0);
+                    return List.of(new PageModel.Image(left*scale,top*scale,width*scale,h*scale,1,1,new int[1],vector));
+                }
                 budget.reserveRaster(w,h);
                 if (data.getLength()!=8+4*w*h) throw new IOException("Invalid glyph pixels");
                 int[] argb=new int[w*h];
@@ -182,12 +192,21 @@ public class Preview {
         return marks;
     }
 
-    private static String render(int number,String codePage) throws IOException {
+    private static String render(int number,String codePage,Uint8Array partners) throws IOException {
         if (index==null || number<1 || number>index.count()) throw new IOException("Unknown page");
         var range=index.page(number-1);
         var input=new Window((start,length)->file.read(range.start()+start,Math.min(length,range.length()-start)));
         var writer=new StringWriter();
-        new PreviewReader(codePage,10,6).read(input,page->new SvgWriter(writer,Png::encode).render(page),index);
+        var labels=new java.util.IdentityHashMap<PageModel.Positioned,String>();
+        var options=new PreviewReader.Options() {
+            @Override public int doubleBytePartner(int id) { return partners.get(id); }
+            @Override public void label(PageModel.Positioned mark,String unicode) {
+                // XML 1.0 cannot carry every Unicode scalar. Keep such mappings in the resource only.
+                if (unicode.chars().noneMatch(c->c<32 && c!=9 && c!=10 && c!=13 || c==65534 || c==65535))
+                    labels.put(mark,unicode);
+            }
+        };
+        new PreviewReader(codePage,10,6).read(input,page->new SvgWriter(writer,Png::encode,labels::get).render(page),index,options);
         return writer.toString();
     }
 }

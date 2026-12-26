@@ -1,3 +1,5 @@
+import {vectorImage} from './vector.mjs'
+
 // FreeType paint numbers and order. The source and backdrop of every composite
 // are isolated so destination operators cannot erase earlier page content.
 const modes = ['clear','copy','dest','source-over','destination-over','source-in','destination-in',
@@ -97,12 +99,16 @@ export function compose(words, pixels, charge) {
     const kind = take()
     if (kind===1) {
       const layers = Array.from({length:take()},()=>parse(matrix))
-      return ctx => { for (const layer of layers) layer(ctx) }
+      return ctx => {
+        if (ctx.defs) return layers.map(layer=>layer(ctx)).join('')
+        for (const layer of layers) layer(ctx)
+      }
     }
     if (kind===2 || kind===4 || kind===6 || kind===8) leaves++
     if (kind===2) {
       const c = take()
       return ctx => {
+        if (ctx.defs) return ctx.solid(c)
         ctx.fillStyle = 'rgba('+[(c>>>16)&255,(c>>>8)&255,c&255,(c>>>24)/255].join(',')+')'
         ctx.fillRect(0,0,width,height)
       }
@@ -112,6 +118,7 @@ export function compose(words, pixels, charge) {
       const extend = take(), stops = Array.from({length:take()},()=>[fixed(),take()])
       const sample = gradient(kind,values,stops,extend)
       return ctx => {
+        if (ctx.defs) return ctx.gradient(kind,values,stops,extend,matrix,sample)
         const tmp = surface()
         const inv = matrix.inverse()
         const image = new ImageData(width,height)
@@ -124,7 +131,7 @@ export function compose(words, pixels, charge) {
       }
     }
     if (kind===10) {
-      const path = new Path2D()
+      const path = new Path2D(), commands=[]
       for (let op=take();op;op=take()) {
         requireValue(op>=1 && op<=4)
         const coords = []
@@ -136,10 +143,12 @@ export function compose(words, pixels, charge) {
           maxY=Math.max(maxY,py)
           coords.push(px,py)
         }
+        commands.push(' MLQC'[op],...coords)
         path[['','moveTo','lineTo','quadraticCurveTo','bezierCurveTo'][op]](...coords)
       }
       const child = parse(matrix)
       return ctx => {
+        if (ctx.defs) return ctx.clip(commands,child(ctx))
         ctx.save()
         ctx.translate(-left,-top)
         ctx.clip(path)
@@ -163,6 +172,7 @@ export function compose(words, pixels, charge) {
     const mode=modes[take()], backdrop=parse(matrix), source=parse(matrix)
     requireValue(mode)
     return ctx => {
+      if (ctx.defs) return ctx.composite(mode,backdrop(ctx),source(ctx))
       if (mode==='clear') return
       const dst=surface()
       backdrop(dst)
@@ -187,6 +197,8 @@ export function compose(words, pixels, charge) {
     return new OffscreenCanvas(width,height).getContext('2d')
   }
   charge(width*height,leaves)
+  const vector=vectorImage(draw,left,top,width,height)
+  if (vector) return vector
   const ctx=surface()
   draw(ctx)
   const rgba=ctx.getImageData(0,0,width,height).data

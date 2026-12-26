@@ -14,12 +14,18 @@ public record FocaCodePageResource(FocaCodePageControl control,
     }
 
     public Optional<FocaCodePageIndex.Entry> lookup(int code) {
-        if (code < 0 || code > (control.groupLength()==11?65535:255)) throw new IllegalArgumentException("Invalid code");
+        if (code < 0 || code > (control.codeWidth()==2?65535:255)) throw new IllegalArgumentException("Invalid code");
         return Optional.ofNullable(entries.get(code));
     }
 
+    /** A zero count explicitly leaves this code unmapped. Defaults apply only to absent codes. */
+    public String unicode(int code) {
+        var entry=lookup(code).orElse(null);
+        return entry==null ? control.defaultUnicode() : entry.unicode();
+    }
+
     int[] codes(byte[] data) throws IOException {
-        return decode(data,control.groupLength()-9);
+        return decode(data,control.codeWidth());
     }
 
     static int[] decode(byte[] data,int width) throws IOException {

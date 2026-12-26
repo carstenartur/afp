@@ -9,6 +9,8 @@ public final class PtocaReader {
     private PtocaReader() {}
 
     public interface Listener {
+        /** Before a control other than TRN. A split code unit must be complete here. */
+        default void endTransparentRun() throws IOException {}
         default void variableSpaceIncrement(int coordinate) throws IOException {
             if (coordinate != 0) throw new IOException("Nonzero variable space increment unsupported: " + coordinate);
         }
@@ -102,6 +104,7 @@ public final class PtocaReader {
             int parameterOffset = offset + 2;
             int parameterLength = length - 2;
             if (runs!=null && function!=0x6a) runs.flush(listener);
+            if ((function&0xfe)!=0xda) listener.endTransparentRun();
             switch (function & 0xfe) {
                 case 0xc0 -> listener.inlineMargin(coordinate(payload, parameterOffset, parameterLength));
                 case 0xc4 -> listener.variableSpaceIncrement(coordinate(payload, parameterOffset, parameterLength));

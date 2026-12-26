@@ -26,6 +26,16 @@ public record PreviewReader(String codePage, double size, double advance) implem
     }
 
     public void read(InputStream input, PageRenderer receiver,PreviewIndex index) throws IOException {
+        read(input,receiver,index,new Options() {});
+    }
+
+    /** Explicit document profile. Unpaired fonts retain their native fixed width. */
+    public interface Options {
+        default int doubleBytePartner(int localId) { return 0; }
+        default void label(PageModel.Positioned mark,String unicode) {}
+    }
+
+    public void read(InputStream input,PageRenderer receiver,PreviewIndex index,Options options) throws IOException {
         var listener=new AfpListener() {
             private final PageEnvironment environment=new PageEnvironment();
             private final List<PageModel.Mark> marks=new ArrayList<>();
@@ -60,7 +70,7 @@ public record PreviewReader(String codePage, double size, double advance) implem
                         case 0xd3a9c9 -> environment.endEnvironment();
                         case 0xd3a89b -> {
                             if (!environment.ready()) throw new IOException("Missing preview page geometry");
-                            text=new PreviewText(environment.textGeometry(),index,selected,raster,budget);
+                            text=new PreviewText(environment.textGeometry(),index,selected,raster,budget,options);
                             stream=new PtxStream(text);
                         }
                         case 0xd3ee9b -> {
@@ -71,6 +81,7 @@ public record PreviewReader(String codePage, double size, double advance) implem
                         }
                         case 0xd3a99b -> {
                             stream.finish();
+                            text.checkShift();
                             marks.addAll(text.resolvedMarks());
                             stream=null;
                             text=null;
@@ -116,21 +127,30 @@ public record PreviewReader(String codePage, double size, double advance) implem
         private final java.util.Map<Integer,PreviewIndex.Font> selected;
         private PreviewIndex.Font active;
         private final java.util.Map<Integer,FocaFace> raster;
-        private FocaFace strike;
+        private FocaFace strike,partner;
+        private final Options options;
+        private boolean shifted;
+        private int lead=-1;
         private final DocumentBudget budget;
         PreviewText(PageGeometry geometry,PreviewIndex index,java.util.Map<Integer,PreviewIndex.Font> selected,
-                java.util.Map<Integer,FocaFace> raster,DocumentBudget budget) {
+                java.util.Map<Integer,FocaFace> raster,DocumentBudget budget,Options options) {
             super(geometry.inlineScale(),geometry.baselineScale());
             this.index=index;
             this.selected=selected;
             this.raster=raster;
             this.budget=budget;
+            this.options=options;
             dimensions(geometry.width(),geometry.height());
         }
 
         @Override public void selectFont(int id) throws IOException {
+            checkShift();
             active=selected.get(id);
             strike=raster.get(id);
+            int other=options.doubleBytePartner(id);
+            partner=other==0?null:raster.get(other);
+            if (other!=0 && (strike==null || strike.doubleByte() || partner==null || !partner.doubleByte()))
+                throw new IOException("Invalid mixed FOCA font pair");
             if (active==null && !raster.containsKey(id) && (!selected.isEmpty() || !raster.isEmpty())) throw new IOException("Unresolved Unicode font ID");
         }
 
@@ -201,19 +221,51 @@ public record PreviewReader(String codePage, double size, double advance) implem
             paragraphRtl=rtl;
         }
 
+        @Override public void endTransparentRun() throws IOException {
+            if (lead>=0) throw new IOException("Incomplete mixed FOCA character");
+        }
+
+        void checkShift() throws IOException {
+            if (shifted) throw new IOException(lead<0?"Missing FOCA shift-in":"Incomplete mixed FOCA character");
+        }
+
+        private void mixed(int value) throws IOException {
+            if (value==14 || value==15) {
+                if (lead>=0 || shifted==(value==14)) throw new IOException("Invalid FOCA shift sequence");
+                shifted=value==14;
+            } else if (!shifted) place(strike,value);
+            else if (lead<0) lead=value;
+            else {
+                place(partner,(lead<<8)|value);
+                lead=-1;
+            }
+        }
+
+        private void place(FocaFace face,int code) throws IOException {
+            var glyph=face.resolve(code,spaceSet?variableSpaceIncrement:null);
+            if (glyph.mask()!=null) {
+                if (glyph.mask() instanceof PageModel.Image image) budget.reserveRaster(image.pixelWidth(),image.pixelHeight());
+                if (glyph.mask() instanceof PageModel.Path path) budget.reserveOutlineSegments(path.segments().size());
+                var move=new io.github.carstenartur.afp.model.Transform(1,0,0,1,inline,baseline);
+                var mark=new PageModel.Positioned(glyph.mask(),io.github.carstenartur.afp.model.GraphicsState.INITIAL
+                        .concatenate(glyphTransform(baseline).compose(move)));
+                String unicode=face.unicode(code);
+                if (!unicode.isEmpty()) {
+                    budget.reserveEncodedBytes(4*unicode.length());
+                    options.label(mark,unicode);
+                }
+                resolved.add(mark);
+            }
+            inline+=glyph.advance();
+        }
+
         @Override public void transparentData(byte[] data) throws IOException {
             if (inline==null || baseline==null) throw new IOException("Missing preview text position");
             if (strike!=null) {
-                for (int code:strike.codes(data)) {
-                    var glyph=strike.resolve(code,spaceSet?variableSpaceIncrement:null);
-                    if (glyph.mask()!=null) {
-                        if (glyph.mask() instanceof PageModel.Image image) budget.reserveRaster(image.pixelWidth(),image.pixelHeight());
-                        if (glyph.mask() instanceof PageModel.Path path) budget.reserveOutlineSegments(path.segments().size());
-                        var move=new io.github.carstenartur.afp.model.Transform(1,0,0,1,inline,baseline);
-                        resolved.add(new PageModel.Positioned(glyph.mask(),io.github.carstenartur.afp.model.GraphicsState.INITIAL
-                                .concatenate(glyphTransform(baseline).compose(move))));
-                    }
-                    inline+=glyph.advance();
+                if (partner==null) {
+                    for (int code:strike.codes(data)) place(strike,code);
+                } else {
+                    for (byte value:data) mixed(value&255);
                 }
                 return;
             }

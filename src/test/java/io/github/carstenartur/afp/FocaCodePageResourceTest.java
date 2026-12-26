@@ -48,4 +48,35 @@ class FocaCodePageResourceTest {
         var descriptor=new FocaCodePageDescriptor("",2,0,0,java.util.OptionalInt.of(0x6100));
         assertThrows(IOException.class,()->descriptor.validateCount(page));
     }
+
+    @Test void countedUnicodeMappingsPreserveSequencesAndDefault() throws IOException {
+        for (int format:new int[]{254,255}) {
+            var id="GLYPH001".getBytes(Charset.forName("IBM500"));
+            var builder=new FocaCodePageResource.Builder();
+            var control=java.nio.ByteBuffer.allocate(17).put(id).put((byte)0).put((byte)format)
+                    .put(new byte[3]).putInt(0x1f642).array();
+            builder.control(control);
+            var buffer=java.nio.ByteBuffer.allocate(64);
+            for (int i=0;i<2;i++) {
+                buffer.put(id).put((byte)0);
+                if (format==255) buffer.put((byte)0xaa);
+                buffer.put((byte)i).put((byte)(i==0?3:0));
+                if (i==0) buffer.putInt(0x75).putInt(0x308).putInt(0x1f680);
+            }
+            byte[] data=java.util.Arrays.copyOf(buffer.array(),buffer.position());
+            builder.index(data);
+            var page=builder.finish();
+            int base=format==255?0xaa00:0;
+            assertEquals("u\u0308🚀",page.unicode(base));
+            assertEquals("",page.unicode(base+1));
+            assertEquals("🙂",page.unicode(base+2));
+            assertThrows(IOException.class,()->builder.index(java.util.Arrays.copyOf(data,data.length-1)));
+            for (int invalid:new int[]{0xd800,0xdfff,0x110000,-1}) {
+                java.nio.ByteBuffer.wrap(control).putInt(13,invalid);
+                assertThrows(IOException.class,()->FocaCodePageControl.parse(control));
+                java.nio.ByteBuffer.wrap(data).putInt(format==254?11:12,invalid);
+                assertThrows(IOException.class,()->FocaCodePageIndex.parse(data,format));
+            }
+        }
+    }
 }
