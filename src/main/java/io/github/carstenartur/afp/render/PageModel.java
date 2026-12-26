@@ -14,6 +14,27 @@ public record PageModel(double width, double height, List<Mark> marks) {
         marks = List.copyOf(marks);
     }
 
+    /**
+     * Compatibility view for renderers rounding JPEG origins and extents to whole points.
+     * Retain fractional geometry for rotated, mirrored or sub-point images.
+     */
+    public PageModel withWholePointJpegs() {
+        java.util.ArrayList<Mark> result=null;
+        for (int i=0;i<marks.size();i++) {
+            if (!(marks.get(i) instanceof Positioned p) || !(p.mark() instanceof Jpeg jpeg)) continue;
+            var state=p.state();
+            var t=state.transform();
+            if (t.b()!=0 || t.c()!=0 || t.a()*jpeg.width()<1 || t.d()*jpeg.height()<1) continue;
+            double width=Math.round(t.a()*jpeg.width()), height=Math.round(t.d()*jpeg.height());
+            var rounded=new Transform(width/jpeg.width(),0,0,height/jpeg.height(),Math.round(t.e()),Math.round(t.f()));
+            if (rounded.equals(t)) continue;
+            if (result==null) result=new java.util.ArrayList<>(marks);
+            result.set(i,new Positioned(jpeg,new GraphicsState(rounded,state.clips(),state.fillArgb(),
+                    state.strokeArgb(),state.strokeWidth())));
+        }
+        return result==null ? this : new PageModel(width,height,result);
+    }
+
     /** Rotate resolved content clockwise around a page-space pivot, retaining the viewport. */
     public PageModel rotated(double degrees,double pivotX,double pivotY) {
         var rotation=Transform.rotation(degrees,pivotX,pivotY);

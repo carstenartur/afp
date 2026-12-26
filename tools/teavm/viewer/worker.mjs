@@ -145,7 +145,7 @@ async function request(data) {
     if (data.file) await open(data)
     else if (renderer) {
       renderer.reset(data.portable)
-      self.postMessage({id: data.id, svg: await call(renderPage, data.number, cp500, data.partners, data.gocaNormalWidthPt, data.print)})
+      self.postMessage({id: data.id, svg: await call(renderPage, data.number, cp500, data.partners, data.gocaNormalWidthPt, data.print, data.wholePointJpegs)})
     } else throw new Error('Missing font engine')
   } catch (error) {
     self.postMessage({id: data.id, error: renderer?.failure || error.message || 'Invalid AFP document'})

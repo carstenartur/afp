@@ -30,11 +30,22 @@ def overlap(a,b):
     return (a&b).sum()/union if union else 1.0
 
 
-def compare(page,source,tmp,shared):
+def compare(pw,url,source,tmp,shared):
     count,digest=sources[source.name]
     assert sha256(source.read_bytes()).hexdigest()==digest
-    rows=java('XafpPages',source,tmp).splitlines()
+    rows=java('XafpPages',source,tmp,options=['-Xmx256m']).splitlines()
     assert len(rows)==count
+    # Finish the JVM pass before starting Chromium on memory-constrained hosts.
+    browser=pw.chromium.launch(executable_path=os.getenv('CHROME_BIN'))
+    try:
+        page=browser.new_page(viewport={'width':1050,'height':1200})
+        page.goto(url)
+        compare_browser(page,source,tmp,count,rows,shared)
+    finally:
+        browser.close()
+
+
+def compare_browser(page,source,tmp,count,rows,shared):
     page.set_content('<input type=file><main></main>')
     page.locator('input').set_input_files(source)
     assert page.evaluate("""async sharedPhotos => {
@@ -99,12 +110,8 @@ if __name__=='__main__':
     handler=partial(SimpleHTTPRequestHandler,directory='target/consumer')
     with ThreadingHTTPServer(('127.0.0.1',0),handler) as server, sync_playwright() as pw:
         Thread(target=server.serve_forever,daemon=True).start()
-        browser=pw.chromium.launch(executable_path=os.getenv('CHROME_BIN'))
+        url='http://127.0.0.1:%d/'%server.server_port
         for name in sources:
-            page=browser.new_page(viewport={'width':1050,'height':1200})
-            page.goto('http://127.0.0.1:%d/'%server.server_port)
             with TemporaryDirectory() as tmp:
-                compare(page,Path(sys.argv[1])/name,Path(tmp),'--shared-photos' in sys.argv[2:])
-            page.close()
-        browser.close()
+                compare(pw,url,Path(sys.argv[1])/name,Path(tmp),'--shared-photos' in sys.argv[2:])
         server.shutdown()

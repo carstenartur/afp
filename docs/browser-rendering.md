@@ -157,3 +157,19 @@ prefix. Print serialization converts these references to SVG 1.1 XLink.
 When inspecting page contents, count visible placements separately from
 the paths in `defs`. The interpreter still charges each placement against
 the outline budget.
+
+## Whole-point JPEG compatibility
+
+For comparison with xAFP, use `openAfp(file, {wholePointJpegs: true})`.
+This rounds the origin and size of axis-aligned JPEG placements to
+whole points before display or SVG export. Rotated, mirrored and
+sub-point images retain their original placements. The default is
+`false` so fractional AFP positions remain intact.
+
+The equivalent Java call is `page.withWholePointJpegs()` on a resolved
+PageModel. The returned view shares its image data with the original.
+Placement and sampling are independent choices. For the image-only
+reference checks at 240 dpi the browser test sets
+`svg.style.imageRendering = 'pixelated'` before display. The Java test
+uses `RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR`. Filtered
+sampling is generally preferable for small on-screen previews.

@@ -26,12 +26,23 @@ def sample(stop, values):
         stop.wait(.1)
 
 
-def measure(pw, url, file, count, shared=False, tablet=False):
+def measure(pw, url, file, count, shared=False, tablet=False, retention=False):
     browser=pw.chromium.launch(executable_path=os.getenv('CHROME_BIN'))
     page=browser.new_page(**pw.devices['iPad Mini']) if tablet else browser.new_page()
     page.goto(url)
     page.set_content('<input type=file><main></main>')
     page.locator('input').set_input_files(file)
+    if retention:
+        client=page.context.new_cdp_session(page)
+
+        def snapshot(stage,collect=False):
+            if collect:
+                client.send('HeapProfiler.collectGarbage')
+            counters=client.send('Memory.getDOMCounters')
+            heap=client.send('Runtime.getHeapUsage')['usedSize']
+            print(file.name,stage,counters,'main JS heap bytes',heap,flush=True)
+
+        snapshot('before')
     samples=[]
     stop=Event()
     watcher=Thread(target=sample,args=(stop,samples))
@@ -45,6 +56,11 @@ def measure(pw, url, file, count, shared=False, tablet=False):
         }""",shared)
         chars=nodes=0
         for n in range(1,pages+1):
+            if retention:
+                page.evaluate("""async n=>document.querySelector('main').replaceChildren(await doc.page(n))""",n)
+                if n==pages or n%30==0:
+                    snapshot(n)
+                continue
             size,number=page.evaluate("""async ([n,tablet])=>{
                 const svg=await doc.page(n)
                 document.querySelector('main').replaceChildren(svg)
@@ -57,6 +73,12 @@ def measure(pw, url, file, count, shared=False, tablet=False):
             }""",[n,tablet])
             chars+=size
             nodes+=number
+        if retention:
+            assert pages==count
+            snapshot('open after GC',True)
+            page.evaluate("document.querySelector('main').replaceChildren();doc.close()")
+            snapshot('closed after GC',True)
+            return
         page.evaluate('doc.close()')
         elapsed=time.perf_counter()-start
         assert pages==count
@@ -75,5 +97,6 @@ if __name__=='__main__':
             file=Path(sys.argv[1])/name
             assert sha256(file.read_bytes()).hexdigest()==digest
             measure(pw,'http://127.0.0.1:%d/'%server.server_port,file,count,
-                    '--shared-photos' in sys.argv[3:],'--tablet' in sys.argv[3:])
+                    '--shared-photos' in sys.argv[3:],'--tablet' in sys.argv[3:],
+                    '--retention' in sys.argv[3:])
         server.shutdown()

@@ -74,9 +74,9 @@ public class Preview {
             catch (Exception e) { callback.done(message(e),null); }
         }).start();
     }
-    @JSExport public static void renderPage(int number,String codePage,Uint8Array partners,double normalWidth,boolean print,Reply callback) {
+    @JSExport public static void renderPage(int number,String codePage,Uint8Array partners,double normalWidth,boolean print,boolean wholePointJpegs,Reply callback) {
         new Thread(()->{
-            try { callback.done(null,render(number,codePage,partners,normalWidth,print)); }
+            try { callback.done(null,render(number,codePage,partners,normalWidth,print,wholePointJpegs)); }
             catch (Exception e) { callback.done(message(e),null); }
         }).start();
     }
@@ -214,7 +214,7 @@ public class Preview {
         return marks;
     }
 
-    private static String render(int number,String codePage,Uint8Array partners,double normalWidth,boolean print) throws IOException {
+    private static String render(int number,String codePage,Uint8Array partners,double normalWidth,boolean print,boolean wholePointJpegs) throws IOException {
         if (index==null || number<1 || number>index.count()) throw new IOException("Unknown page");
         var range=index.page(number-1);
         var input=new Window((start,length)->file.read(range.start()+start,Math.min(length,range.length()-start)));
@@ -233,7 +233,8 @@ public class Preview {
                     labels.put(mark,unicode);
             }
         };
-        new PreviewReader(codePage,10,6).read(input,page->new SvgWriter(writer,Png::encode,labels::get,print ? new SvgWriter.JpegCache() : photos,outlines).render(page),index,options);
+        new PreviewReader(codePage,10,6).read(input,page->new SvgWriter(writer,Png::encode,labels::get,print ? new SvgWriter.JpegCache() : photos,outlines)
+                .render(wholePointJpegs ? page.withWholePointJpegs() : page),index,options);
         return writer.toString();
     }
 }

@@ -124,7 +124,8 @@ function pageElement(svg, prefix, variationSettings, palette, photos) {
 }
 
 /** Index a Blob without uploading it. Keep the handle alive while displaying its pages. */
-export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, variations = {}, palette = 0, mixedFonts = [], sharedPhotos = false} = {}) {
+export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, variations = {}, palette = 0, mixedFonts = [], sharedPhotos = false, wholePointJpegs = false} = {}) {
+  if (typeof wholePointJpegs !== 'boolean') return Promise.reject(new TypeError('Expected boolean wholePointJpegs'))
   if (!Array.isArray(resources) || resources.length > 64 || resources.some(r => !(r instanceof Blob))
       || resources.reduce((size,r) => size + r.size, 0) > 32000000)
     return Promise.reject(new TypeError('Expected at most 64 local AFP resource files totaling 32 MB'))
@@ -253,7 +254,7 @@ export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, va
             return Promise.reject(new RangeError('Page out of range'))
           return new Promise((resolvePage, rejectPage) => {
             const id = ++serial
-            const message={id, number, partners, portable, print, gocaNormalWidthPt}
+            const message={id, number, partners, portable, print, gocaNormalWidthPt, wholePointJpegs}
             pending.set(id, {message, resolve:resolvePage, reject:rejectPage})
             if (pending.size===1) dispatch()
           })

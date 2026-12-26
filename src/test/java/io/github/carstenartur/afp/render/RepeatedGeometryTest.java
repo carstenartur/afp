@@ -67,6 +67,22 @@ class RepeatedGeometryTest {
         }
     }
 
+    @Test void wholePointJpegsRoundExtentsAndLeaveOtherMarksAlone() {
+        var jpeg=new PageModel.Jpeg(100,50,new byte[0]);
+        var origin=new Transform(.24,0,0,.255,-1.7,.3);
+        var normal=PageModel.position(jpeg,origin);
+        var rotated=PageModel.position(jpeg,new Transform(0,.24,-.24,0,.3,.4));
+        var small=PageModel.position(jpeg,new Transform(.005,0,0,.24,.3,.4));
+        var page=new PageModel(100,100,List.of(normal,rotated,small,box(0xff000000)));
+        var rounded=page.withWholePointJpegs();
+        var result=(PageModel.Positioned)rounded.marks().getFirst();
+        assertSame(jpeg,result.mark());
+        assertEquals(new Transform(.24,0,0,.26,-2,0),result.state().transform());
+        assertEquals(origin,normal.state().transform());
+        for (int i=1;i<4;i++) assertSame(page.marks().get(i),rounded.marks().get(i));
+        assertSame(rounded,rounded.withWholePointJpegs());
+    }
+
     @Test void centersFittedViewportAndPreservesCallerTransform() {
         var pixels=new BufferedImage(16,16,BufferedImage.TYPE_INT_ARGB);
         var g=pixels.createGraphics();

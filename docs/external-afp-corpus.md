@@ -648,3 +648,67 @@ Both photo jobs ran faster in both trials. Smaller SVGs did not lead to
 a consistent reduction in process memory. Peak RSS increased in both
 runs for _provini.afp. The measurements do not isolate retained worker
 objects from browser layout, decoded image buffers or garbage collection.
+
+## JPEG placement and xAFP rounding
+
+The two lowest-scoring layouts occur on seven reference pages. The
+first contains two JPEG placements per page and the second contains one.
+Neither has text marks. The pinned [xAFP IncludeObject renderer](https://github.com/lumpchen/xafp/blob/01c50f7c074a3fe5d99b8c6c0ffefc6adf8c6826/src/main/java/me/lumpchen/xafp/IncludeObject.java)
+rounds both origin and size to integer points before drawing. For example,
+the first layout places an image at (317.4, 84.9) pt. At 240 dpi rounding
+to (317, 85) moves the left edge by 1.33 pixels. Thin rules make the
+binary ink-mask comparison particularly sensitive to this shift.
+
+Run these checks sequentially with the classpath and corpus above.
+
+```sh
+python3 tools/teavm/check_jpeg_placement.py "$corpus"
+python3 tools/teavm/check_xafp.py "$corpus" --shared-photos
+python3 tools/teavm/measure_xafp.py "$corpus" target/consumer --shared-photos --tablet --retention
+```
+
+Each cell reports ink-mask IoU for exact AFP placement followed by
+whole-point placement. Both outputs are rendered at 240 dpi. The smaller
+sizes use identical Lanczos reduction of both the rendering and reference
+before thresholding. These results cannot be compared directly to a
+preview rendered at 96 dpi.
+
+| Input and pages | Size | Java nearest | Chromium auto | Chromium pixelated |
+|---|---|---:|---:|---:|
+| _provini.afp 4, 6, 8, 12, 14 | 1920 × 2400 | 0.5233 / 0.9078 | 0.5324 / 0.7842 | 0.5233 / 0.9071 |
+| Same pages | 768 × 960 | 0.5916 / 0.9841 | 0.5971 / 0.8260 | 0.5916 / 0.9820 |
+| _provini (1).afp 6, 14 | 1984 × 2806 | 0.5359 / 0.9337 | 0.5398 / 0.8016 | 0.5362 / 0.9330 |
+| Same pages | 794 × 1122 | 0.5558 / 0.9795 | 0.5807 / 0.8586 | 0.5564 / 0.9793 |
+
+Rounding improves agreement under all three sampling settings on these
+pages. This tests compatibility with one renderer. Keep fractional AFP
+coordinates for normal output. There is no independent printer proof
+for either job.
+
+### Browser retention check
+
+The retention run replaces the displayed page without serializing its
+markup. It samples Chromium DOM counters and main-thread JS heap via
+DevTools. It requests garbage collection only after the last page and
+again after removing that page and closing the document. These calls
+are confined to the test. The browser controls collection in production.
+
+| Document | DOM nodes at last page | After GC with page visible | After close and GC |
+|---|---:|---:|---:|
+| fillet.AFP | 3,438 | 427 | 151 |
+| _provini.afp | 60,321 | 167 | 151 |
+| _provini (1).afp | 47,137 | 161 | 151 |
+
+The last page counts vary with collection timing. The common final
+count suggests old page trees can be reclaimed. These counters do not
+measure worker memory, GPU buffers or decoded JPEG memory. Removing
+the Image references while retaining only Blob URLs increased peak
+child RSS in one local trial from 871.9 to 987.0 MiB and from 867.3 to
+1,149.0 MiB on the two photo jobs. That change was discarded. This
+revision makes no claim of reduced viewer RSS.
+
+Overlapping test runs experienced Chromium crashes on the local host.
+The two image checks now run the JVM with a 256 MiB heap limit before
+launching a fresh browser for each input. All three sequential commands
+passed. Default placement retained the previous three scores on all
+35 reference pages to four decimal places.
