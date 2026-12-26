@@ -14,3 +14,8 @@ Use `new AfpPageReader()` for a strict reader or configure explicit mappings. `D
 - PageModel.rotated composes transforms for marks and clips around a page-space pivot. The viewport stays fixed.
 
 A failure can occur after earlier page callbacks. Stage output before publishing a complete job. Glyph paths do not retain searchable source text. Unsupported color, compression, font and positioning features require validation against the intended printer or reference renderer.
+
+
+## Desktop boundary
+
+Use `RasterImages.toBufferedImage(image)` for Java2D. The deprecated instance method on PageModel.Image was removed so the display list compiles without java.desktop. Recompile callers after changing that invocation. SvgWriter accepts a PNG encoder for raster marks. SvgRenderer supplies the desktop implementation. See the [local preview](browser-rendering.md) for a build that enforces the module boundary.

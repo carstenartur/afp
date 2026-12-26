@@ -69,7 +69,7 @@ public final class PtocaReader {
             if (data.length>65536-text.size()) throw new IOException("Complex text run exceeds 64 KiB");
             flags=control;
             bidi=direction;
-            text.writeBytes(data);
+            text.write(data,0,data.length);
         }
 
         void flush(Listener listener) throws IOException {

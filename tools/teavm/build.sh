@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+mvn -B generate-sources
+mvn -B -f tools/teavm/pom.xml dependency:build-classpath -Dmdep.outputFile="$PWD/target/preview.cp"
+cp=$(cat target/preview.cp)
+classes=target/preview-classes
+out=target/viewer
+mkdir -p "$classes" "$out"
+# Compile only reachable Java sources. Neither java.desktop nor native font bindings are available.
+javac --release 21 --limit-modules java.base -proc:none -d "$classes" -cp "$cp" \
+    -sourcepath src/main/java:target/generated-sources/antlr4 tools/teavm/Preview.java tools/teavm/Reference.java \
+    $(find target/generated-sources/antlr4 -name '*.java')
+java -cp "$classes:$cp" org.teavm.cli.TeaVMRunner --js-module-type es2015 -m -d "$out" -f preview.mjs Preview
+cp tools/teavm/viewer/* "$out/"
+python3 -c 'import json; print("export default",json.dumps(bytes(range(256)).decode("cp500")))' > "$out/cp500.mjs"

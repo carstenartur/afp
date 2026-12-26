@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 
 /** A complete PTOCA GLC chain. Positions are relative to the original presentation point. */
@@ -41,7 +40,12 @@ public record GlyphChain(int advance,String oid,String fontName,List<Placement> 
                 b.get(bytes);
                 if (oidSize<13 || oidSize>129 || bytes[0]!=6 || bytes[1]!=oidSize-2)
                     throw new IOException("Invalid GLC object identifier");
-                oid=HexFormat.of().formatHex(bytes);
+                var hex=new StringBuilder(2*bytes.length);
+                for (byte value:bytes) {
+                    hex.append(Character.forDigit((value>>>4)&15,16));
+                    hex.append(Character.forDigit(value&15,16));
+                }
+                oid=hex.toString();
                 if (nameSize!=0) name=decode(b,nameSize);
             }
             var placements=new ArrayList<Placement>();

@@ -110,11 +110,6 @@ public record PageModel(double width, double height, List<Mark> marks) {
             argb = argb.clone();
         }
         @Override public int[] argb() { return argb.clone(); }
-        /** @deprecated Raster conversion belongs to the rendering backend. */
-        @Deprecated
-        public java.awt.image.BufferedImage toBufferedImage() {
-            return RasterImages.toBufferedImage(pixelWidth, pixelHeight, argb);
-        }
     }
 
     private static void finite(double... values) {
