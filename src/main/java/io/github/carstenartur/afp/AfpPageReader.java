@@ -9,6 +9,7 @@ import io.github.carstenartur.afp.render.PageRenderer;
 
 /** Strict initial semantic subset with optional externally configured text metrics. */
 public final class AfpPageReader implements DocumentReader {
+    private final FontLibrary library;
     private final io.github.carstenartur.afp.model.FontResource font;
     private final java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> localFonts;
     private final java.util.Map<String,io.github.carstenartur.afp.model.FontResource> namedFonts;
@@ -16,6 +17,7 @@ public final class AfpPageReader implements DocumentReader {
     private final java.util.Map<String,FocaRasterFont> rasterFonts;
     public AfpPageReader() { this(io.github.carstenartur.afp.model.DocumentLimits.DEFAULT); }
     public AfpPageReader(io.github.carstenartur.afp.model.DocumentLimits limits) {
+        this.library=FontLibrary.EMPTY;
         this.rasterFonts=java.util.Map.of();
         this.font = null; this.localFonts = java.util.Map.of(); this.namedFonts = java.util.Map.of();
         this.limits=java.util.Objects.requireNonNull(limits);
@@ -37,6 +39,7 @@ public final class AfpPageReader implements DocumentReader {
                          java.util.Map<String,io.github.carstenartur.afp.model.FontResource> namedFonts,
                          io.github.carstenartur.afp.model.DocumentLimits limits) {
         this.limits=java.util.Objects.requireNonNull(limits);
+        this.library=FontLibrary.EMPTY;
         this.rasterFonts=java.util.Map.of();
         this.font = font;
         this.namedFonts = java.util.Map.copyOf(namedFonts);
@@ -60,6 +63,7 @@ public final class AfpPageReader implements DocumentReader {
     }
     private AfpPageReader(java.util.Map<String,FocaRasterFont> fonts,
                           io.github.carstenartur.afp.model.DocumentLimits limits) {
+        this.library=FontLibrary.EMPTY;
         this.rasterFonts=java.util.Map.copyOf(fonts);
         this.limits=java.util.Objects.requireNonNull(limits);
         this.font=null;
@@ -67,11 +71,23 @@ public final class AfpPageReader implements DocumentReader {
         this.namedFonts=java.util.Map.of();
     }
 
+    /** Return a reader with the same mappings and limits plus an explicit fallback library. */
+    public AfpPageReader withFontLibrary(FontLibrary external) { return new AfpPageReader(this,external); }
+
+    private AfpPageReader(AfpPageReader source,FontLibrary external) {
+        library=java.util.Objects.requireNonNull(external);
+        font=source.font;
+        localFonts=source.localFonts;
+        namedFonts=source.namedFonts;
+        limits=source.limits;
+        rasterFonts=source.rasterFonts;
+    }
+
     @Override public void read(InputStream input, PageRenderer receiver) throws IOException {
         try {
             new AfpParser().parse(input, new AfpListener() {
                 private final io.github.carstenartur.afp.model.DocumentBudget budget = limits.newBudget();
-                private final ExternalImageResources resources = new ExternalImageResources(budget);
+                private final ExternalImageResources resources = new ExternalImageResources(budget,library);
                 private final PageEnvironment page = new PageEnvironment();
                 private TextObjectReader text;
                 private final java.util.ArrayList<PageModel.Mark> marks = new java.util.ArrayList<>();
@@ -146,7 +162,8 @@ public final class AfpPageReader implements DocumentReader {
                         }
                         case 0xd3a99b -> {
                             if (text == null) fail("Unexpected end presentation text");
-                            text.finish(marks);
+                            try { text.finish(marks); }
+                            catch (IOException e) { throw new UncheckedIOException(e); }
                             text = null;
                         }
                         default -> fail("Unsupported field: " + Integer.toHexString(field.identifier()));

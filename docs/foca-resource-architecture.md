@@ -107,29 +107,56 @@ advances and contours. It never registers the font globally. See
 
 The BRS parser distinguishes single fonts (OID suffix 51) from collections
 (53). A collection contains up to 256 members. FQN 6E identifies a member
-by its English full name. FQN 7E adds a direct link to the preceding base
+by its full name. FQN 7E adds a direct link to the preceding base
 font. Resource lookup occurs at MDR time, allowing forward references.
 Each code point uses the first covering physical font, base first, in BRS
 order. Duplicate base names, missing direct links and missing characters
-are errors. External resource libraries, localized aliases and recursive
-link traversal are outside this subset. See MO:DCA Reference 09, BRS,
+are errors. Links are direct. The reader does not follow nested links. See MO:DCA Reference 09, BRS,
 pp. 160–161.
 
 TRN supports MDR rotations 0, 90, 180 and 270 degrees. Vertical placement
 uses vhea/vmtx advances, including shared advance entries. VORG supplies
 the default origin and glyph overrides when present. Otherwise the top
 bearing and outline bounds locate the origin. Missing vertical metrics
-are rejected. Vertical GSUB substitutions are not applied.
+are rejected. The vertical glyph is selected before measuring or drawing it. The
+GSUB reader prefers vrt2 over vert, using the default language of DFLT,
+then hani, kana or latn if unavailable. It supports single substitutions
+(formats 1 and 2), both coverage formats and extension wrappers.
+Contextual vertical substitutions and language-specific variants remain
+outside this profile.
+
+### External font libraries
+
+```java
+var library = FontLibrary.load(List.of(ttfPath, collectionPath), DocumentLimits.DEFAULT);
+var reader = new AfpPageReader().withFontLibrary(library);
+reader.read(input, renderer);
+```
+
+Load only trusted files. Library construction bounds the total encoded
+bytes separately from the per-document budget. The immutable index is
+reusable. The reader checks inline names before consulting the index
+for either a base font or a direct link. Resource names never become
+paths. No directory search or global font registration takes place.
+Unicode and Windows Unicode name-table records with name ID 4 supply
+localized full names. Matching is case-sensitive after NFC normalization.
+Ambiguous names are rejected. Embedded collection members still require
+a corresponding BRS identifier.
 
 ### Unicode complex text
 
-Standalone UCT version 1 within a single PTX consumes exactly CTLNGTH
+Each UCT version 1 control within one PTX consumes exactly CTLNGTH
 bytes. For horizontal zero-degree Unicode fonts, NFC normalization and
 Java TextLayout provide bidirectional layout and shaping. Supported
 BIDICT values are 02, 04, 05 and 12 with GLYPHCT 01 (hex). Disabling
 both controls with 20 uses TRN. The reader supports paragraph reset,
-cursor preservation and alternate RTL positions. Other modes, GLC
-chains and shaping across control sequences are unsupported. See PTOCA
+cursor preservation and alternate RTL positions. AfpPageReader shapes adjacent compatible UCT controls together across
+PTX boundaries in the same text object. Equal direction and flags,
+enabled shaping, and ordinary cursor advance are required. The run is
+limited to 64 KiB of UTF-16BE. Each sequence must be valid on its own.
+An intervening control, a change in settings or the end of the text
+object flushes pending text. Individual low-level PtocaReader callbacks
+remain per sequence. GLC chains and split control headers are unsupported. See PTOCA
 Reference 03, UCT, pp. 114–119.
 
 CI uses system Noto Sans CJK and DejaVu Sans with generated resource

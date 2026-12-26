@@ -5,11 +5,35 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.HashSet;
 
 /** Table offsets in an sfnt collection are relative to the beginning of the file. */
 final class VerticalMetrics {
     record Placement(double advance,double originY) {}
     private final ByteBuffer metrics,origins;
+    private final Set<String> names;
+    Set<String> names() { return names; }
+
+    static Set<String> fullNames(ByteBuffer table) throws IOException {
+        if (table==null) return Set.of();
+        var result=new HashSet<String>();
+        int strings=u16(table,4);
+        for (int i=0;i<u16(table,2);i++) {
+            int p=6+12*i, platform=u16(table,p),encoding=u16(table,p+2);
+            if (u16(table,p+6)!=4 || !(platform==0 || platform==3 && (encoding==0 || encoding==1 || encoding==10)))
+                continue;
+            int length=u16(table,p+8);
+            if (length==0 || length>1024) continue;
+            var bytes=table.slice(strings+u16(table,p+10),length);
+            var name=StandardCharsets.UTF_16BE.newDecoder().decode(bytes).toString();
+            if (!name.isBlank()) result.add(name);
+        }
+        return Set.copyOf(result);
+    }
+
+    private final VerticalSubstitution substitutions;
+    int verticalGlyph(int id) throws IOException { return substitutions.apply(id,glyphs); }
     private final int units,count,glyphs;
 
     static VerticalMetrics read(byte[] data,int member) throws IOException {
@@ -36,6 +60,8 @@ final class VerticalMetrics {
         if (!tables.containsKey("head") || !tables.containsKey("maxp")) throw new IOException("Missing font header");
         units=u16(tables.get("head"),18);
         glyphs=u16(tables.get("maxp"),4);
+        names=fullNames(tables.get("name"));
+        substitutions=new VerticalSubstitution(tables.get("GSUB"));
         metrics=tables.get("vmtx");
         origins=tables.get("VORG");
         var header=tables.get("vhea");

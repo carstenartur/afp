@@ -8,6 +8,7 @@ import io.github.carstenartur.afp.render.PageModel;
 /** Per-object PTOCA interpreter with page-local font mappings and axis scales. */
 final class TextObjectReader {
     private final PtocaTextInterpreter interpreter;
+    private final PtocaReader.Runs runs=new PtocaReader.Runs();
 
     TextObjectReader(FontResource font, PageGeometry geometry, PageFontResources fonts) {
         interpreter = new PtocaTextInterpreter(font, geometry.inlineScale(), geometry.baselineScale());
@@ -16,10 +17,11 @@ final class TextObjectReader {
     }
 
     void data(byte[] body) throws IOException {
-        PtocaReader.read(body, interpreter);
+        PtocaReader.read(body,interpreter,runs);
     }
 
-    void finish(List<PageModel.Mark> marks) {
+    void finish(List<PageModel.Mark> marks) throws IOException {
+        runs.flush(interpreter);
         marks.addAll(interpreter.resolvedMarks());
     }
 }
