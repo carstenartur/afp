@@ -70,6 +70,11 @@ footer{border-top:1px solid var(--line);padding:18px 0 28px;flex-wrap:wrap;font-
  #count{min-width:22px}
  #number{width:54px}
 }
+@media(pointer:coarse){
+ .tools button,#number{min-width:44px;height:44px;font-size:16px}
+ #actions a,#actions button{min-height:44px;display:inline-flex;align-items:center}
+ #actions [hidden]{display:none}
+}
 </style>
 <header><div class="brand"><i aria-hidden="true"></i>AFP für Java</div><a href="https://github.com/carstenartur/afp">GitHub</a></header>
 <main>
@@ -100,7 +105,7 @@ footer{border-top:1px solid var(--line);padding:18px 0 28px;flex-wrap:wrap;font-
     <button data-id="stadt"><img src="samples/stadt.png" alt=""><b>Programm<span>1 Seite · Bild und Text</span></b></button>
     <button data-id="meer"><img src="samples/meer.png" alt=""><b>Messreihe<span>1.000 Seiten · Direktzugriff</span></b></button>
   </nav>
-  <label class="open">Eigene AFP-Datei öffnen<input type="file" accept=".afp,.modca"></label>
+  <label class="open">Eigene AFP-Datei öffnen<input type="file"></label>
   <p id="private">Auch per Drag &amp; Drop. Deine Datei bleibt im Browser.</p>
   <div class="row" id="actions">
     <a id="sample" hidden>AFP laden ↓</a>

@@ -12,6 +12,10 @@ Open [the viewer](http://127.0.0.1:8080/) and select a file. The server delivers
 
 ## AFP gallery
 
+[Open the live gallery](https://carstenartur.github.io/afp/). GitHub Pages serves the static viewer and generated samples. On an iPad, tap **Eigene AFP-Datei öffnen** and select a document in Files. The picker allows files with unknown extensions so iPadOS can offer AFP streams. The parser validates the selected content.
+
+The Browser preview workflow stages the site under `/afp/` and tests both portrait and landscape WebKit touch profiles. Only main can deploy. The live checks exercise the public URL and capture the rendered ticket in Safari on an Apple iPad simulator. These checks do not cover physical devices.
+
 Open [the German demo](http://127.0.0.1:8080/demo.html) after starting the server above. Alternatively, download the **afp-demo** artifact from a successful [Browser preview run](https://github.com/carstenartur/afp/actions/workflows/browser.yml), extract it to a new directory and run `python3 start_demo.py` there. This launcher serves the extracted directory on loopback and opens the browser. Stop it with Ctrl+C. Direct file URLs cannot run the module worker.
 
 The gallery opens a two-page ticket. Try the programme for a one-page layout or enter 1000 and press Enter in the measurement series. Zoom, switch to full screen where available, download the original sample, or save the current page with the [print API](#print-compatibility). The sample generator creates original RGB panoramas, IBM500 text and rules at build time. The PNG thumbnails are only for selection. All displayed pages come from parsing the AFP streams.

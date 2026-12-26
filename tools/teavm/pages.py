@@ -1,0 +1,21 @@
+"""Stage the public gallery under /afp/ without test fixtures or local tools."""
+from pathlib import Path
+import shutil
+
+source = Path('target/viewer')
+site = Path('target/site/afp')
+site.mkdir(parents=True,exist_ok=False)
+for name in ['index.mjs','demo.mjs','viewer.mjs','worker.mjs','preview.mjs','fonts.mjs',
+             'colr.mjs','direction.mjs','cp500.mjs','vector.mjs','portable.mjs',
+             'fonts.wasm','LICENSE','NOTICE']:
+    shutil.copyfile(source/name,site/name)
+shutil.copytree(source/'licenses',site/'licenses')
+(site/'samples').mkdir()
+for sample in ('reise','stadt','meer'):
+    for ext in ('.png','.afp'):
+        name = 'samples/'+sample+ext
+        shutil.copyfile(source/name,site/name)
+
+# The downloadable bundle keeps its original filenames and local entry point.
+(site/'index.html').write_text((source/'demo.html').read_text().replace('./index.html','./viewer.html'))
+(site/'viewer.html').write_text((source/'index.html').read_text().replace('./demo.html','./index.html'))
