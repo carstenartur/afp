@@ -119,7 +119,7 @@ async function request(data) {
       self.postMessage({id: data.id, svg: await call(renderPage, data.number, cp500, data.partners)})
     } else throw new Error('Missing font engine')
   } catch (error) {
-    self.postMessage({id: data.id, error: error.message || 'Invalid AFP document'})
+    self.postMessage({id: data.id, error: renderer?.failure || error.message || 'Invalid AFP document'})
   }
 }
 

@@ -98,7 +98,16 @@ export async function engine(axes, palette) {
         }
       }
       return result
-    } catch { failed = true; return null }
+    } catch (error) { failed = error; return null }
   }
-  return {register, paint, reset(flatten) { portable = flatten; work = 32000000; remaining = 4000000; vectorBytes = 12000000 }}
+  return {
+    register, paint,
+    get failure() { return failed && failed.message },
+    reset(flatten) {
+      portable = flatten
+      work = 32000000
+      remaining = 4000000
+      vectorBytes = 12000000
+    }
+  }
 }

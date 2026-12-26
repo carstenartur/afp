@@ -82,8 +82,16 @@ export function portableImage(draw,left,top,width,height,charge,leaves) {
       clip(commands,child) {
         ctx.save()
         ctx.translate(-left,-top)
-        ctx.clip(new Path2D(commands.join(' ')))
-        ctx.resetTransform()
+        ctx.beginPath()
+        for (let i=0;i<commands.length;) {
+          const op=commands[i++]
+          if (op==='M') ctx.moveTo(commands[i++],commands[i++])
+          else if (op==='L') ctx.lineTo(commands[i++],commands[i++])
+          else if (op==='Q') ctx.quadraticCurveTo(commands[i++],commands[i++],commands[i++],commands[i++])
+          else ctx.bezierCurveTo(commands[i++],commands[i++],commands[i++],commands[i++],commands[i++],commands[i++])
+        }
+        ctx.clip()
+        ctx.setTransform(1,0,0,1,0,0)
         child(this)
         ctx.restore()
       },
