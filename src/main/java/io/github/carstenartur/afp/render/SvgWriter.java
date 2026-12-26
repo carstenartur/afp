@@ -10,17 +10,70 @@ public final class SvgWriter implements PageRenderer {
     public interface PngEncoder {
         byte[] encode(PageModel.Image image) throws IOException;
     }
+    /** Reuse base64 data across sequential pages. Bound both retained text and entry count. */
+    public static final class JpegCache {
+        private final java.util.IdentityHashMap<PageModel.Jpeg,String> encoded=new java.util.IdentityHashMap<>();
+        private int chars;
+
+        private String get(PageModel.Jpeg jpeg) {
+            String data=encoded.get(jpeg);
+            if (data!=null) return data;
+            data=java.util.Base64.getEncoder().encodeToString(jpeg.bytes());
+            if (data.length()<=8_000_000) {
+                if (chars+data.length()>8_000_000 || encoded.size()>=256) {
+                    encoded.clear();
+                    chars=0;
+                }
+                encoded.put(jpeg,data);
+                chars+=data.length();
+            }
+            return data;
+        }
+    }
+
+    private final JpegCache photos;
     private final PngEncoder png;
     private final Writer output;
     private final java.util.function.Function<PageModel.Positioned,String> labels;
     private boolean written;
     private int clipId,patternId;
+    private final java.util.IdentityHashMap<PageModel.Path,String> reusable=new java.util.IdentityHashMap<>();
+
+    private void definePaths(PageModel page) throws IOException {
+        if (page.marks().size()<64) return;
+        // Share only repeated immutable geometry, never just equal glyph IDs or labels.
+        var seen=new java.util.IdentityHashMap<PageModel.Path,Boolean>();
+        for (var mark:page.marks()) {
+            if (mark instanceof PageModel.Positioned p && p.state().clips().isEmpty()
+                    && p.mark() instanceof PageModel.Path path && path.fillStyle()==null
+                    && seen.put(path,Boolean.TRUE)!=null && !reusable.containsKey(path)) {
+                if (reusable.isEmpty()) output.write("<defs>");
+                String id="glyph"+(reusable.size()+1);
+                reusable.put(path,id);
+                pathElement(path," id=\""+id+"\"");
+            }
+        }
+        if (!reusable.isEmpty()) output.write("</defs>");
+    }
+
+    private void pathElement(PageModel.Path path,String id) throws IOException {
+        String attrs=fill(path);
+        output.write("<path"+id+" d=\""+pathData(path.segments())+"\"" + (path.evenOdd() ? " fill-rule=\"evenodd\"" : "") + attrs
+                + paint("stroke", path.strokeArgb()) + " stroke-width=\""
+                + path.strokeWidth() + "\"" + strokeAttributes(path) + "/>\n");
+    }
 
     public SvgWriter(Writer output, PngEncoder png) {
         this(output,png,mark->"");
     }
 
     public SvgWriter(Writer output,PngEncoder png,java.util.function.Function<PageModel.Positioned,String> labels) {
+        this(output,png,labels,new JpegCache());
+    }
+
+    public SvgWriter(Writer output,PngEncoder png,java.util.function.Function<PageModel.Positioned,String> labels,
+                     JpegCache photos) {
+        this.photos=Objects.requireNonNull(photos);
         this.labels=Objects.requireNonNull(labels);
         this.png = Objects.requireNonNull(png);
         this.output = Objects.requireNonNull(output);
@@ -32,7 +85,9 @@ public final class SvgWriter implements PageRenderer {
         output.write("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + page.width()
                 + "pt\" height=\"" + page.height() + "pt\" viewBox=\"0 0 "
                 + page.width() + " " + page.height() + "\">\n");
+        definePaths(page);
         for (var mark : page.marks()) writeMark(mark);
+        reusable.clear();
         output.write("</svg>\n");
     }
 
@@ -99,15 +154,13 @@ public final class SvgWriter implements PageRenderer {
                         + "\" fill-opacity=\"" + opacity(text.argb()) + "\""
                         + (text.nominalSpacing() ? " style=\"font-kerning:none;font-variant-ligatures:none\"" : "") + ">"
                         + escape(text.value()) + "</text>\n");
-                case PageModel.Path path -> {
-                    var d = pathData(path.segments());
-                    output.write("<path d=\"" + d + "\"" + (path.evenOdd() ? " fill-rule=\"evenodd\"" : "") + fill(path)
-                            + paint("stroke", path.strokeArgb()) + " stroke-width=\""
-                            + path.strokeWidth() + "\"" + strokeAttributes(path) + "/>\n");
+                case PageModel.Path path -> pathElement(path,"");
+                case PageModel.Jpeg jpeg -> {
+                    output.write("<image width='"+jpeg.width()+"' height='"
+                            +jpeg.height()+"' preserveAspectRatio='none' href='data:image/jpeg;base64,");
+                    output.write(photos.get(jpeg));
+                    output.write("'/>");
                 }
-                case PageModel.Jpeg jpeg -> output.write("<image width='"+jpeg.width()+"' height='"
-                        +jpeg.height()+"' preserveAspectRatio='none' href='data:image/jpeg;base64,"
-                        +java.util.Base64.getEncoder().encodeToString(jpeg.bytes())+"'/>");
                 case PageModel.Image image -> {
                     if (image.vector()!=null) {
                         writeVector(image);
@@ -127,6 +180,12 @@ public final class SvgWriter implements PageRenderer {
                     }
                     String label=labels.apply(positioned);
                     String attributes=label==null || label.isEmpty()?"":" role=\"img\" aria-label=\""+escape(label)+"\"";
+                    if (positioned.state().clips().isEmpty() && positioned.mark() instanceof PageModel.Path path
+                            && reusable.containsKey(path)) {
+                        output.write("<use href=\"#"+reusable.get(path)+"\""+attributes+" transform=\""
+                                +matrix(positioned.state().transform())+"\"/>\n");
+                        break;
+                    }
                     output.write("<g"+attributes+" transform=\"" + matrix(positioned.state().transform()) + "\">\n");
                     writeMark(positioned.mark());
                     output.write("</g>\n");

@@ -13,22 +13,45 @@ public final class Java2DRenderer implements PageRenderer {
 
     private final PhotoCache photos;
 
+    private static java.awt.geom.Path2D.Double outline(PageModel.Path path) {
+        var result=shape(path.segments());
+        if (path.evenOdd()) result.setWindingRule(java.awt.geom.Path2D.WIND_EVEN_ODD);
+        return result;
+    }
+
     /** Bounded decoded JPEG cache. Share across a single document's sequential pages. */
     public static final class PhotoCache {
         private final java.util.IdentityHashMap<PageModel.Jpeg,java.awt.image.BufferedImage> decoded=
                 new java.util.IdentityHashMap<>();
         private int pixels;
 
-        private java.awt.image.BufferedImage get(PageModel.Jpeg jpeg) throws java.io.IOException {
+        private java.awt.image.BufferedImage get(PageModel.Jpeg jpeg,int level) throws java.io.IOException {
             var image=decoded.get(jpeg);
-            if (image!=null) return image;
-            int size=jpeg.width()*jpeg.height();
+            int width=Math.max(1,jpeg.width()>>level),height=Math.max(1,jpeg.height()>>level);
+            if (image!=null) {
+                if (image.getWidth()==width && image.getHeight()==height) return image;
+                pixels-=image.getWidth()*image.getHeight();
+                decoded.remove(jpeg);
+            }
+            int size=width*height;
             if (pixels+size>16_000_000 || decoded.size()>=256) {
                 decoded.clear();
                 pixels=0;
             }
             image=new io.github.carstenartur.afp.model.JpegRasterCodec().decodeImage(
                     jpeg.bytes(),jpeg.width(),jpeg.height(),16_000_000);
+            // Low-pass before minification. Keep one resolution per source so
+            // changing zoom cannot accumulate an unbounded pyramid.
+            for (int i=1;i<=level;i++) {
+                int w=Math.max(1,jpeg.width()>>i),h=Math.max(1,jpeg.height()>>i);
+                var next=new java.awt.image.BufferedImage(w,h,java.awt.image.BufferedImage.TYPE_INT_RGB);
+                var g=next.createGraphics();
+                try {
+                    g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                    g.drawImage(image,0,0,w,h,null);
+                } finally { g.dispose(); }
+                image=next;
+            }
             decoded.put(jpeg,image);
             pixels+=size;
             return image;
@@ -42,9 +65,24 @@ public final class Java2DRenderer implements PageRenderer {
         this.photos = Objects.requireNonNull(photos);
     }
 
+    /** Match the SVG default xMidYMid meet in the requested viewport, in caller units. */
+    public void renderFitted(PageModel page,int width,int height) {
+        if (width<=0 || height<=0) throw new IllegalArgumentException("Invalid viewport");
+        double fit=Math.min(width/page.width(),height/page.height());
+        var g=(Graphics2D)target.create();
+        try {
+            g.clipRect(0,0,width,height);
+            g.translate((width-fit*page.width())/2,(height-fit*page.height())/2);
+            g.scale(fit,fit);
+            new Java2DRenderer(g,photos).render(page);
+        } finally { g.dispose(); }
+    }
+
     @Override public void render(PageModel page) {
         Graphics2D graphics = (Graphics2D) target.create();
         try {
+            var outlines=new java.util.IdentityHashMap<PageModel.Path,java.awt.geom.Path2D.Double>();
+            var base=graphics.getTransform();
             for (var mark : page.marks()) {
                 switch (mark) {
                     case PageModel.Text text -> {
@@ -54,8 +92,7 @@ public final class Java2DRenderer implements PageRenderer {
                         graphics.drawString(text.value(), (float) text.x(), (float) text.y());
                     }
                     case PageModel.Path path -> {
-                        var shape = shape(path.segments());
-                        if (path.evenOdd()) shape.setWindingRule(java.awt.geom.Path2D.WIND_EVEN_ODD);
+                        var shape = outline(path);
                         if (path.fillArgb() != null) {
                             switch (path.fillStyle()) {
                                 case null -> graphics.setColor(new Color(path.fillArgb(), true));
@@ -88,9 +125,15 @@ public final class Java2DRenderer implements PageRenderer {
                     }
                     case PageModel.Jpeg jpeg -> {
                         try {
-                            if (graphics.getRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION)==null)
+                            int level=0;
+                            if (graphics.getRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION)==null) {
+                                var tx=graphics.getTransform();
+                                double scale=Math.max(Math.hypot(tx.getScaleX(),tx.getShearY()),
+                                        Math.hypot(tx.getScaleY(),tx.getShearX()));
+                                while (scale<=0.5 && level<15) { level++; scale*=2; }
                                 graphics.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-                            graphics.drawImage(photos.get(jpeg),0,0,null);
+                            }
+                            graphics.drawImage(photos.get(jpeg,level),0,0,jpeg.width(),jpeg.height(),null);
                         } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
                     }
                     case PageModel.Image image -> {
@@ -100,6 +143,19 @@ public final class Java2DRenderer implements PageRenderer {
                         graphics.drawImage(RasterImages.toBufferedImage(image), placement, null);
                     }
                     case PageModel.Positioned positioned -> {
+                        // Glyph fills have no local clip or stroke to isolate. Reuse the
+                        // page transform and build each shared outline once per page.
+                        if (positioned.mark() instanceof PageModel.Path path && path.fillStyle()==null
+                                && path.fillArgb()!=null && path.strokeArgb()==null && positioned.state().clips().isEmpty()) {
+                            var tx=positioned.state().transform();
+                            if (tx.a()==1 && tx.b()==0 && tx.c()==0 && tx.d()==1) graphics.translate(tx.e(),tx.f());
+                            else graphics.transform(affine(tx));
+                            if (graphics.getColor().getRGB()!=path.fillArgb() || !(graphics.getPaint() instanceof Color))
+                                graphics.setColor(new Color(path.fillArgb(),true));
+                            graphics.fill(outlines.computeIfAbsent(path,Java2DRenderer::outline));
+                            graphics.setTransform(base);
+                            break;
+                        }
                         var local = (Graphics2D) graphics.create();
                         try {
                             for (var clip : positioned.state().clips()) {

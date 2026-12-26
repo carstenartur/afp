@@ -40,6 +40,10 @@ function serializePrint(svg) {
     if (text.getAttribute('font-family')?.includes('AFPEmbedded'))
       throw new Error('Print SVG requires outlines for embedded text')
   }
+  for (const use of svg.querySelectorAll('use')) {
+    use.setAttributeNS('http://www.w3.org/1999/xlink','xlink:href',use.getAttribute('href'))
+    use.removeAttribute('href')
+  }
   for (const image of svg.querySelectorAll('image')) {
     const href = image.getAttribute('href')
     if (!href.startsWith('data:image/png;base64,') && !href.startsWith('data:image/jpeg;base64,')) throw new Error('Unexpected print image')
@@ -61,7 +65,16 @@ function pageElement(svg, prefix, variationSettings, palette) {
   if (root.localName !== 'svg') throw new Error('Invalid preview output')
   const clipPrefix = prefix + crypto.randomUUID().replaceAll('-', '')
   for (const node of root.querySelectorAll('*')) {
-    if (!['line', 'text', 'image', 'g', 'path', 'defs', 'clipPath', 'pattern', 'linearGradient', 'radialGradient', 'stop'].includes(node.localName)) throw new Error('Unexpected page element')
+    if (!['line', 'text', 'image', 'g', 'path', 'use', 'defs', 'clipPath', 'pattern', 'linearGradient', 'radialGradient', 'stop'].includes(node.localName)) throw new Error('Unexpected page element')
+    if (node.localName === 'path' && node.id) {
+      if (!/^glyph[0-9]+$/.test(node.id)) throw new Error('Invalid outline identifier')
+      node.id = clipPrefix + node.id
+    }
+    if (node.localName === 'use') {
+      const match = /^#(glyph[0-9]+)$/.exec(node.getAttribute('href'))
+      if (!match || node.hasAttributeNS('http://www.w3.org/1999/xlink','href')) throw new Error('Invalid outline reference')
+      node.setAttribute('href', '#' + clipPrefix + match[1])
+    }
     if (['pattern', 'linearGradient', 'radialGradient'].includes(node.localName)) {
       if (!/^tile[0-9]+$/.test(node.id)) throw new Error('Invalid pattern identifier')
       node.id = clipPrefix + node.id
@@ -95,7 +108,7 @@ function pageElement(svg, prefix, variationSettings, palette) {
     }
     if (family?.startsWith('AFPEmbedded')) node.setAttribute('font-family', family.split(',').map(name => prefix + name).join(','))
   }
-  return document.importNode(root, true)
+  return document.adoptNode(root)
 }
 
 /** Index a Blob without uploading it. Keep the handle alive while displaying its pages. */

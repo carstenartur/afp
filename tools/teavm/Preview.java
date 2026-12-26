@@ -77,6 +77,7 @@ public class Preview {
     private static String message(Exception e) { return e.getMessage()==null?"Invalid AFP document":e.getMessage(); }
 
     private static PreviewIndex index;
+    private static SvgWriter.JpegCache photos;
     private static Slice file;
 
     private static final class Window extends InputStream {
@@ -106,6 +107,7 @@ public class Preview {
 
     private static int open(Slice source,int count,ResourceSlice resources,Register register,Measure measure,Direction direction,Glyph painter) throws IOException {
         index=null;
+        photos=new SvgWriter.JpegCache();
         file=source;
         if (count<0 || count>64) throw new IOException("Resource file count limit");
         var streams=new InputStream[count];
@@ -224,7 +226,7 @@ public class Preview {
                     labels.put(mark,unicode);
             }
         };
-        new PreviewReader(codePage,10,6).read(input,page->new SvgWriter(writer,Png::encode,labels::get).render(page),index,options);
+        new PreviewReader(codePage,10,6).read(input,page->new SvgWriter(writer,Png::encode,labels::get,photos).render(page),index,options);
         return writer.toString();
     }
 }

@@ -1,0 +1,71 @@
+"""Measure full browser index and sequential SVG creation on pinned inputs."""
+import os
+import sys
+import time
+from functools import partial
+from hashlib import sha256
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Event, Thread
+
+import psutil
+from playwright.sync_api import sync_playwright
+from check_large_graphics import sources
+
+
+def sample(stop, values):
+    process=psutil.Process()
+    while not stop.is_set():
+        total=0
+        for child in process.children(recursive=True):
+            try:
+                total+=child.memory_info().rss
+            except psutil.NoSuchProcess:
+                pass
+        values.append(total)
+        stop.wait(.1)
+
+
+def measure(pw, url, file, count):
+    browser=pw.chromium.launch(executable_path=os.getenv('CHROME_BIN'))
+    page=browser.new_page()
+    page.goto(url)
+    page.set_content('<input type=file><main></main>')
+    page.locator('input').set_input_files(file)
+    samples=[]
+    stop=Event()
+    watcher=Thread(target=sample,args=(stop,samples))
+    watcher.start()
+    try:
+        start=time.perf_counter()
+        pages=page.evaluate("""async ()=>{
+            const {openAfp}=await import('/index.mjs')
+            window.doc=await openAfp(document.querySelector('input').files[0],{gocaNormalWidthPt:0.4})
+            return doc.pageCount
+        }""")
+        chars=0
+        for n in range(1,pages+1):
+            chars+=page.evaluate("""async n=>{
+                const svg=await doc.page(n)
+                document.querySelector('main').replaceChildren(svg)
+                return svg.outerHTML.length
+            }""",n)
+        page.evaluate('doc.close()')
+        elapsed=time.perf_counter()-start
+        assert pages==count
+        print(file.name,pages,round(elapsed,3),'sec',round(max(samples)/2**20,1),'MiB peak child RSS',chars,'chars',flush=True)
+    finally:
+        stop.set()
+        watcher.join()
+        browser.close()
+
+
+if __name__=='__main__':
+    handler=partial(SimpleHTTPRequestHandler,directory=sys.argv[2])
+    with ThreadingHTTPServer(('127.0.0.1',0),handler) as server,sync_playwright() as pw:
+        Thread(target=server.serve_forever,daemon=True).start()
+        for name,(count,digest) in sources.items():
+            file=Path(sys.argv[1])/name
+            assert sha256(file.read_bytes()).hexdigest()==digest
+            measure(pw,'http://127.0.0.1:%d/'%server.server_port,file,count)
+        server.shutdown()

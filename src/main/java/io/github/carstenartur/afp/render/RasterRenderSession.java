@@ -30,6 +30,7 @@ public final class RasterRenderSession implements PageRenderer {
     private final TextQuality textQuality;
     private final Receiver receiver;
     private final long maxPixels;
+    private final Java2DRenderer.PhotoCache photos=new Java2DRenderer.PhotoCache();
     private BufferedImage buffer;
     private boolean active;
 
@@ -59,7 +60,7 @@ public final class RasterRenderSession implements PageRenderer {
                 graphics.fillRect(0, 0, width, height);
                 graphics.setComposite(AlphaComposite.SrcOver);
                 textQuality.apply(graphics);
-                new Java2DRenderer(graphics).render(page);
+                new Java2DRenderer(graphics,photos).render(page);
             } finally {
                 graphics.dispose();
             }

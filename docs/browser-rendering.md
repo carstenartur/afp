@@ -62,7 +62,7 @@ CPI formats 0xFE and 0xFF supply optional Unicode labels. Visible glyph groups u
 
 ## Decoder boundaries
 
-JPEG object containers are a separate case. The index checks the classification, JPEG frame dimensions and byte envelope and retains compressed data. It allows 32 million pixels and 32 million encoded bytes for these resources, with at most 16 million pixels per frame. Each inclusion consumes page bytes. The browser decodes the embedded JPEG in SVG. Invalid entropy data may fail at display time.
+JPEG object containers are a separate case. The index checks the classification, JPEG frame dimensions and byte envelope and retains compressed data. It allows 32 million pixels and 32 million encoded bytes for these resources, with at most 16 million pixels per frame. Each inclusion consumes page bytes. The browser decodes the embedded JPEG in SVG. The worker reuses up to 256 base64 strings with a combined limit of eight million characters. Each exported page remains self-contained. Invalid entropy data may fail at display time.
 
 JPEG input is checked against the IOCA dimensions before createImageBitmap runs. The worker suspends and resumes the TeaVM codec around this call and queues other requests. FaxDecoder implements the run tables and vertical, horizontal and pass operations from [ITU-T T.4](https://www.itu.int/rec/T-REC-T.4-200307-I/en) and [T.6](https://www.itu.int/rec/T-REC-T.6-198811-I/en). Optional uncompressed fax extensions are rejected.
 
@@ -116,3 +116,14 @@ single-image bilevel tiles and selected RGB gradients. The worker scopes
 SVG clip, pattern and gradient identifiers separately for every displayed
 page. Other GOCA font mappings and full-color custom patterns are not
 supported in this preview.
+
+
+### Repeated outlines
+
+On pages with at least 64 marks, identical positioned path objects without
+clips or complex fills share an SVG definition. A local `use` carries the
+placement and accessible label. Each imported page receives its own ID
+prefix. Print serialization converts these references to SVG 1.1 XLink.
+When inspecting page contents, count visible placements separately from
+the paths in `defs`. The interpreter still charges each placement against
+the outline budget.

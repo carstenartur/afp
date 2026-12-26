@@ -52,7 +52,12 @@ def compare(page,source,tmp):
             svg.style.width=w+'px'
             svg.style.height=h+'px'
             document.querySelector('main').replaceChildren(svg)
-            return [svg.querySelectorAll('image').length,svg.querySelectorAll('path,line,rect,text').length]
+            const ids=new Set([...svg.querySelectorAll('defs path[id]')].map(p=>'#'+p.id))
+            for(const use of svg.querySelectorAll('use')) {
+                if(!ids.has(use.getAttribute('href'))) throw new Error('Dangling glyph reference')
+            }
+            return [svg.querySelectorAll('image').length,
+                    svg.querySelectorAll('use,path,line,rect,text').length-ids.size]
         }""",[n,w,h])
         assert actual==images and bool(paths)==(marks>images),(source,n,row,actual,paths)
         total+=images
@@ -64,6 +69,15 @@ def compare(page,source,tmp):
             a,b,c=[ink(file,(w,h)) for file in (tmp/f'{n}.png',shot,ref)]
             scores.append([overlap(a,c),overlap(b,c),overlap(a,b)])
             print(source.name,n,' '.join(f'{v:.4f}' for v in scores[-1]))
+    if count>100:
+        page.evaluate("""async ()=>{
+            const a=await doc.page(1), b=await doc.page(1)
+            const id=a.querySelector('use')?.getAttribute('href')
+            if(!id || id===b.querySelector('use')?.getAttribute('href')) throw new Error('Page ID collision')
+            const print=new DOMParser().parseFromString(await doc.printSvg(1),'image/svg+xml')
+            const href=print.querySelector('use')?.getAttributeNS('http://www.w3.org/1999/xlink','href')
+            if(!href || !print.getElementById(href.slice(1))) throw new Error('Lost print outline')
+        }""")
     page.evaluate('doc.close()')
     assert (total,baseline.hexdigest())==references[source.name]
     assert np.min(scores)>.35 and np.min(np.median(scores,axis=0))>.65

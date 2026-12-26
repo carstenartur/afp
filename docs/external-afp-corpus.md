@@ -406,17 +406,79 @@ Two empty masks score one. Medians include repeated and blank pages.
 
 | File | Pages checked | Image placements | Reference pages | Java / xAFP | Chromium / xAFP | Java / Chromium |
 |---|---:|---:|---:|---:|---:|---:|
-| fillet.AFP | 5 | 15 | 5 | 0.9495 | 0.9486 | 0.9961 |
-| _provini.afp | 136 | 238 | 15 | 0.7930 | 0.7970 | 0.9010 |
-| _provini (1).afp | 152 | 112 | 15 | 0.7664 | 0.8381 | 0.7752 |
+| fillet.AFP | 5 | 15 | 5 | 0.9496 | 0.9486 | 0.9967 |
+| _provini.afp | 136 | 238 | 15 | 0.7971 | 0.7970 | 0.9236 |
+| _provini (1).afp | 152 | 112 | 15 | 0.8313 | 0.8381 | 0.9437 |
 
 On fillet page 1 a 148.08 pt rule behind the portrait exposed square line
 caps in Java2D. Flat ends recover the intended bounds and raise Java/browser
-overlap from 0.8625 to 0.9961 with the updated image sampling.
+overlap from 0.8625 to 0.9967 with the updated image sampling.
 Sparse scanned forms remain sensitive to fine lines and JPEG resampling.
 On _provini page 4 the two image placements are present with no text
-orders, yet the respective scores against xAFP are only 0.5530 and 0.5850.
+orders, yet the respective scores against xAFP are only 0.5820 and 0.5850.
 The other 258 pages lack independent pixel references in this checkout.
+
+At the same integer output dimensions the Java check now uses
+`renderFitted` to match the SVG viewport. Absolute physical scaling is
+still available. On the 152-page input the 15-page Java/reference median
+was 0.7664 with the previous renderer, 0.7783 with filtered JPEG reduction
+alone and 0.8313 with the fitted viewport. On the 136-page input these
+values were 0.7930, 0.8030 and 0.7971. The fit improves agreement with
+the browser on both. Across the 35 reference pages, the median Java/browser
+score moved from 0.7950 to 0.9406. Chromium/reference scores stayed the
+same to four decimal places. The test also resolves local glyph references,
+checks separate page ID namespaces and follows XLink references in print SVG.
+
+### Sequential rendering measurements
+
+Use the pinned sources above. For a comparison, save the baseline
+`target/classes` and packaged `target/consumer` directories before rebuilding.
+Compile the current harness once. Prefix the runtime classpath with the
+classes directory under test. The timing branch uses the original fixed
+96 dpi transform with both versions. Add psutil to the Python environment.
+
+```sh
+mkdir -p target/measurement
+javac -proc:none -cp "$AFP_CP" -d target/measurement tools/XafpPages.java
+for name in 'fillet.AFP' '_provini.afp' '_provini (1).afp'; do
+  java -Xms128m -Xmx512m -cp "target/measurement:$CLASSES:$AFP_CP" \
+    XafpPages "$XAFP/src/test/resources/testcases/xafp/$name" --measure
+done
+python3 tools/teavm/measure_xafp.py "$XAFP/src/test/resources/testcases/xafp" "$CONSUMER"
+```
+
+Local comparison with 0e0e6cc on JDK 25.0.5.1. Each JVM renders the entire
+input once for warmup and three times for measurement. Medians include
+parsing, fresh per-document caches, white page buffers and Java2D painting.
+They exclude PNG encoding. Allocation is cumulative on the calling thread.
+The five-page input spends extra work on filtering photographs, with
+little opportunity to amortize it.
+
+| Input | JVM seconds before / after | Thread allocation MiB before / after |
+|---|---:|---:|
+| fillet.AFP | 0.127 / 0.273 | 80.68 / 84.25 |
+| _provini.afp | 2.008 / 1.743 | 816.32 / 603.32 |
+| _provini (1).afp | 1.776 / 1.383 | 1598.85 / 803.95 |
+
+Chromium 138.0.7204.0, one sequential pass per version and a fresh browser
+per file. Timings include indexing, page generation, DOM replacement and
+outerHTML serialization. They exclude browser startup and do not wait
+for every paint. Peak RSS sums Playwright and browser child processes
+sampled every 100 ms. Shared memory may be counted multiple times.
+The values are local observations and can vary with system load.
+
+| Input | Browser seconds before / after | Peak summed RSS MiB before / after | Serialized characters before / after |
+|---|---:|---:|---:|
+| fillet.AFP | 0.686 / 0.591 | 566.8 / 553.8 | 2,640,439 / 2,457,453 |
+| _provini.afp | 40.414 / 11.257 | 1220.3 / 1224.2 | 144,208,747 / 65,004,221 |
+| _provini (1).afp | 139.912 / 23.129 | 1276.3 / 1197.4 | 449,831,565 / 76,159,457 |
+
+The 136-page run shows essentially unchanged process memory despite
+the reduction in serialized data. The harness requests one page per
+Playwright evaluation. In an exploratory run with two concurrent Chromium
+instances and one long JavaScript evaluation per file, both versions
+crashed on the 152-page input. The sequential test does not establish
+a safe concurrency level.
 
 ### Isolated graphics
 

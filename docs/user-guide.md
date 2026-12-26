@@ -211,7 +211,11 @@ Supply complete MO:DCA resource groups, named resource envelopes, standalone ove
 | Resource limit exceeded | Check decoded dimensions and repeated placements. Raise limits only after inspecting a trusted job. |
 | Empty or clipped output | Verify coordinates, viewport and page count. Test the synthetic sample first. |
 
-The default per-read budget covers 100 million raster pixels and 64 million encoded bytes. The default outline budget is one million segments, including repeated placements. For the pinned large xAFP inputs the JVM check uses `new DocumentLimits(100_000_000L, 64_000_000L, 8_000_000)`. Increase limits only for trusted inputs. For repeated photographs, pass one `Java2DRenderer.PhotoCache` to successive Java2D renderers within a document. It retains up to 256 decoded JPEGs totaling at most 16 million pixels. Additional limits apply to chains and shaping. These bounds do not cap JVM heap or CPU time. Isolate processing of unknown files. See [security guidance](../SECURITY.md).
+The default per-read budget covers 100 million raster pixels and 64 million encoded bytes. The default outline budget is one million segments, including repeated placements. For the pinned large xAFP inputs the JVM check uses `new DocumentLimits(100_000_000L, 64_000_000L, 8_000_000)`. Increase limits only for trusted inputs. For repeated photographs, pass one `Java2DRenderer.PhotoCache` to successive Java2D renderers within a document. It retains up to 256 decoded JPEGs totaling at most 16 million pixels. RasterRenderSession shares this cache between pages. Without an explicit interpolation hint, the renderer filters strongly reduced JPEGs in successive half-size steps. The cache keeps a single resolution per photograph and decodes the original again when needed for zooming.
+
+For a fixed pixel viewport use `new Java2DRenderer(graphics, photos).renderFitted(page, width, height)`. It centers the page with uniform scaling like SVG’s default xMidYMid meet. This matters when exact paper dimensions fall between pixels. For a fixed physical scale continue to set the Graphics2D transform and call `render(page)`.
+
+Additional limits apply to chains and shaping. These bounds do not cap JVM heap or CPU time. Isolate processing of unknown files. See [security guidance](../SECURITY.md).
 
 ### GOCA device width
 
