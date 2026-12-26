@@ -155,6 +155,26 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
         addResolved(line);
     }
 
+    private String previousOid,previousName;
+
+    @Override public void glyphChain(GlyphChain chain) throws IOException {
+        if (inline==null || baseline==null || !(activeFace instanceof UnicodeFace unicode))
+            throw new IOException("GLC requires a positioned Unicode font");
+        String oid=chain.oid()==null ? previousOid : chain.oid();
+        String name=chain.oid()==null ? previousName : chain.fontName();
+        if (oid==null) throw new IOException("GLC without initial font identifier");
+        var physical=unicode.explicitFont(oid,name);
+        var pending=new ArrayList<PageModel.Mark>();
+        for (var p:chain.placements()) {
+            var glyph=unicode.explicitGlyph(physical,p.glyph());
+            place(glyph,inline+p.inline()*inlineScale,baseline-p.offset()*baselineScale,pending);
+        }
+        resolved.addAll(pending);
+        previousOid=oid;
+        previousName=name;
+        inline+=chain.advance()*inlineScale;
+    }
+
     private Boolean paragraphRtl;
 
     @Override public void complexText(int flags,int bidi,int glyphs,int alternate,byte[] data) throws IOException {
@@ -175,15 +195,19 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
     }
 
     private void place(FocaFace.Glyph glyph,double x,List<PageModel.Mark> output) throws IOException {
+        place(glyph,x,baseline,output);
+    }
+
+    private void place(FocaFace.Glyph glyph,double x,double y,List<PageModel.Mark> output) throws IOException {
         var mask=glyph.mask();
         if (mask!=null) {
             if (mask instanceof PageModel.Image image)
                 budget.reserveRaster(image.pixelWidth(),image.pixelHeight());
             else if (mask instanceof PageModel.Path path)
                 budget.reserveOutlineSegments(path.segments().size());
-            var translation=new io.github.carstenartur.afp.model.Transform(1,0,0,1,x,baseline);
+            var translation=new io.github.carstenartur.afp.model.Transform(1,0,0,1,x,y);
             var state=io.github.carstenartur.afp.model.GraphicsState.INITIAL
-                    .concatenate(glyphTransform(baseline).compose(translation));
+                    .concatenate(glyphTransform(y).compose(translation));
             output.add(new PageModel.Positioned(mask,state));
         }
     }
@@ -195,8 +219,11 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
         if (activeFace!=null) {
             double x=inline;
             var pending=new ArrayList<PageModel.Mark>();
-            for (int value:activeFace.codes(data)) {
-                var glyph=activeFace.resolve(value,spaceSet ? variableSpaceIncrement : null);
+            int[] codes=activeFace.codes(data);
+            Double space=spaceSet ? variableSpaceIncrement : null;
+            var run=activeFace instanceof UnicodeFace unicode ? unicode.resolveRun(codes,space) : null;
+            for (int i=0;i<codes.length;i++) {
+                var glyph=run==null ? activeFace.resolve(codes[i],space) : run[i];
                 place(glyph,x,pending);
                 x+=glyph.advance();
             }

@@ -123,6 +123,13 @@ class UnicodeFontTest {
         assertNotNull(glyph.mask());
         assertThrows(IOException.class,()->FontLibrary.load(List.of(TTF),new DocumentLimits(1,100)));
         assertThrows(IOException.class,()->FontLibrary.load(List.of(TTF,TTF),DocumentLimits.DEFAULT));
+        var face=map(fonts,LATIN,270);
+        var selected=face.explicitFont(sc.oid(),CJK);
+        assertEquals(sc.font().getFontName(),selected.font().getFontName());
+        assertThrows(IOException.class,()->face.explicitFont(sc.oid(),"Noto Sans CJK JP"));
+        assertThrows(IOException.class,()->face.explicitFont(sc.oid(),null));
+        assertEquals(glyph,face.explicitGlyph(selected,vertical));
+        assertThrows(IOException.class,()->face.explicitGlyph(selected,selected.font().getNumGlyphs()));
         assertNull(library.find("../unknown.ttf"));
     }
 
@@ -212,5 +219,95 @@ class UnicodeFontTest {
         var svg=new StringWriter();
         new io.github.carstenartur.afp.render.SvgRenderer(svg).render(page);
         assertEquals(2,svg.toString().split("<path",-1).length-1);
+    }
+
+    @Test void regionalGlyphsComeFromOnePhysicalFont() throws IOException {
+        Assumptions.assumeTrue(Files.isRegularFile(TTC));
+        var library=FontLibrary.load(List.of(TTC),DocumentLimits.DEFAULT);
+        int hani=OpenTypeLanguage.tag("hani");
+        var jp=new DataObjectFonts(DocumentLimits.DEFAULT.newBudget(),library,
+                new OpenTypeLanguage(hani,OpenTypeLanguage.tag("JAN")));
+        var cn=new DataObjectFonts(DocumentLimits.DEFAULT.newBudget(),library,
+                new OpenTypeLanguage(hani,OpenTypeLanguage.tag("ZHS")));
+        for (int angle:new int[]{0,270}) {
+            var japanese=map(jp,CJK,angle).resolve('骨',null);
+            var chinese=map(cn,CJK,angle).resolve('骨',null);
+            assertNotEquals(chinese.mask(),japanese.mask());
+            assertEquals(chinese.advance(),japanese.advance());
+        }
+    }
+
+    private static VerticalSubstitution contextual(int type,String rule) throws IOException {
+        var prefix=hex("00010000000a001e002c000144464c540008000400000000ffff00010000"
+                +"0001766572740008000000010000");
+        var first=join(new byte[]{0,(byte)type},hex("000000010008"),hex(rule));
+        byte[] directory=ByteBuffer.allocate(6).putShort((short)2).putShort((short)6)
+                .putShort((short)(6+first.length)).array();
+        var second=hex("0001000000010008000100060002000100010004");
+        return new VerticalSubstitution(ByteBuffer.wrap(join(prefix,directory,first,second)));
+    }
+
+    @Test void matchesBacktrackInputAndLookahead() throws IOException {
+        var lookup=contextual(6,"0003000100140001001a00010020000100000001"
+                +"000100010003000100010004000100010005");
+        int[] run={3,4,5,3,4,7,9,4,5};
+        lookup.apply(run,10);
+        assertArrayEquals(new int[]{3,6,5,3,4,7,9,4,5},run);
+        var pair=contextual(5,"000300020001000e001400010001000100010003000100010004");
+        int[] ids={1,4,3,4};
+        pair.apply(ids,10);
+        assertArrayEquals(new int[]{1,4,3,6},ids);
+        var reverse=contextual(8,"00010010000100160001001c00010006000100010004000100010003000100010005");
+        int[] back={3,4,5,4,5};
+        reverse.apply(back,10);
+        assertArrayEquals(new int[]{3,6,5,4,5},back);
+    }
+
+    @Test void oidMatchesModcaExample() {
+        assertEquals("061f2b120004010583ffeeeef397bad4e690f7b395a8c39988a200bd8440000000",
+                FontObjectId.encode(hex("ffeeddccbbaa99887766554433221100"),1000000));
+    }
+
+    private static byte[] glc(byte[] oid,int advance) {
+        return ByteBuffer.allocate(12+oid.length).put(hex("2bd3")).put((byte)(10+oid.length))
+                .put((byte)0x6d).putShort((short)advance).put((byte)oid.length).put((byte)0)
+                .putInt(0).put(oid).array();
+    }
+
+    @Test void glyphChainGroupsUseOneOriginAndNeverRenderMetadataTwice() throws IOException {
+        Assumptions.assumeTrue(Files.isRegularFile(TTF));
+        var library=FontLibrary.load(List.of(TTF),DocumentLimits.DEFAULT);
+        var budget=DocumentLimits.DEFAULT.newBudget();
+        var face=map(new DataObjectFonts(budget,library),LATIN,0);
+        var text=new PtocaTextInterpreter(null,0.5,0.25);
+        text.nativeFonts(Map.of(1,face),budget);
+        text.selectFont(1);
+        text.absoluteInline(20);
+        text.absoluteBaseline(100);
+        var oid=hex(library.find(LATIN).oid());
+        var first=hex("088b000000240025088d00000002000e088f00000004fffc");
+        var last=hex("068b00000026068c00000020");
+        var inherited=glc(new byte[0],0);
+        assertThrows(IOException.class,()->PtocaReader.read(join(inherited,last),text));
+        byte[] wrong=oid.clone();
+        wrong[10]^=1;
+        assertThrows(IOException.class,()->PtocaReader.read(join(glc(wrong,2),last),text));
+        assertThrows(IOException.class,()->PtocaReader.read(join(glc(oid,2),first),text));
+        assertThrows(IOException.class,()->PtocaReader.read(join(glc(oid,2),hex("088b000000240025068c00000000")),text));
+        assertTrue(text.resolvedMarks().isEmpty());
+        byte[] end=last.clone();
+        end[7]=(byte)0x8d;
+        var metadata=uct("ABC",0,4);
+        PtocaReader.read(join(glc(oid,44),first,end,Arrays.copyOfRange(metadata,2,metadata.length),
+                inherited,last),text);
+        var marks=text.resolvedMarks();
+        assertEquals(4,marks.size());
+        double[][] xy={{11,24},{17,26},{26,25},{48,25}};
+        for (int i=0;i<marks.size();i++) {
+            var mark=assertInstanceOf(PageModel.Positioned.class,marks.get(i));
+            assertEquals(xy[i][0],mark.state().transform().e());
+            assertEquals(xy[i][1],mark.state().transform().f());
+        }
+        assertEquals(face.resolve('A',null).mask(),((PageModel.Positioned)marks.getFirst()).mark());
     }
 }

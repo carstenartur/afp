@@ -22,13 +22,36 @@ final class UnicodeFace implements FocaFace {
     private final DocumentBudget budget;
     private final List<DataObjectFonts.Member> chain;
     private final int angle;
+    private final OpenTypeLanguage language;
     private final Map<Integer,Glyph> cache=new HashMap<>();
 
-    UnicodeFace(List<DataObjectFonts.Member> members,float size,int angle,DocumentBudget budget) {
+    UnicodeFace(List<DataObjectFonts.Member> members,float size,int angle,DocumentBudget budget,OpenTypeLanguage language) {
+        this.language=language;
         this.chain=members.stream().map(m->new DataObjectFonts.Member(
-                m.font().deriveFont(size),m.metrics(),m.links())).toList();
+                m.font().deriveFont(size),m.metrics(),m.links(),m.oid(),m.collection())).toList();
         this.angle=angle;
         this.budget=budget;
+    }
+
+    DataObjectFonts.Member explicitFont(String oid,String name) throws IOException {
+        for (var member:chain) {
+            if (!member.oid().equals(oid) || name==null && member.collection()) continue;
+            if (name==null || member.metrics().names().stream().anyMatch(n->FontLibrary.key(n).equals(FontLibrary.key(name))))
+                return member;
+        }
+        throw new IOException("GLC font identifier or full name mismatch");
+    }
+
+    Glyph explicitGlyph(DataObjectFonts.Member member,int id) throws IOException {
+        if (id<0 || id>=member.font().getNumGlyphs()) throw new IOException("Invalid GLC glyph");
+        // GIR already supplies final glyph IDs. Never apply locl or vertical GSUB a second time.
+        int key=chain.indexOf(member)*65536+id;
+        var glyph=cache.get(key);
+        if (glyph==null) {
+            glyph=render(member,id);
+            cache.put(key,glyph);
+        }
+        return glyph;
     }
 
     private DataObjectFonts.Member select(int code) throws IOException {
@@ -43,15 +66,35 @@ final class UnicodeFace implements FocaFace {
     @Override public int[] codes(byte[] data) throws IOException { return decode(data).codePoints().toArray(); }
 
     @Override public Glyph resolve(int code,Double variableSpace) throws IOException {
-        if (code==32 && variableSpace!=null) return new Glyph(null,variableSpace);
-        if (cache.containsKey(code)) return cache.get(code);
-        var member=select(code);
-        var font=member.font();
-        var vector=font.createGlyphVector(CONTEXT,Character.toChars(code));
-        if (angle==90 || angle==270) {
-            int id=member.metrics().verticalGlyph(vector.getGlyphCode(0));
-            vector=font.createGlyphVector(CONTEXT,new int[]{id});
+        return resolveRun(new int[]{code},variableSpace)[0];
+    }
+
+    Glyph[] resolveRun(int[] codes,Double variableSpace) throws IOException {
+        var result=new Glyph[codes.length];
+        for (int start=0;start<codes.length;) {
+            if (codes[start]==32 && variableSpace!=null) {
+                result[start++]=new Glyph(null,variableSpace);
+                continue;
+            }
+            var member=select(codes[start]);
+            int end=start+1;
+            while (end<codes.length && !(codes[end]==32 && variableSpace!=null) && select(codes[end])==member) end++;
+            var font=member.font();
+            int[] ids=new int[end-start];
+            for (int i=start;i<end;i++)
+                ids[i-start]=font.createGlyphVector(CONTEXT,Character.toChars(codes[i])).getGlyphCode(0);
+            member.metrics().substitute(ids,language,angle==90 || angle==270);
+            for (int i=start;i<end;i++) {
+                result[i]=explicitGlyph(member,ids[i-start]);
+            }
+            start=end;
         }
+        return result;
+    }
+
+    private Glyph render(DataObjectFonts.Member member,int id) throws IOException {
+        var font=member.font();
+        var vector=font.createGlyphVector(CONTEXT,new int[]{id});
         var outline=vector.getOutline();
         double width=vector.getGlyphPosition(vector.getNumGlyphs()).getX();
         double advance=width;
@@ -67,9 +110,7 @@ final class UnicodeFace implements FocaFace {
             transform.translate(width,0);
             transform.quadrantRotate(2);
         }
-        var glyph=new Glyph(GlyphOutline.path(outline.getPathIterator(transform),budget),advance);
-        cache.put(code,glyph);
-        return glyph;
+        return new Glyph(GlyphOutline.path(outline.getPathIterator(transform),budget),advance);
     }
 
     record Run(Glyph glyph,boolean rtl) {}

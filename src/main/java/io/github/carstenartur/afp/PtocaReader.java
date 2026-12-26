@@ -34,6 +34,9 @@ public final class PtocaReader {
         default void rule(boolean inline, int length, double width) throws IOException {
             throw new IOException("Rule drawing unsupported by listener");
         }
+        default void glyphChain(GlyphChain chain) throws IOException {
+            throw new IOException("GLC unsupported by listener");
+        }
         default void complexText(int flags,int bidi,int glyphs,int alternate,byte[] data) throws IOException {
             throw new IOException("Unicode complex text unsupported by listener");
         }
@@ -123,6 +126,12 @@ public final class PtocaReader {
                     double width = wholeWidth + Byte.toUnsignedInt(payload[parameterOffset + 4]) / 256.0;
                     listener.rule((function & 0xfe) == 0xe4, ruleLength, width);
                 }
+                case 0x6c -> {
+                    offset=GlyphChain.read(payload,offset,listener);
+                    chained=false;
+                    continue;
+                }
+                case 0x8a,0x8c,0x8e -> throw new IOException("Glyph group outside GLC");
                 case 0x6a -> {
                     if (function!=0x6a || parameterLength!=14 || payload[parameterOffset]!=1)
                         throw new IOException("Invalid UCT header");

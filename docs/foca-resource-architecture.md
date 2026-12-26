@@ -122,8 +122,22 @@ are rejected. The vertical glyph is selected before measuring or drawing it. The
 GSUB reader prefers vrt2 over vert, using the default language of DFLT,
 then hani, kana or latn if unavailable. It supports single substitutions
 (formats 1 and 2), both coverage formats and extension wrappers.
-Contextual vertical substitutions and language-specific variants remain
-outside this profile.
+For explicit language selection, use OpenType script and language tags.
+
+```java
+var japanese = reader.withOpenTypeLanguage("hani", "JAN");
+var simplifiedChinese = reader.withOpenTypeLanguage("hani", "ZHS");
+```
+
+This selects a LangSys for Unicode TRN and applies locl before the
+vertical feature. Missing languages fall back to the script default.
+The setting is independent of the host locale. It does not configure
+Java TextLayout for UCT. Context spans one TRN run in a single physical
+font. Contextual and chained contextual formats 1–3, reverse chaining
+and nested length-preserving lookups are supported. Lookup flags that
+require glyph filtering, insertions, deletions and ligatures are outside
+this profile. Nested lookups have depth and work limits.
+See [OpenType GSUB](https://learn.microsoft.com/en-us/typography/opentype/spec/gsub).
 
 ### External font libraries
 
@@ -156,7 +170,7 @@ enabled shaping, and ordinary cursor advance are required. The run is
 limited to 64 KiB of UTF-16BE. Each sequence must be valid on its own.
 An intervening control, a change in settings or the end of the text
 object flushes pending text. Individual low-level PtocaReader callbacks
-remain per sequence. GLC chains and split control headers are unsupported. See PTOCA
+remain per sequence. Split control headers are unsupported. See PTOCA
 Reference 03, UCT, pp. 114–119.
 
 CI uses system Noto Sans CJK and DejaVu Sans with generated resource
@@ -170,3 +184,20 @@ fonts-urw-base35 for the optional local Nimbus Sans test. The test builds
 its synthetic FOCA wrapper in memory. No URW font or derived AFP fixture
 is distributed. Check rights separately before sharing output derived
 from input fonts. Independent printer comparisons remain outstanding.
+
+### Glyph layout control
+
+Within one PTX payload, GLC accepts one or more chained GIR/GAR groups,
+optional GOR per group and an optional final UCT. That UCT is metadata
+and is not drawn. Glyph positions are relative to the chain origin.
+Only IADVNCE moves the final cursor. Missing groups, mismatched counts,
+wrong font identifiers and invalid glyph IDs fail before any marks from
+the chain are published. Explicit IDs bypass character substitution.
+
+The first GLC in a text object must identify the font. Later GLCs can
+reuse the previous reference. Collection members also require a full
+name. Resolution is limited to the active base font and its direct links.
+The identifier uses the MO:DCA content fingerprint and length with
+unspecified supplier and customer IDs. This protocol checksum does not
+authenticate fonts. See MO:DCA Reference 09, pp. 637–638 and PTOCA
+Reference 03, pp. 59–66.

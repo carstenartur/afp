@@ -10,6 +10,7 @@ import io.github.carstenartur.afp.render.PageRenderer;
 /** Strict initial semantic subset with optional externally configured text metrics. */
 public final class AfpPageReader implements DocumentReader {
     private final FontLibrary library;
+    private final OpenTypeLanguage language;
     private final io.github.carstenartur.afp.model.FontResource font;
     private final java.util.Map<Integer,io.github.carstenartur.afp.model.FontResource> localFonts;
     private final java.util.Map<String,io.github.carstenartur.afp.model.FontResource> namedFonts;
@@ -18,6 +19,7 @@ public final class AfpPageReader implements DocumentReader {
     public AfpPageReader() { this(io.github.carstenartur.afp.model.DocumentLimits.DEFAULT); }
     public AfpPageReader(io.github.carstenartur.afp.model.DocumentLimits limits) {
         this.library=FontLibrary.EMPTY;
+        this.language=OpenTypeLanguage.DEFAULT;
         this.rasterFonts=java.util.Map.of();
         this.font = null; this.localFonts = java.util.Map.of(); this.namedFonts = java.util.Map.of();
         this.limits=java.util.Objects.requireNonNull(limits);
@@ -40,6 +42,7 @@ public final class AfpPageReader implements DocumentReader {
                          io.github.carstenartur.afp.model.DocumentLimits limits) {
         this.limits=java.util.Objects.requireNonNull(limits);
         this.library=FontLibrary.EMPTY;
+        this.language=OpenTypeLanguage.DEFAULT;
         this.rasterFonts=java.util.Map.of();
         this.font = font;
         this.namedFonts = java.util.Map.copyOf(namedFonts);
@@ -64,6 +67,7 @@ public final class AfpPageReader implements DocumentReader {
     private AfpPageReader(java.util.Map<String,FocaRasterFont> fonts,
                           io.github.carstenartur.afp.model.DocumentLimits limits) {
         this.library=FontLibrary.EMPTY;
+        this.language=OpenTypeLanguage.DEFAULT;
         this.rasterFonts=java.util.Map.copyOf(fonts);
         this.limits=java.util.Objects.requireNonNull(limits);
         this.font=null;
@@ -72,9 +76,16 @@ public final class AfpPageReader implements DocumentReader {
     }
 
     /** Return a reader with the same mappings and limits plus an explicit fallback library. */
-    public AfpPageReader withFontLibrary(FontLibrary external) { return new AfpPageReader(this,external); }
+    public AfpPageReader withFontLibrary(FontLibrary external) { return new AfpPageReader(this,external,language); }
 
-    private AfpPageReader(AfpPageReader source,FontLibrary external) {
+    /** Use OpenType script and language tags, for example "hani" and "JAN". */
+    public AfpPageReader withOpenTypeLanguage(String script,String langSys) {
+        return new AfpPageReader(this,library,new OpenTypeLanguage(
+                OpenTypeLanguage.tag(script),OpenTypeLanguage.tag(langSys)));
+    }
+
+    private AfpPageReader(AfpPageReader source,FontLibrary external,OpenTypeLanguage language) {
+        this.language=language;
         library=java.util.Objects.requireNonNull(external);
         font=source.font;
         localFonts=source.localFonts;
@@ -87,7 +98,7 @@ public final class AfpPageReader implements DocumentReader {
         try {
             new AfpParser().parse(input, new AfpListener() {
                 private final io.github.carstenartur.afp.model.DocumentBudget budget = limits.newBudget();
-                private final ExternalImageResources resources = new ExternalImageResources(budget,library);
+                private final ExternalImageResources resources = new ExternalImageResources(budget,library,language);
                 private final PageEnvironment page = new PageEnvironment();
                 private TextObjectReader text;
                 private final java.util.ArrayList<PageModel.Mark> marks = new java.util.ArrayList<>();
