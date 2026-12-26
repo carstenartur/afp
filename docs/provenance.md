@@ -2,7 +2,7 @@
 
 ## How this project was developed
 
-AFP is an independent clean-room implementation developed with AI assistance from publicly available descriptions of the AFP format. The project implements the documented behavior in Java. Historical GPL implementation code is excluded from the project. The term clean-room describes the independent implementation approach. It is not a claim of a formally audited two-team process.
+AFP is an independent clean-room implementation developed with AI assistance from publicly available descriptions of the AFP format. The project implements the documented behavior in Java. The term clean-room describes the independent implementation approach. It is not a claim of a formally audited two-team process.
 
 We compared the reader with output files from AFP generation software, including Apache FOP, and with purpose-built positive and negative test files. FOP implementation details were also consulted to understand the structure of its generated resource triplets. Apache FontBox is an explicit dependency for Type 1 outlines. The Java runtime supplies physical font loading and text layout.
 
