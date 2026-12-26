@@ -60,11 +60,11 @@ Run `git diff --check`, inspect staged files and update behavior, limits and exa
 
 ## Exercise native shaping
 
-Use HarfBuzz 7+ and Python FontTools. On Ubuntu 24.04 install `libharfbuzz0b` and `python3-fonttools` in addition to the test fonts. Generate the fixture after cleaning and before running the native suite.
+Use HarfBuzz 7+ and Python FontTools. On Ubuntu 24.04 install `libharfbuzz0b`, `libcairo2`, `librsvg2-2`, `fonts-noto-color-emoji` and `python3-fonttools` in addition to the test fonts. Generate the fixture after cleaning and before running the native suite.
 
 ```sh
 /usr/bin/python3 tools/make-test-font.py
-mvn -B -Dafp.test.harfBuzz=true -Dtest=UnicodeFontTest test
+mvn -B -Dafp.test.harfBuzz=true -Dtest=UnicodeFontTest,ColorGlyphTest test
 ```
 
 Java CI sets the property and requires the native fixtures. The FOP job compares AFP with an embedded font and one UCT payload against an equivalent external mapping and two PTX fields. The test injects the UCT controls. The FOP generator supplies the document envelope and embedded sfnt.
@@ -72,3 +72,5 @@ Java CI sets the property and requires the native fixtures. The FOP job compares
 When changing HarfBuzzLayout, check ABI widths, ownership of every pointer, glyph IDs, font collection indices, baseline signs and total advances. Run the ordinary Java configuration without JNA as well. See the [native layout contract](foca-resource-architecture.md#harfbuzz-uct-engine).
 
 The [fixture generator](../tools/make-test-font.py) builds two original width masters, solid color layers and two palettes. Its output stays under target. The tests verify intermediate and endpoint advances, glyph geometry, opacity, layer order, SVG colors and composited Java2D pixels. They also compare UCT, TRN and explicit GLC placement. Never commit generated font binaries.
+
+ColorGlyphTest checks three gradient types, a clipped multiply composition, shared compressed SVG glyphs, PNG strike bearings and rotation, raster budgets and unsafe SVG rejection. The generated files stay in target. A system Noto Color Emoji font provides an independent CBDT case. For a renderer regression, compare the intermediate Image pixels first, then the embedded PNG or Java2D output.

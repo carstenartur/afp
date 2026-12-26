@@ -37,7 +37,7 @@ Structural acceptance alone does not establish that every resource can be resolv
 
 ## Complex Unicode text
 
-The optional [HarfBuzz integration](docs/user-guide.md#shape-complex-unicode-text-with-harfbuzz) shapes UCT runs with language selection, ligatures, kerning, mark positioning and vertical metrics. [Variable axes and color palettes](docs/user-guide.md#select-variable-axes-and-color-palettes) support variable outlines and layered COLR/CPAL fonts in SVG and Java2D. The default Java reader requires no separate native installation.
+The optional [HarfBuzz integration](docs/user-guide.md#shape-complex-unicode-text-with-harfbuzz) shapes UCT runs with language selection, ligatures, kerning, mark positioning and vertical metrics. [Variable axes and color palettes](docs/user-guide.md#select-variable-axes-and-color-palettes) support variable outlines and layered COLR/CPAL fonts in SVG and Java2D. [Advanced color glyphs](docs/user-guide.md#advanced-color-glyphs) include COLR v1 gradients and compositions, embedded SVG and PNG strikes. The default Java reader requires no separate native installation.
 
 ## Origin and verification
 

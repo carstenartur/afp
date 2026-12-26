@@ -130,9 +130,28 @@ class FontInstance {
 
 Axis values use the font's design units. For example, `wght` controls weight, `wdth` controls width and `opsz` selects an optical size when present. HarfBuzz ignores axes absent from a font and clamps coordinates to its supported range. Omitting an axis retains its default. Each call replaces the axis map on the returned reader. The original reader remains unchanged.
 
-Palettes are numbered from zero. Native shaping uses palette zero by default. Choose another only when all affected color fonts provide it. Missing palette entries fail during rendering. Solid COLR layers retain order and alpha in SVG and Java2D. A font without layers uses its base outline. COLR v1 paint graphs, embedded SVG and bitmap-only glyphs are outside this profile.
+Palettes are numbered from zero. Native shaping uses palette zero by default. Choose another only when all affected color fonts provide it. Missing palette entries fail during rendering. Solid COLR layers retain order and alpha in SVG and Java2D. See [advanced color glyphs](#advanced-color-glyphs) for additional formats.
 
 For UCT, the same instance supplies substitutions, offsets, advances and outlines. TRN uses instance advances while retaining AFP spacing. GLC uses the requested glyph IDs and AFP placement even if the selected instance changes the glyph width.
+
+### Advanced color glyphs
+
+Use `new AfpPageReader().withHarfBuzz()` and install the optional JNA dependency described above. For the full color profile on Ubuntu 24.04 install the system libraries with the following command.
+
+```sh
+sudo apt-get install libharfbuzz0b libcairo2 librsvg2-2
+```
+
+| Font source | Output and requirements |
+| --- | --- |
+| COLR v0 | Solid vector paths with palette colors and alpha |
+| COLR v1 | Linear, radial and sweep gradients, clipping, transforms and compositing through HarfBuzz and Cairo |
+| OpenType SVG | A selected `glyphN` element in a UTF-8 SVG or gzip-compressed SVG document, through librsvg and Cairo |
+| CBDT/CBLC or sbix | PNG strikes selected by HarfBuzz and decoded with Java ImageIO |
+
+The reader checks COLR v1, SVG and PNG before layered or monochrome outlines. Advanced vector paints are sampled at six pixels per point (432 dpi). PNG strikes retain their source pixels. Both SVG and Java2D use the resulting RGBA image. Zooming an SVG can reveal raster edges. The output contains no original SVG scripts or external links.
+
+Keep native libraries current and process unfamiliar fonts in an isolated worker. A missing library, an unsafe SVG element, an invalid image or excessive dimensions can stop rendering. Only PNG bitmap data is supported. See [limits and format details](foca-resource-architecture.md#advanced-color-glyphs).
 
 ### Render or transform
 

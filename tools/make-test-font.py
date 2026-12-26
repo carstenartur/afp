@@ -52,3 +52,56 @@ with TemporaryDirectory() as tmp:
                               [(0, 1, 0, 1), (1, 1, 0, 1)]])
     Path("target").mkdir(exist_ok=True)
     font.save("target/boxes.ttf")
+
+# Independent color formats, all using the same two synthetic characters.
+from fontTools.ttLib import TTFont, newTable
+from fontTools.ttLib.tables.otTables import PaintFormat as PF, CompositeMode
+from fontTools.ttLib.tables.sbixStrike import Strike
+from fontTools.ttLib.tables.sbixGlyph import Glyph
+import struct
+import zlib
+
+def clipped(fill):
+    return dict(Format=PF.PaintGlyph, Glyph="back", Paint=fill)
+
+
+def gradient(kind, **coords):
+    return clipped(dict(Format=kind, ColorLine=dict(ColorStop=[
+        dict(StopOffset=0, PaletteIndex=0, Alpha=1),
+        dict(StopOffset=1, PaletteIndex=1, Alpha=1)]), **coords))
+
+
+font = TTFont("target/boxes.ttf")
+font["CPAL"] = buildCPAL([[(1, 0, 0, 1), (0, 0, 1, 1)]])
+linear = gradient(PF.PaintLinearGradient, x0=0, y0=0, x1=400, y1=0, x2=0, y2=700)
+radial = gradient(PF.PaintRadialGradient, x0=200, y0=350, r0=0, x1=200, y1=350, r1=200)
+sweep = gradient(PF.PaintSweepGradient, centerX=200, centerY=350, startAngle=0, endAngle=360)
+multiply = dict(Format=PF.PaintComposite, CompositeMode=CompositeMode.MULTIPLY,
+                BackdropPaint=linear, SourcePaint=dict(Format=PF.PaintGlyph, Glyph="front",
+                Paint=dict(Format=PF.PaintSolid, PaletteIndex=1, Alpha=1)))
+for name, first, second in [("gradients", linear, radial), ("paint", sweep, multiply)]:
+    font["COLR"] = buildCOLR({"A": first, "B": second}, version=1)
+    font.save(f"target/{name}.ttf")
+
+del font["COLR"]
+del font["CPAL"]
+font["SVG "] = newTable("SVG ")
+font["SVG "].docList = [('''<svg xmlns="http://www.w3.org/2000/svg" overflow="visible">
+<g id="glyph1"><rect width="400" height="700" y="-700" fill="#00ff00"/></g>
+<path id="glyph2" d="M0 -500 H400 V0 H0 Z" fill="#0000ff"/></svg>''', 1, 2)]
+font["SVG "].compressed = True
+font.save("target/svg.ttf")
+del font["SVG "]
+
+
+def chunk(tag, data):
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+
+png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 4, 6, 8, 6, 0, 0, 0)) +
+       chunk(b"IDAT", zlib.compress((b"\0" + b"\xff\x80\0\xff"*4)*6)) + chunk(b"IEND", b""))
+font["sbix"] = newTable("sbix")
+strike = Strike(ppem=10)
+strike.glyphs["A"] = Glyph(glyphName="A", originOffsetY=-1, graphicType="png ", imageData=png)
+font["sbix"].strikes = {10: strike}
+font.save("target/bitmap.ttf")

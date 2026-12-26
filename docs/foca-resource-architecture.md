@@ -233,6 +233,16 @@ References include the [HarfBuzz buffer interface](https://harfbuzz.github.io/ha
 
 COLR v0 layer records map glyph IDs to CPAL entries in paint order. The foreground sentinel uses opaque black. The source alpha is preserved. Each color layer becomes a separate nonzero-winding path with the same placement. The interpreter accounts for every layer and advances the cursor once. For unshaped TRN and GLC, missing IDs are batched and cached per Unicode face. Explicit GIR IDs bypass GSUB.
 
-Limits are 4,096 layers per glyph, 65,536 layers and one million outline commands per native batch, plus the document outline budget. COLR v1 paint graphs, gradients, embedded SVG documents and bitmap strikes are unsupported. Base outlines may be empty in color-only fonts.
+Limits are 4,096 layers per glyph, 65,536 layers and one million outline commands per native batch, plus the document outline budget.
 
 See the HarfBuzz [variation API](https://harfbuzz.github.io/harfbuzz-hb-ot-var.html), [drawing callbacks](https://harfbuzz.github.io/harfbuzz-hb-draw.html) and [color layer API](https://harfbuzz.github.io/harfbuzz-hb-ot-color.html).
+
+## Advanced color glyphs
+
+ColorGlyph resolves the selected member and glyph before rendering. The shape engine retains ownership of advances, offsets and visual ordering. HarfBuzzPaint flushes paths around raster marks in paint order. Orthogonal MDR rotation transforms the image bounds and permutes its pixels, then the page model carries further text and page transforms. Each placement consumes raster budget, including repeated cached glyphs.
+
+- ColrPaint replays [HarfBuzz paint operations](https://harfbuzz.github.io/harfbuzz-hb-paint.html). Cairo handles clipped paths, transformed linear and radial patterns, isolated groups, Porter-Duff operations and blend modes. Sweep gradients use inverse-transformed pixel centers and premultiplied stop interpolation. Results depend on the installed HarfBuzz version, Cairo sampling and color space. Unusual stop ranges and degenerate gradients may differ from a printer.
+- SvgGlyph uses [librsvg layer rendering](https://gnome.pages.gitlab.gnome.org/librsvg/Rsvg-2.0/method.Handle.render_layer.html) with the units-per-em viewport and ink bounds relative to the baseline. GlyphInput limits the document to 1 MiB after decompression, 4,096 elements and depth 64. The profile admits basic shapes, groups, paths, local references, clips and gradients. DTDs, external links, embedded images, text, script, animation, stylesheets and filters are excluded.
+- PNG strikes use HarfBuzz bearings and dimensions, with six pixels per point as the requested strike size. Glyphs must belong to a font loadable by the JDK. No JPEG, TIFF or raw bitmap decoder is included.
+
+Color payloads are limited to 4 MiB each. Each surface is limited to 4,096 pixels per side and 4,194,304 pixels total. COLR processing limits include 32 nested groups, 1,024 stops per gradient and 16,384 callback and stop operations per glyph. The document budget also covers group surfaces and sweep buffers. These checks do not replace process-level resource restrictions on native libraries.
