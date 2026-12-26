@@ -15,6 +15,13 @@ try {
 }
 ```
 
+By default, the worker tries Wasm GC and falls back to the JavaScript interpreter
+if module initialization fails. Use `{runtime: 'wasm'}` to require Wasm GC, or
+`{runtime: 'js'}` to force JavaScript. Read `preview.runtime` to verify the
+selected interpreter. Both modes use the separate font module. Serve
+`preview.wasm` with MIME type `application/wasm` and keep
+`preview-runtime.mjs` next to the worker.
+
 The optional settings above request a width coordinate and the second CPAL palette. Omit both to use font defaults. Axis names contain four ASCII letters, numbers or spaces. A non-default palette needs a corresponding font palette and browser CSS support.
 
 Supply your own File, container and close event. Pages start at 1. Pass an AbortSignal in the options to cancel indexing. Serve over HTTPS or localhost with ES modules and module workers. Keep the worker, preview, direction, fonts, colr, vector, portable and code page modules and fonts.wasm beside index.mjs. Allow local workers, same-origin fetch, WebAssembly compilation, dynamic styles and data PNG and SVG images in your content security policy. No runtime network service or npm dependency is required.

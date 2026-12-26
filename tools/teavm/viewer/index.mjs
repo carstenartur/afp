@@ -144,7 +144,8 @@ function pageElement(svg, prefix, variationSettings, palette, photos) {
 }
 
 /** Index a Blob without uploading it. Keep the handle alive while displaying its pages. */
-export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, variations = {}, palette = 0, mixedFonts = [], sharedPhotos = false, wholePointJpegs = false} = {}) {
+export function openAfp(file, {runtime="auto",signal, resources = [], gocaNormalWidthPt = 0, variations = {}, palette = 0, mixedFonts = [], sharedPhotos = false, wholePointJpegs = false} = {}) {
+  if (!['auto','js','wasm'].includes(runtime)) return Promise.reject(new TypeError('Invalid AFP runtime'))
   if (typeof wholePointJpegs !== 'boolean') return Promise.reject(new TypeError('Expected boolean wholePointJpegs'))
   if (!Array.isArray(resources) || resources.length > 64 || resources.some(r => !(r instanceof Blob))
       || resources.reduce((size,r) => size + r.size, 0) > 32000000)
@@ -285,6 +286,7 @@ export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, va
           })
         }
         resolve({
+          runtime: data.runtime,
           pageCount: data.count,
           close: abort,
           async rasterFile(number,width,height,format='png',rows=128) {
@@ -335,6 +337,6 @@ export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, va
         })
       } catch (error) { close(error) }
     }
-    try { worker.postMessage({file,resources,axes,palette,variationSettings,sharedPhotos}) } catch (error) { close(error) }
+    try { worker.postMessage({runtime,file,resources,axes,palette,variationSettings,sharedPhotos}) } catch (error) { close(error) }
   })
 }

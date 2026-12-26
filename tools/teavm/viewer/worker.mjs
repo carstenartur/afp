@@ -1,5 +1,19 @@
 import {engine} from './fonts.mjs'
-import {openDocument, renderPage, renderRgba, exportRaster, exportPdf} from './preview.mjs'
+let openDocument, renderPage, renderRgba, exportRaster, exportPdf
+
+// Set up the message handler before awaiting the asynchronous module load.
+async function initialize(runtime) {
+  if (runtime!=='js') {
+    try {
+      const {load}=await import('./preview-runtime.mjs')
+      const module=await load(new URL('./preview.wasm',import.meta.url).href)
+      return {runtime:'wasm',api:module.exports}
+    } catch (error) {
+      if (runtime==='wasm') throw error
+    }
+  }
+  return {runtime:'js',api:await import('./preview.mjs')}
+}
 import directions from './direction.mjs'
 import cp500 from './cp500.mjs'
 
@@ -114,7 +128,9 @@ function windowedSource(file, reader) {
   }
 }
 
-async function open({file,resources,axes,palette,variationSettings,sharedPhotos}) {
+async function open({runtime,file,resources,axes,palette,variationSettings,sharedPhotos}) {
+  const loaded=await initialize(runtime)
+  ;({openDocument, renderPage, renderRgba, exportRaster, exportPdf}=loaded.api)
   renderer = await engine(axes,palette,retry)
   if (!(file instanceof Blob) || file.size > 0x7fffffff) throw new Error('Expected a file smaller than 2 GiB')
   const reader = new FileReaderSync()
@@ -137,7 +153,7 @@ async function open({file,resources,axes,palette,variationSettings,sharedPhotos}
     checkFont(bytes)
     self.fonts.add(await new FontFace(alias, bytes, {variationSettings}).load())
   }
-  self.postMessage({count, fonts})
+  self.postMessage({count, fonts, runtime:loaded.runtime})
 }
 
 // Use the worker's registered fonts. Transfer only the transformed ink rectangle.

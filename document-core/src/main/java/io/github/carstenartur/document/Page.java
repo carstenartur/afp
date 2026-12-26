@@ -63,8 +63,34 @@ public interface Page {
         }
     }
 
+    /** Optional output screening in device coordinates. Rows start at the top. */
+    record Screen(int width,int height,String thresholds){
+        public Screen {
+            if(width<=0 || height<=0 || (long)width*height!=thresholds.length())
+                throw new IllegalArgumentException("Invalid threshold array");
+        }
+    }
+
     /** Colors are packed sRGB ARGB. A null paint omits that operation. */
     interface Canvas {
+        /** Optional output window for analytic paint servers, measured in device pixels. */
+        record Band(int width,int height,int top,int rows,int left,int right,int first,int end){}
+        default Band band(){return null;}
+
+        /** RGB preview of a process or alternate spot color. Strict vector sinks reject it. */
+        default void printPaint(boolean overprint,Screen screen)throws IOException{
+            throw new IOException("Use native PostScript output for print-specific inks or halftones");
+        }
+
+        /** Borrow straight ARGB pixels by linear index, keeping large source rasters packed. */
+        default void samples(int width,int height,java.util.function.IntUnaryOperator source,
+                             boolean interpolate)throws IOException{
+            if(width<1 || height<1 || (long)width*height>1_000_000)throw new IOException("Portable raster limit");
+            int[] data=new int[width*height];
+            for(int i=0;i<data.length;i++)data[i]=source.applyAsInt(i);
+            pixels(width,height,data,interpolate);
+        }
+
         void save();
 
         void restore();

@@ -1,5 +1,7 @@
 # Raster export verification at 600 dpi
 
+## Earlier JavaScript-only AFP baseline
+
 The test used JDK 25 with a 64 MiB heap and two active processors, plus
 headless Chromium. Output strips contained 128 rows. Each process wrote
 PNG first and an image-only PDF next. The PNG and decompressed PDF image
@@ -66,3 +68,50 @@ All 293 preview pages ran directly. The 23 blank pages matched the
 PDF references. Run tools/teavm/check_raster_corpus.py with --pdf-dir
 to reproduce the preview comparison. The first-page PostScript sweep
 is described in the companion JavaPostScript document-core guide.
+
+## December 2026 dual-runtime verification
+
+The AFP module worker now reports the selected runtime. The default tries
+TeaVM Wasm GC before falling back to JavaScript. For benchmarks specify
+the runtime explicitly. The probe checks the runtime, saves both outputs
+and samples the Chromium process tree using psutil on Linux. Use a fresh
+destination per command, Playwright and a local Chromium executable.
+Run each job separately from the project root after packaging the viewer.
+
+```sh
+python tools/measure_browser.py afp wasm target/consumer fillet.AFP 5100 6600 out-afp-wasm
+python tools/measure_browser.py ps wasm ../JavaPostScript/target/browser input.eps 5675 2842 out-ps-wasm
+```
+
+Repeat with js and new output directories. AFP uses the dimensions in the
+document. For EPS use the first fixture above. As before, measure Java
+with Export600 and measure_process.py. The RSS sum counts shared pages
+multiple times. PSS apportions them and USS includes only private memory.
+Each sample is followed by a 25 ms pause, so brief peaks may be missed.
+The peak covers both exports, including runtime and retained data.
+
+| Input | Engine | PNG ms | Raster PDF ms | Peak RSS MiB | Peak PSS MiB | Peak USS MiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| fillet.AFP | Java | 884.5 | 544.9 | 134.5 | 133.3 | 133.2 |
+| fillet.AFP | Chromium JS | 2767.4 | 2687.0 | 550.4 | 374.4 | 296.1 |
+| fillet.AFP | Chromium Wasm | 1463.5 | 1349.9 | 524.2 | 340.8 | 263.0 |
+| EPS fixture | Java | 424.4 | 156.0 | 70.1 | 68.9 | 68.9 |
+| EPS fixture | Chromium JS | 1294.5 | 1308.2 | 364.7 | 184.2 | 107.0 |
+| EPS fixture | Chromium Wasm | 315.5 | 284.7 | 366.5 | 184.9 | 107.0 |
+
+Java parsing took 232.5 ms for AFP and 47.4 ms for EPS.
+Timings use the same definitions as the earlier baseline. These are five
+AFP page medians and a single EPS observation per engine. No reference
+images were loaded during these serial exports. Each of the 18 PNG outputs
+matched its decoded raster PDF image exactly. JavaScript and Wasm produced
+identical RGB on all six pages. For EPS all engines matched one another,
+with RGB MAE 0.04162 against Ghostscript on a 0–255 scale. For AFP the mean
+page MAE was 0.3250 against MuPDF rendering of the Java vector PDF. This
+checks rendering consistency and shares the AFP parser with the test.
+Java-to-browser MAE stayed below 0.000005 on each page.
+
+The separate 293-page preview comparison repeated the preceding table
+with the Wasm worker. Independent xAFP text-mask IoU was 0.90478 on start
+and 0.92558 on ende. Geometry, rules, text runs and Data Matrix payloads
+passed the external overlay checks. These are separate from the 600 dpi
+export timings and do not establish printer fidelity.

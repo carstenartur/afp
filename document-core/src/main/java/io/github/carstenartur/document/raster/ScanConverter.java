@@ -11,8 +11,9 @@ public class ScanConverter {
         public boolean row(int row){ return true; }
     }
 
-    private final double[] x,y,cross,point=new double[6];
-    private final int[] direction,previous,ordered,active;
+    private double[] x,y,cross;
+    private final double[] point=new double[6];
+    private int[] direction,previous,ordered,active;
     private final boolean allowFallback;
     private int cursor,live;
     private final java.util.function.Supplier<int[]> buffer;
@@ -114,6 +115,19 @@ public class ScanConverter {
 
     // Each contour closes on itself. Crossings are sorted together so holes
     // and overlapping contours obey the original winding rule.
+    private boolean grow(){
+        if(allowFallback || x.length>=65536)return false;
+        int n=Math.min(65536,x.length*2);
+        x=Arrays.copyOf(x,n);
+        y=Arrays.copyOf(y,n);
+        previous=Arrays.copyOf(previous,n);
+        cross=new double[n];
+        direction=new int[n];
+        ordered=new int[n];
+        active=new int[n];
+        return true;
+    }
+
     public boolean fill(Segments it,boolean evenOdd,int rgb){
         int n=0,start=-1;
         boolean curved=false;
@@ -128,7 +142,7 @@ public class ScanConverter {
                 start=-1;
                 continue;
             }
-            if(n>=x.length)return false;
+            if(n>=x.length && !grow())return false;
             if(kind==Segments.MOVE){
                 if(start>=0){
                     if(allowFallback && (curved || n-start<3))return false;
@@ -169,12 +183,12 @@ public class ScanConverter {
     // De Casteljau subdivision in device space. Never accept a coarser
     // approximation just because the depth or vertex budget is exhausted.
     private int cubic(int n,double ax,double ay,double bx,double by,double cx,double cy,double dx,double dy,int depth){
-        if(n>=x.length)return -1;
+        if(n>=x.length && !grow())return -1;
         if(Math.max(distance(ax,ay,dx,dy,bx,by),distance(ax,ay,dx,dy,cx,cy))<=1.0/256){
             x[n]=dx;y[n]=dy;previous[n]=n-1;
             return n+1;
         }
-        if(depth>=8)return -1;
+        if(depth>=(allowFallback?8:16))return -1;
         double ex=(ax+bx)*.5,ey=(ay+by)*.5,fx=(bx+cx)*.5,fy=(by+cy)*.5;
         double gx=(cx+dx)*.5,gy=(cy+dy)*.5,hx=(ex+fx)*.5,hy=(ey+fy)*.5;
         double ix=(fx+gx)*.5,iy=(fy+gy)*.5,mx=(hx+ix)*.5,my=(hy+iy)*.5;
@@ -220,7 +234,7 @@ public class ScanConverter {
     // only a few active on any single row. Bound insertion-sort work before drawing.
     private boolean affordable(int n,int first,int end) {
         if((long)n*n*(end-first)<=32_000_000L)return true;
-        if(allowFallback || end-first<8 || end-first>16384)return false;
+        if(allowFallback || end-first>16384)return false;
         int[] events=new int[end-first+1];
         for(int i=0;i<n;i++){
             double a=y[i],b=y[previous[i]];
@@ -232,7 +246,7 @@ public class ScanConverter {
                 events[hi-first]--;
             }
         }
-        long work=(long)n*n;
+        long work=(long)n*16;
         int activeCount=0;
         for(int change:events){
             activeCount+=change;
@@ -257,7 +271,7 @@ public class ScanConverter {
             coverage=new int[width];
             data=buffer.get();
         }
-        boolean sweep=!sampled&&n>=12&&end-first>=8;
+        boolean sweep=!sampled&&n>=12&&(end-first>=8 || n>512);
         if(sweep)sortEdges(n);
         for(int row=first;row<end;row++){
             if(!window.row(row))continue;
@@ -326,8 +340,26 @@ public class ScanConverter {
 
     // Complex contours often have only two crossings per scan line. Retire
     // finished edges and evaluate x using the original equation to avoid drift.
+    private double low(int edge){return Math.min(y[edge],y[previous[edge]]);}
+
     private void sortEdges(int n){
         cursor=live=0;
+        if(n>512){
+            for(int i=0;i<n;i++)ordered[i]=i;
+            for(int size=1;size<n;size*=2){
+                for(int at=0;at<n;at+=size*2){
+                    int mid=Math.min(n,at+size),end=Math.min(n,mid+size);
+                    int left=at,right=mid;
+                    for(int j=at;j<end;j++){
+                        if(right==end || left<mid && low(ordered[left])<=low(ordered[right]))
+                            active[j]=ordered[left++];
+                        else active[j]=ordered[right++];
+                    }
+                }
+                int[] swap=active;active=ordered;ordered=swap;
+            }
+            return;
+        }
         for(int i=0;i<n;i++){
             int k=i;
             double low=Math.min(y[i],y[previous[i]]);

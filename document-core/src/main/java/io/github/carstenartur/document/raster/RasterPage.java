@@ -25,13 +25,41 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
     private record State(double a,double b,double c,double d,double e,double f,
                          int left,int top,int right,int bottom,int ql,int qt,int qr,int qb) {}
     private State m;
+    private record Paint(boolean overprint,Page.Screen screen){}
+    private final Paint[] paints=new Paint[65];
+    private Paint paint;
+    private int firstRow;
+    private int pageRows;
+    @Override public Band band(){
+        return new Band(width,pageRows,firstRow,height,m.left,m.right,m.top,m.bottom);
+    }
+
+    @Override public void printPaint(boolean overprint,Page.Screen screen){
+        paint=overprint || screen!=null?new Paint(overprint,screen):null;
+    }
+
+    // Composite preview. A threshold applies to each complementary RGB density.
+    private int preview(int at,int color){
+        if(paint==null)return color;
+        var screen=paint.screen;
+        int threshold=screen==null?-1:screen.thresholds().charAt(
+                ((firstRow+at/width)%screen.height())*screen.width()+(at%width)%screen.width());
+        int out=color&0xff000000;
+        for(int shift=0;shift<=16;shift+=8){
+            int component=color>>shift&255;
+            if(screen!=null)component=component<255 && 255-component>=threshold?0:255;
+            if(paint.overprint)component=(component*(pixels[at]>>shift&255)+127)/255;
+            out|=component<<shift;
+        }
+        return out;
+    }
     private final short[][] clips=new short[65][];
     private short[] strokeMask;
     private final double[] strokeVertices=new double[1024];
     private long maskBytes;
 
-    private final int[] kinds = new int[3456];
-    private final double[] points = new double[kinds.length*6];
+    private int[] kinds = new int[3456];
+    private double[] points = new double[kinds.length*6];
     private int count,index;
     private long remaining = 128_000_000;
 
@@ -48,10 +76,13 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
     private void replay(Page page,int fullHeight,int top,int rows) throws IOException {
         Arrays.fill(pixels,0xffffffff);
         m=new State(width/page.width(),0,0,fullHeight/page.height(),0,-top,0,0,width,rows,0,0,width*4,rows*4);
+        firstRow=top;
+        pageRows=fullHeight;
+        paint=null;
         scan.clip=null;
-        scan.samplesLeft=512_000_000;
+        scan.samplesLeft=Math.max(512_000_000L,1024L*width*rows);
         maskBytes=0;
-        remaining=128_000_000;
+        remaining=Math.max(128_000_000L,512L*width*rows);
         bounds();
         page.replay(this);
         if(!stack.isEmpty())throw new IOException("Unbalanced graphics state");
@@ -63,7 +94,7 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
     }
 
     private static void checkBand(int width,int height,int top,int rows){
-        if(height<1 || height>16384 || (long)width*height>64_000_000 ||
+        if(height<1 || height>32768 || (long)width*height>100_000_000 ||
                 top<0 || rows<=0 || rows>height-top)
             throw new IllegalArgumentException("Invalid raster band");
     }
@@ -123,12 +154,15 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
 
     @Override public void save() {
         if(stack.size()>=64) throw new IllegalArgumentException("Graphics stack limit");
+        paints[stack.size()]=paint;
         clips[stack.size()]=scan.clip;
         stack.push(m);
     }
 
     @Override public void restore() {
         m=stack.pop();
+        paint=paints[stack.size()];
+        paints[stack.size()]=null;
         short[] previous=clips[stack.size()];
         clips[stack.size()]=null;
         if(scan.clip!=null && previous!=scan.clip)maskBytes-=2L*pixels.length;
@@ -162,14 +196,20 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
     }
 
     private int add(int kind) {
-        if(count==kinds.length) throw new UnsupportedOperationException("Path exceeds portable raster limit");
+        if(count==kinds.length){
+            if(count>=65536)throw new UnsupportedOperationException("Path exceeds portable raster limit");
+            kinds=Arrays.copyOf(kinds,Math.min(65536,count*2));
+            points=Arrays.copyOf(points,kinds.length*6);
+        }
         kinds[count]=kind;
         return 6*count++;
     }
 
     @Override public void move(double x,double y){point(add(MOVE),x,y);}
     @Override public void line(double x,double y){point(add(LINE),x,y);}
-    @Override public void close(){add(CLOSE);}
+    @Override public void close(){
+        if(count>0 && kinds[count-1]!=CLOSE)add(CLOSE);
+    }
     @Override public void curve(double a,double b,double c,double d,double x,double y){
         int at=add(CUBIC);
         point(at,a,b);point(at+2,c,d);point(at+4,x,y);
@@ -209,6 +249,25 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
     }
 
     private void maskClip(boolean evenOdd){
+        // A cubic lies inside the convex hull of its control points. Cull clips
+        // outside the strip before allocating or walking a full coverage mask.
+        int left=m.right,right=m.left,top=m.bottom,bottom=m.top;
+        for(int j=0;j<count;j++){
+            int end=6*j+(kinds[j]==CLOSE?0:kinds[j]==CUBIC?6:2);
+            for(int i=6*j;i<end;i+=2){
+                left=Math.min(left,(int)Math.floor(points[i]));
+                right=Math.max(right,(int)Math.ceil(points[i]));
+                top=Math.min(top,(int)Math.floor(-points[i+1]));
+                bottom=Math.max(bottom,(int)Math.ceil(-points[i+1]));
+            }
+        }
+        // Preserve the intersection in both representations so a following
+        // rectangular clip cannot reopen an empty mask in another strip.
+        int l=Math.max(m.ql,left*4),t=Math.max(m.qt,top*4);
+        int r=Math.min(m.qr,right*4),b=Math.min(m.qb,bottom*4);
+        m=new State(m.a,m.b,m.c,m.d,m.e,m.f,l>>2,t>>2,(r+3)>>2,(b+3)>>2,l,t,r,b);
+        bounds();
+        if(m.left>=m.right || m.top>=m.bottom)return;
         spend(pixels.length);
         if(maskBytes+2L*pixels.length>32_000_000)throw new IllegalArgumentException("Clip memory limit");
         short[] mask=new short[pixels.length];
@@ -236,7 +295,7 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
             mask&=(1<<(4*bottom))-(1<<(4*top));
         }
         if(mask!=65535)alpha=(alpha*Integer.bitCount(mask)+8)/16;
-        if(alpha!=0)pixels[at]=ScanConverter.over(pixels[at],color,alpha);
+        if(alpha!=0)pixels[at]=ScanConverter.over(pixels[at],preview(at,color),alpha);
     }
 
     private void spend(long work) {
@@ -255,8 +314,10 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
         double scale=Math.hypot(m.a,m.b)+Math.hypot(m.c,m.d);
         double margin=2+(ink==null?0:scale*stroke.width()*Math.max(2,stroke.join()==0?stroke.miter():2));
         if(x1+margin<m.left || x0-margin>m.right || y1+margin<m.top || y0-margin>m.bottom)return;
-        spend((long)Math.min(width,2+x1-x0)*(long)Math.min(height,2+y1-y0)+count);
-        if(fill!=null && fill>>>24==255){
+        double areaWidth=Math.max(0,Math.min(m.right,x1+1)-Math.max(m.left,x0-1));
+        double areaHeight=Math.max(0,Math.min(m.bottom,y1+1)-Math.max(m.top,y0-1));
+        spend((long)(areaWidth*areaHeight)+count);
+        if(paint==null && fill!=null && fill>>>24==255){
             if(!scan.fill(this,evenOdd,fill))throw new UnsupportedOperationException("Unsupported portable fill");
         }else if(fill!=null){
             beginMask();
@@ -302,7 +363,7 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
             strokeMask[i]=0;
             if(scan.clip!=null)mask&=scan.clip[i];
             int alpha=((color>>>24)*Integer.bitCount(mask)+8)/16;
-            if(alpha!=0)pixels[i]=ScanConverter.over(pixels[i],color,alpha);
+            if(alpha!=0)pixels[i]=ScanConverter.over(pixels[i],preview(i,color),alpha);
         }
     }
 
@@ -313,8 +374,19 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
     }
 
     @Override public void pixels(int w,int h,int[] argb) throws IOException {
+        if((long)w*h!=argb.length)throw new IOException("Invalid pixel count");
+        sampleImage(w,h,argb,null,false);
+    }
+
+    @Override public void samples(int w,int h,java.util.function.IntUnaryOperator source,
+                                  boolean interpolate)throws IOException{
+        sampleImage(w,h,null,source,interpolate);
+    }
+
+    private void sampleImage(int w,int h,int[] argb,java.util.function.IntUnaryOperator source,
+                             boolean interpolate)throws IOException{
         double det=m.a*m.d-m.b*m.c;
-        if(w<1 || h<1 || (long)w*h!=argb.length || !Double.isFinite(det) || det==0)
+        if(w<1 || h<1 || (long)w*h>100_000_000 || !Double.isFinite(det) || det==0)
             throw new IOException("Invalid raster geometry");
         int left=Math.max(m.left,(int)Math.floor(m.e+Math.min(0,m.a)+Math.min(0,m.c)));
         int right=Math.min(m.right,(int)Math.ceil(m.e+Math.max(0,m.a)+Math.max(0,m.c)));
@@ -326,12 +398,30 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
             double dx=x+.5-m.e,dy=y+.5-m.f;
             double u=(m.d*dx-m.c*dy)/det,v=(m.a*dy-m.b*dx)/det;
             if(u>=0 && u<1 && v>=0 && v<1){
-                int src=argb[(int)(v*h)*w+(int)(u*w)],i=y*width+x;
-                if(argb==decoded && m.b==0 && m.c==0 && Math.abs(m.a)<w && Math.abs(m.d)<h)
+                int at=(int)(v*h)*w+(int)(u*w),i=y*width+x;
+                int src=argb!=null?argb[at]:interpolate?bilinear(source,w,h,u*w-.5,v*h-.5):source.applyAsInt(at);
+                if(argb!=null && argb==decoded && m.b==0 && m.c==0 && Math.abs(m.a)<w && Math.abs(m.d)<h)
                     src=average(argb,w,h,u*w,v*h,w/Math.abs(m.a),h/Math.abs(m.d));
                 blend(i,src);
             }
         }
+    }
+
+    private static int bilinear(java.util.function.IntUnaryOperator source,int w,int h,double x,double y){
+        x=Math.max(0,Math.min(w-1,x));
+        y=Math.max(0,Math.min(h-1,y));
+        int a=(int)y*w+(int)x,b=a+((int)x+1<w?1:0),stride=(int)y+1<h?w:0;
+        int fx=(int)((x-(int)x)*256),fy=(int)((y-(int)y)*256);
+        return mix(mix(source.applyAsInt(a),source.applyAsInt(b),fx),
+                   mix(source.applyAsInt(a+stride),source.applyAsInt(b+stride),fx),fy);
+    }
+
+    private static int mix(int a,int b,int f){
+        int left=(a>>>24)*(256-f),right=(b>>>24)*f,total=left+right;
+        if(total==0)return 0;
+        int value=((total+128)>>8)<<24;
+        for(int s=0;s<=16;s+=8)value|=(((a>>s&255)*left+(b>>s&255)*right+total/2)/total)<<s;
+        return value;
     }
 
     // Bounded box filter for minified opaque JPEGs. Avoid blurring masks or magnified scans.

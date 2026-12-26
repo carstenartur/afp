@@ -1,7 +1,7 @@
 AFP browser preview
 
 The original AFP code is distributed under the MIT license in LICENSE.
-The generated preview.mjs combines minified, transpiled code from the
+The preview modules, Wasm binary and loader include code from the
 project and the following components. Retain the accompanying notices
 and license texts when distributing this bundle.
 

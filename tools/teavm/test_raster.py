@@ -21,9 +21,11 @@ with ThreadingHTTPServer(('127.0.0.1',0),handler) as server,sync_playwright() as
     browser=pw.chromium.launch(executable_path=os.getenv('CHROME_BIN'))
     page=browser.new_page()
     page.goto('http://127.0.0.1:%d/'%server.server_port)
-    result=page.evaluate("""async bytes=>{
+    for runtime in ['js','wasm']:
+        result=page.evaluate("""async ([runtime,bytes])=>{
         const {openAfp}=await import('./index.mjs')
-        const doc=await openAfp(new Blob([new Uint8Array(bytes)]))
+        const doc=await openAfp(new Blob([new Uint8Array(bytes)]),{runtime})
+        if(doc.runtime!==runtime)throw Error('Incorrect AFP runtime')
         try {
             const image=await doc.raster(1,200,100,{strict:true})
             if(!(image instanceof ImageData))throw Error('Missing ImageData')
@@ -54,8 +56,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),handler) as server,sync_playwright() as
             catch(e){ if(!(e instanceof RangeError)) throw e }
             return !!(await doc.page(1)).querySelector('line,path')
         } finally {doc.close()}
-    }""", list(doc))
-    assert result
+        }""", [runtime,list(doc)])
+        assert result
     if os.getenv("RASTER_600"):
         # 300 dpi page description. The 100x10 rule becomes 200x20 at 600 dpi.
         large=doc.replace(bytes.fromhex("0000c8000064"),bytes.fromhex("0009b0000db4"))

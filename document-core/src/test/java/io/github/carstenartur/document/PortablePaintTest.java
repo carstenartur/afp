@@ -1,0 +1,73 @@
+package io.github.carstenartur.document;
+
+import io.github.carstenartur.document.raster.RasterPage;
+import java.io.IOException;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class PortablePaintTest {
+    private static Page page(int width,int height,java.util.function.Consumer<Page.Canvas> draw){
+        return new Page(){
+            public double width(){return width;}
+            public double height(){return height;}
+            public void replay(Canvas canvas){draw.accept(canvas);}
+        };
+    }
+
+    private static Page.Shape rectangle(int height){
+        return p->{p.move(0,0);p.line(2,0);p.line(2,height);p.line(0,height);p.close();};
+    }
+
+    @Test void rectangularClipCannotReopenEmptyContourInAnotherBand()throws IOException{
+        var page=page(2,8,c->{
+            c.clip(p->{p.move(0,0);p.line(2,0);p.line(1,2);p.close();},false);
+            c.clip(rectangle(8),false);
+            c.path(rectangle(8),false,0xff000000,null,null);
+        });
+        int[] full=RasterPage.render(page,2,8);
+        RasterPage.renderBands(page,2,8,2,(top,n,pixels)->{
+            for(int i=0;i<n*2;i++)assertEquals(full[top*2+i],pixels[i]);
+        });
+    }
+
+    @Test void denseEvenOddAndWindingContoursGrowWithoutLosingHoles()throws IOException{
+        var page=page(240,240,c->{
+            c.path(p->{
+                for(int y=0;y<240;y+=3)for(int x=0;x<240;x+=3){
+                    p.move(x,y);p.line(x+2,y);p.line(x+2,y+2);p.line(x,y+2);p.close();
+                }
+            },true,0xff123456,null,null);
+        });
+        var result=RasterPage.render(page,240,240);
+        for(int i=0;i<result.length;i++)
+            assertEquals(i%3==2 || i/240%3==2?-1:0xff123456,result[i]);
+    }
+
+    @Test void screenPhaseAcrossBandsAndOverprint()throws IOException{
+        var screen=new Page.Screen(2,2,new String(new char[]{50,170,170,50}));
+        var page=page(2,5,c->{
+            c.path(rectangle(5),false,0xff00ffff,null,null);
+            c.save();
+            try{c.printPaint(true,screen);}catch(IOException e){throw new AssertionError(e);}
+            c.path(rectangle(5),false,0xffff80ff,null,null);
+            c.restore();
+            c.path(rectangle(1),false,0xff111111,null,null);
+        });
+        int[] expected={0xff111111,0xff111111,0xff00ffff,0xff0000ff,0xff0000ff,0xff00ffff,
+                0xff00ffff,0xff0000ff,0xff0000ff,0xff00ffff};
+        assertArrayEquals(expected,RasterPage.render(page,2,5));
+        RasterPage.renderBands(page,2,5,3,(top,n,pixels)->{
+            for(int i=0;i<n*2;i++)assertEquals(expected[top*2+i],pixels[i]);
+        });
+        assertThrows(IllegalArgumentException.class,()->new Page.Screen(2,2,"bad"));
+    }
+
+    @Test void interpolatedTransparentPixelsDoNotLeakRgb()throws IOException{
+        var page=page(3,1,c->{
+            c.transform(3,0,0,1,0,0);
+            try{c.samples(2,1,i->i==0?0xffff0000:0x000000ff,true);}
+            catch(IOException e){throw new AssertionError(e);}
+        });
+        assertArrayEquals(new int[]{0xffff0000,0xffff7f7f,-1},RasterPage.render(page,3,1));
+    }
+}
