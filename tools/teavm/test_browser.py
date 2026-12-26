@@ -184,6 +184,35 @@ def unicode_file(restricted=False, collection=False, angle=0, explicit=False, ba
             + field('d3a89b') + text + field('d3a99b') + field('d3a9af') + field('d3a9a8'))
 
 
+def check_composites(tab):
+    # The source covers only the left sample. The backdrop covers both.
+    from io import BytesIO
+    from fontTools.ttLib import TTFont
+    from fontTools.ttLib.tables.otTables import CompositeMode
+    for mode in CompositeMode:
+        f=TTFont('target/paint.ttf')
+        f['COLR'].table.BaseGlyphList.BaseGlyphPaintRecord[1].Paint.CompositeMode=mode
+        stream=BytesIO()
+        f.save(stream)
+        b=unicode_file(custom=stream.getvalue(),explicit=True,glyph=2)
+        result=tab.evaluate("""async bytes=>{
+          const {openAfp}=await import('./index.mjs')
+          const doc=await openAfp(new Blob([new Uint8Array(bytes)]))
+          try {
+            const svg=await doc.page(1)
+            const img=new Image()
+            img.src=svg.querySelector('image').getAttribute('href')
+            await img.decode()
+            const ctx=document.createElement('canvas').getContext('2d')
+            ctx.drawImage(img,0,0)
+            return [5,23].map(x=>[...ctx.getImageData(x,25,1,1).data])
+          } finally {doc.close()}
+        }""",list(b))
+        inside=mode.name not in {"CLEAR","SRC_OUT","DEST_OUT","XOR"}
+        outside=mode.name not in {"CLEAR","SRC","SRC_IN","DEST_IN","SRC_OUT","DEST_ATOP"}
+        assert result[0][3]==255*inside and result[1][3]==255*outside, (mode.name,result)
+
+
 doc = field('d3a8a8') + page('AFP & <1>') + page('Second') + field('d3a9a8')
 fixture = Path('target/preview.afp')
 fixture.write_bytes(doc)
@@ -372,6 +401,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
                 assert abs(right[2]-left[2])>100, samples
             else:
                 assert left[0]<5 and upper[0]>210 and right[2]>210, samples
+        check_composites(tab)
         load(compressed(True), 'Invalid JPEG')
         load(compressed(), 'Page 1 of 1')
         expect(tab.locator('image')).to_have_count(4)
