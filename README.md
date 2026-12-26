@@ -11,7 +11,7 @@ The supported subset covers text, selected image formats and font resources. Val
 
 [User guide](docs/user-guide.md) · [Developer guide](docs/developer-guide.md) · [Design and evidence](docs/README.md) · [Security](SECURITY.md) · [Deutsch](README.de.md)
 
-[Try the AFP gallery with three samples or your own file](docs/browser-rendering.md#afp-gallery)
+**[Open the live AFP gallery](https://carstenartur.github.io/afp/)** · [Try the AFP gallery with three samples or your own file](docs/browser-rendering.md#afp-gallery)
 
 ## Render your first page
 
