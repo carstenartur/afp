@@ -66,4 +66,9 @@ After the package check below, generate fonts with `python3 tools/make-test-font
 
 Run `python3 tools/teavm/check_pack.py` after building. It executes npm pack locally and checks every member of the resulting archive against the allowlist and build inputs. The Chrome test uses modules unpacked from this archive in `target/consumer`. The [ES module API](../tools/teavm/npm/README.md) includes TypeScript declarations. The sample UI stays outside the package.
 
-The proposed name is `@carstenhammer/afp` and the initial tag is `alpha`. Before release confirm scope ownership, registry availability, version and provenance. Rebuild from a clean checkout, check the exact archive, review the [notices](provenance.md#browser-distribution) and configure trusted publishing for the intended repository. No workflow publishes credentials or packages.
+### Alpha release checklist
+
+1. Run Browser preview on the intended main commit. Wait for Java CI, Chromium, Firefox, WebKit and Safari. Discard archives from incomplete or failing runs.
+2. Download `tested-archive` within three days. Verify `sha256sum --check SHA256SUMS` and compare the digest against the build log. Use this exact tarball without repacking. Review the [notices](provenance.md#browser-distribution).
+3. Confirm npm account access to `@carstenhammer`, that `@carstenhammer/afp@0.1.0-alpha.1` is available and the intended public tag is `alpha`. The dry run cannot validate publishing rights.
+4. Only after release approval, authenticate for the intended scope and publish the checked tarball with public access and the alpha tag. Verify the registry integrity against npm pack output. For automated publishing configure trusted publishing and provenance separately. This workflow has read-only repository access and never publishes.

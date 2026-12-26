@@ -311,8 +311,6 @@ for kind in ['linear','radial','sweep','nested','solid','text']:
             else translucent_gradient(kind))
     Path('target/consumer/'+kind+'.afp').write_bytes(unicode_file(
         custom=font,explicit=kind!='text',glyph=2 if kind in ('radial','nested') else 1))
-if os.getenv('FIXTURES_ONLY'):
-    raise SystemExit
 fixture = Path('target/preview.afp')
 fixture.write_bytes(doc)
 cp = 'target/preview-classes:' + Path('target/preview.cp').read_text().strip()

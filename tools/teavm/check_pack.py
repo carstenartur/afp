@@ -18,8 +18,9 @@ with tarfile.open(Path('target') / metadata['filename']) as archive:
         source = root if path in {'fonts.wasm','licenses/FreeType.txt','preview.mjs', 'direction.mjs', 'cp500.mjs'} else Path('tools/teavm/viewer' if path.endswith('.mjs') else 'tools/teavm/npm')
         original = Path('LICENSE') if path == 'LICENSE' else source / path
         assert archive.extractfile('package/' + path).read() == original.read_bytes(), path
-        if path.endswith(('.mjs','.wasm')):
-            (consumer / path).write_bytes(archive.extractfile('package/' + path).read())
+        # Include every notice when moving the unpacked package between CI hosts.
+        (consumer / path).parent.mkdir(parents=True,exist_ok=True)
+        (consumer / path).write_bytes(archive.extractfile('package/' + path).read())
 for name in ['index.html', 'viewer.mjs']:
     shutil.copyfile(root/name, consumer/name)
 print(metadata['id'], metadata['size'], 'bytes', metadata['integrity'])
