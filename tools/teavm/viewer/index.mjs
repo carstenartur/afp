@@ -286,6 +286,15 @@ export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, va
         resolve({
           pageCount: data.count,
           close: abort,
+          async *rasterBands(number,width,height,rows=128) {
+            if (![width,height,rows].every(v=>Number.isInteger(v)&&v>0&&v<=16384) ||
+                width*height>64000000 || width*Math.min(height,rows)>4000000)
+              throw new RangeError('Invalid raster bands')
+            for (let top=0;top<height;top+=rows) {
+              const raster={width,height:Math.min(height-top,rows),fullHeight:height,top}
+              yield {top,image:await render(number,true,true,null,raster)}
+            }
+          },
           async raster(number,width,height,{strict=false}={}) {
             if (![width,height].every(x=>Number.isInteger(x)&&x>0&&x<=16384) || width*height>4000000)
               throw new RangeError('Invalid raster size')

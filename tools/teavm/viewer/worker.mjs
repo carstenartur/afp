@@ -175,9 +175,9 @@ async function request(data) {
     else if (renderer) {
       renderer.reset(data.portable)
       if (data.raster) {
-        const {width,height}=data.raster
+        const {width,height,fullHeight=height,top=0}=data.raster
         const bytes=await call(renderRgba,data.number,cp500,data.partners,data.gocaNormalWidthPt,
-          data.wholePointJpegs,width,height,textTile(width,height))
+          data.wholePointJpegs,width,height,fullHeight,top,textTile(width,height))
         const rgba=new Uint8ClampedArray(bytes.length)
         for(let i=0;i<bytes.length;i++) rgba[i]=bytes.charCodeAt(i)
         self.postMessage({id:data.id,rgba},[rgba.buffer])

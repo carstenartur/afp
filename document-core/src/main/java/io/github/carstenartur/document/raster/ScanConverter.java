@@ -17,6 +17,29 @@ public class ScanConverter {
     private int cursor,live;
     private final java.util.function.Supplier<int[]> buffer;
     private int[] data;
+    // Each bit represents one of 16 samples. Union stroke pieces before blending.
+    short[] collect,clip;
+    int firstTouched,lastTouched;
+    long samplesLeft;
+    final int[] begin,end;
+    private void samples(int row,int sub,int a,int b){
+        firstTouched=Math.min(firstTouched,row);
+        lastTouched=Math.max(lastTouched,row);
+        int start=a>>2,end=(b-1)>>2;
+        if((samplesLeft-=end-start+1)<0)throw new IllegalArgumentException("Mask sample limit");
+        if(collect!=null){
+            begin[row]=Math.min(begin[row],start);
+            this.end[row]=Math.max(this.end[row],end+1);
+        }
+        for(int i=start;i<=end;i++){
+            int lo=i==start?a&3:0,hi=i==end?((b-1)&3)+1:4;
+            int bits=((1<<hi)-(1<<lo))<<(4*sub);
+            int k=row*width+i;
+            if(collect!=null)collect[k]|=(short)bits;
+            else coverage[i]+=Integer.bitCount(bits & clip[k]);
+        }
+    }
+
     private final int opaque;
     protected final Window window;
     protected final int width,height,offset,stride;
@@ -46,6 +69,9 @@ public class ScanConverter {
         this.buffer=buffer;
         this.width=width;
         this.height=height;
+        begin=new int[allowFallback?0:height];
+        end=new int[begin.length];
+        Arrays.fill(begin,width);
         this.stride=stride;
         this.offset=offset;
         this.scale=scale;
@@ -130,7 +156,7 @@ public class ScanConverter {
         return n==0 ? !allowFallback : paint(n,evenOdd,rgb,false);
     }
 
-    private static double distance(double ax,double ay,double bx,double by,double px,double py) {
+    static double distance(double ax,double ay,double bx,double by,double px,double py) {
         double dx=bx-ax,dy=by-ay,x=px-ax,y=py-ay;
         double length=dx*dx+dy*dy;
         double t=length==0?0:Math.min(1,Math.max(0,(x*dx+y*dy)/length));
@@ -244,11 +270,15 @@ public class ScanConverter {
                     winding=(sampled||evenOdd)?winding^1:winding+direction[k];
                     if(before==0)start=k;
                     if(winding!=0||cross[k]<=cross[start])continue;
-                    int a=Math.max(last,(int)Math.floor(cross[start]*4));
-                    int b=Math.min(window.right*4,(int)Math.ceil(cross[k]*4));
+                    int a=Math.max(last,(int)Math.ceil(cross[start]*4-.5));
+                    int b=Math.min(window.right*4,(int)Math.ceil(cross[k]*4-.5));
                     if(a>=b)continue;
                     last=b;
                     left=Math.min(left,a>>2);right=Math.max(right,(b+3)>>2);
+                    if(collect!=null || clip!=null){
+                        samples(row,sub,a,b);
+                        continue;
+                    }
                     int firstPixel=a>>2,lastPixel=(b-1)>>2;
                     if(firstPixel==lastPixel)coverage[firstPixel]+=b-a;
                     else{
@@ -258,6 +288,7 @@ public class ScanConverter {
                     }
                 }
             }
+            if(collect!=null)continue;
             int base=offset+row*stride;
             for(int i=left;i<right;i++){
                 int hits=coverage[i];

@@ -39,12 +39,49 @@ AFP exposes this path through Java2DRenderer.renderRgb for opaque fills. The
 ordinary Graphics2D path still handles transparency, patterns and transformed marks.
 The desktop package requires java.desktop. ScanConverter and RasterPage use
 java.base and also compile with TeaVM. RasterPage replays filled contours,
-cubic curves, simple affine line strokes, rectangular clips, sRGB gradients
+cubic curves, affine strokes with caps, joins, miter limits and dash phase,
+nested winding or even-odd clips, sRGB gradients
 and transformed images onto up to four million white-backed pixels.
 Desktop callers keep the 64-vertex fast path with Java2D fallback.
 The portable page sink admits up to 3,456 path commands and 3,072 flattened
 vertices. Sparse contours use an edge-count preflight to bound scanline sorting.
 Use the host callbacks for text and JPEG. Unsupported operations abort the page.
+
+### High-resolution replay
+
+Use `RasterPage.renderBands(page,4960,7015,128,sink)` on an immutable,
+repeatable page. The sink receives the first output row, the number of valid
+rows and a borrowed ARGB array. Consume it synchronously. Discard partial
+output after an exception. Each strip replays the page with a translated
+viewport. Width and height are limited to 16,384, the page to 64 million
+pixels and each strip to four million. The 4×4 sample mask uses two bytes per
+pixel for strokes. Clip masks have a separate 32 MB budget. Text and JPEG
+host callbacks are available through rgbaBand. Embedded resources, host
+buffers and any output retained by the consumer add to working memory.
+
+From the AFP checkout after the joint build, run the following with JDK 25
+and adjust the path to the sibling checkout as needed.
+
+```sh
+java -Xmx64m -cp 'target/classes:document-core/target/classes:../JavaPostScript/target/classes' tools/MeasureRaster.java 128 512
+```
+
+The probe measures equivalent AFP and PostScript display lists with 24 dashed
+cubic strokes, 4,960 × 7,015 pixels at 600 dpi. Three warm-ups precede five
+measurements. Medians include a grayscale checksum and exclude parsing.
+The full-page control used the same code in a local test build with the
+four-million-pixel strip guard raised to 64 million. All runs used the same
+512 MiB heap ceiling. Both adapters also passed with 64 MiB in strip mode.
+
+| Rows | AFP ms | PostScript ms | AFP allocated MiB | PostScript allocated MiB |
+| ---: | ---: | ---: | ---: | ---: |
+| 7015 | 163 | 159 | 199.48 | 199.48 |
+| 512 | 153 | 143 | 14.95 | 15.01 |
+| 128 | 152 | 162 | 4.09 | 4.29 |
+
+All grayscale CRC32 values were 99783234. Allocations are per-thread totals
+from ThreadMXBean. Peak process memory and end-to-end throughput on other
+workloads can differ. These timings are local observations.
 
 Run tools/teavm/test_raster.py after building the AFP consumer. The optional
 tools/teavm/check_raster_corpus.py takes AFP paths and a --pdf-dir with matching

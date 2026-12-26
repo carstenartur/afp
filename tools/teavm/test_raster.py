@@ -34,11 +34,36 @@ with ThreadingHTTPServer(('127.0.0.1',0),handler) as server,sync_playwright() as
                 if(pixel[3]!==255||pixel.slice(0,3).some(c=>c!==expected))
                     throw Error('Pixel mismatch '+x+' '+y+' '+pixel)
             }
+            let end=0
+            for await(const band of doc.rasterBands(1,200,100,13)){
+                if(band.top!==end || band.image.data.some((v,i)=>image.data[800*end+i]!==v))
+                    throw Error('Band mismatch')
+                end+=band.image.height
+            }
+            if(end!==100) throw Error('Missing rows')
             try { await doc.raster(1,3000,3000); return false }
             catch(e){ if(!(e instanceof RangeError)) throw e }
             return !!(await doc.page(1)).querySelector('line,path')
         } finally {doc.close()}
     }""", list(doc))
     assert result
+    if os.getenv("RASTER_600"):
+        # 300 dpi page description. The 100x10 rule becomes 200x20 at 600 dpi.
+        large=doc.replace(bytes.fromhex("0000c8000064"),bytes.fromhex("0009b0000db4"))
+        print("AFP 4960x7016 ms",page.evaluate("""async bytes=>{
+            const {openAfp}=await import('./index.mjs')
+            const doc=await openAfp(new Blob([new Uint8Array(bytes)]))
+            try {
+                const start=performance.now()
+                let end=0
+                for await(const {top,image} of doc.rasterBands(1,4960,7016,128)){
+                    if(top!==end || image.data[4*4960*40+100] !== (top===0?0:255))
+                        throw Error('Bad output strip '+top)
+                    end+=image.height
+                }
+                if(end!==7016) throw Error('Missing rows')
+                return performance.now()-start
+            } finally {doc.close()}
+        }""",list(large)))
     browser.close()
     server.shutdown()

@@ -65,6 +65,17 @@ faces and the browser JPEG decoder. Some compound strokes and clips require
 a second pass through the print SVG renderer. Allow blob images for that
 fallback. It can fail if live embedded text cannot be outlined.
 
+For high resolution consume strict strips in sequence. The last image can
+have fewer rows. Discard partial output on error. Each strip replays the page.
+The limits are 64 million pixels per page, four million per strip and
+16,384 pixels per axis. The default strip height is 128.
+
+```js
+for await (const {top, image} of preview.rasterBands(1, 4960, 7016)) {
+  await writeRows(top, image)
+}
+```
+
 Use `preview.raster(1, 600, 800, {strict:true})` to require direct rendering.
 An unsupported operation then rejects the promise. Invalid data and resource
 limits propagate in both modes. Keep the handle open until the promise settles.

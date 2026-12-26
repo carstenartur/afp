@@ -99,13 +99,13 @@ public class Preview {
     }
 
     @JSExport public static void renderRgba(int number,String codePage,Uint8Array partners,
-            double normalWidth,boolean rounded,int width,int height,TextTile text,Reply callback) {
+            double normalWidth,boolean rounded,int width,int height,int fullHeight,int top,TextTile text,Reply callback) {
         new Thread(()->{
             try {
                 String[] result=new String[1];
                 render(number,codePage,partners,normalWidth,true,rounded,
-                        page->result[0]=RasterPage.rgba(
-                                page,width,height,(bytes,w,h)->jpeg(bytes,w,h,4_000_000).argb(),textPainter(text)));
+                        page->result[0]=RasterPage.rgbaBand(
+                                page,width,fullHeight,top,height,(bytes,w,h)->jpeg(bytes,w,h,4_000_000).argb(),textPainter(text)));
                 if(result[0]==null)throw new IOException("Missing page");
                 callback.done(null,result[0]);
             } catch(UnsupportedOperationException unsupported) {
