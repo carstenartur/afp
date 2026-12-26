@@ -65,6 +65,13 @@ faces and the browser JPEG decoder. Some compound strokes and clips require
 a second pass through the print SVG renderer. Allow blob images for that
 fallback. It can fail if live embedded text cannot be outlined.
 
+For a single raster file use
+`await preview.rasterFile(1,5100,6600,'png',128)` or select `'pdf'`.
+The worker compresses RGB rows directly and returns a Blob. Only encoded
+chunks accumulate. The PDF contains one flattened RGB image. Use preview.pdf
+for vector or archival output. Raster calls share the last interpreted page
+until it is replaced or the worker closes.
+
 For high resolution consume strict strips in sequence. The last image can
 have fewer rows. Discard partial output on error. Each strip replays the page.
 The limits are 64 million pixels per page, four million per strip and

@@ -68,6 +68,7 @@ public class Preview {
             for (int i=0;i<bytes.length;i++) data.set(i,(short)(bytes[i]&255));
             share.add(data);
         });
+        cachedPage=null;
         layout=vertical;
         decoder=jpeg;
         new Thread(()->{
@@ -98,16 +99,34 @@ public class Preview {
         };
     }
 
+    // Code page and font partners are fixed for the lifetime of the worker.
+    private static io.github.carstenartur.document.Page cachedPage;
+    private static int cachedNumber;
+    private static double cachedWidth;
+    private static boolean cachedRounded;
+
+    private static io.github.carstenartur.document.Page prepare(int number,String codePage,Uint8Array partners,
+            double normalWidth,boolean rounded)throws IOException {
+        if(cachedPage==null || cachedNumber!=number || cachedWidth!=normalWidth || cachedRounded!=rounded){
+            cachedPage=null;
+            io.github.carstenartur.document.Page[] result=new io.github.carstenartur.document.Page[1];
+            render(number,codePage,partners,normalWidth,true,rounded,page->result[0]=page);
+            if(result[0]==null)throw new IOException("Missing page");
+            cachedNumber=number;
+            cachedWidth=normalWidth;
+            cachedRounded=rounded;
+            cachedPage=result[0];
+        }
+        return cachedPage;
+    }
+
     @JSExport public static void renderRgba(int number,String codePage,Uint8Array partners,
             double normalWidth,boolean rounded,int width,int height,int fullHeight,int top,TextTile text,Reply callback) {
         new Thread(()->{
             try {
-                String[] result=new String[1];
-                render(number,codePage,partners,normalWidth,true,rounded,
-                        page->result[0]=RasterPage.rgbaBand(
-                                page,width,fullHeight,top,height,(bytes,w,h)->jpeg(bytes,w,h,4_000_000).argb(),textPainter(text)));
-                if(result[0]==null)throw new IOException("Missing page");
-                callback.done(null,result[0]);
+                var page=prepare(number,codePage,partners,normalWidth,rounded);
+                callback.done(null,RasterPage.rgbaBand(page,width,fullHeight,top,height,
+                        (bytes,w,h)->jpeg(bytes,w,h,4_000_000).argb(),textPainter(text)));
             } catch(UnsupportedOperationException unsupported) {
                 callback.done("Unsupported raster: "+message(unsupported),null);
             } catch(Exception e){ callback.done(message(e),null); }
@@ -128,12 +147,8 @@ public class Preview {
         return data;
     }
 
-    /** Transfer completed chunks to the worker. Never build a document-sized TeaVM array. */
-    @JSExport public static void exportPdf(int first,int last,String codePage,Uint8Array partners,double width,
-            boolean rounded,Uint8Array font,Uint8Array profile,Uint8Array id,Photo chunk,Reply reply) {
-        new Thread(()->{
-            try {
-                var out=new OutputStream(){
+    private static OutputStream chunks(Photo chunk){
+        return new OutputStream(){
                     private Uint8Array buffer=new Uint8Array(65536);
                     private int used;
                     @Override public void write(int b){
@@ -147,6 +162,29 @@ public class Preview {
                         used=0;
                     }
                 };
+    }
+
+    @JSExport public static void exportRaster(int number,String codePage,Uint8Array partners,
+            double normalWidth,boolean rounded,int width,int height,int rows,boolean pdf,TextTile text,
+            Photo chunk,Reply reply) {
+        new Thread(()->{
+            try {
+                var page=prepare(number,codePage,partners,normalWidth,rounded);
+                var encoder=new io.github.carstenartur.document.pdf.RasterExport(width,height,rows,
+                        (bytes,w,h)->jpeg(bytes,w,h,4_000_000).argb(),textPainter(text));
+                if(pdf)encoder.pdf(page,chunks(chunk));
+                else encoder.png(page,chunks(chunk));
+                reply.done(null,"");
+            } catch(Exception e){reply.done(message(e),null);}
+        }).start();
+    }
+
+    /** Transfer completed chunks to the worker. Never build a document-sized TeaVM array. */
+    @JSExport public static void exportPdf(int first,int last,String codePage,Uint8Array partners,double width,
+            boolean rounded,Uint8Array font,Uint8Array profile,Uint8Array id,Photo chunk,Reply reply) {
+        new Thread(()->{
+            try {
+                var out=chunks(chunk);
                 var pdf=new io.github.carstenartur.document.pdf.PdfDocument(out,copy(font),copy(profile),copy(id),128L<<20);
                 for(int n=first;n<=last;n++)render(n,codePage,partners,width,true,rounded,pdf);
                 pdf.finish();

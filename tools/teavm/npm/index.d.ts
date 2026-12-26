@@ -1,8 +1,9 @@
 export interface AfpPreview {
   readonly pageCount: number
-  /** Shared rasterizer with print SVG fallback unless strict is set. */
+  rasterFile(number:number, width:number, height:number, format?:'png'|'pdf', rows?:number): Promise<Blob>
   /** Strict shared rendering. Consume strips in order and discard partial output on error. */
   rasterBands(number: number, width: number, height: number, rows?: number): AsyncIterable<{top:number, image:ImageData}>
+  /** Shared rasterizer with print SVG fallback unless strict is set. */
   raster(number: number, width: number, height: number, options?: {strict?: boolean}): Promise<ImageData>
   /** One-based. Keep the handle open while displaying this SVG. */
   page(number: number): Promise<SVGSVGElement>

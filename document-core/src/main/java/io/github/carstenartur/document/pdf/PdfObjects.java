@@ -135,6 +135,21 @@ public final class PdfObjects {
         return id;
     }
 
+    @FunctionalInterface interface Writer { void write(OutputStream stream) throws IOException; }
+
+    int stream(String dict,Writer writer) throws IOException {
+        int id=reserve(),size=reserve();
+        start(id);
+        out.ascii("<< "+dict+" /Length "+size+" 0 R >>\nstream\n");
+        long offset=out.count;
+        writer.write(out);
+        long bytes=out.count-offset;
+        out.ascii("\nendstream");
+        end();
+        object(size,Long.toString(bytes));
+        return id;
+    }
+
     public long count() { return out.count; }
     public boolean hasPages() { return !pages.isEmpty(); }
     public void page(int id) {

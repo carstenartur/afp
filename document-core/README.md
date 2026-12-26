@@ -59,6 +59,14 @@ pixel for strokes. Clip masks have a separate 32 MB budget. Text and JPEG
 host callbacks are available through rgbaBand. Embedded resources, host
 buffers and any output retained by the consumer add to working memory.
 
+For direct file output instantiate `io.github.carstenartur.document.pdf.RasterExport`
+with width, height and strip height, then call `png(page,output)` or
+`pdf(page,output)`. Pass JPEG and text callbacks to the five-argument
+constructor for pages needing host resources. RGB rows are compressed as one
+zlib stream. PNG uses multiple IDAT chunks. The single-image PDF uses an
+indirect length so that the writer needs no image-sized buffer or seek.
+Use PdfDocument for vector PDF and PDF/A. See [600 dpi verification](../docs/raster-600.md).
+
 From the AFP checkout after the joint build, run the following with JDK 25
 and adjust the path to the sibling checkout as needed.
 

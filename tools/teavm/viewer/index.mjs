@@ -248,7 +248,8 @@ export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, va
         if (!request) return close(new Error('Unexpected page response'))
         try {
           if (data.error) throw new Error(data.error)
-          if (request.message.raster) {
+          if (data.encoded) request.resolve(data.encoded)
+          else if (request.message.raster) {
             const {width,height}=request.message.raster
             request.resolve(new ImageData(data.rgba,width,height))
           } else if (request.message.pdf) request.resolve(data.pdf)
@@ -286,6 +287,13 @@ export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, va
         resolve({
           pageCount: data.count,
           close: abort,
+          async rasterFile(number,width,height,format='png',rows=128) {
+            if (!['png','pdf'].includes(format) ||
+                ![width,height,rows].every(v=>Number.isInteger(v)&&v>0&&v<=16384) ||
+                width*height>64000000 || width*Math.min(height,rows)>4000000)
+              throw new RangeError('Invalid raster export')
+            return render(number,true,true,null,{width,height,format,rows})
+          },
           async *rasterBands(number,width,height,rows=128) {
             if (![width,height,rows].every(v=>Number.isInteger(v)&&v>0&&v<=16384) ||
                 width*height>64000000 || width*Math.min(height,rows)>4000000)

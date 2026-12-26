@@ -1,5 +1,5 @@
 import {engine} from './fonts.mjs'
-import {openDocument, renderPage, renderRgba, exportPdf} from './preview.mjs'
+import {openDocument, renderPage, renderRgba, exportRaster, exportPdf} from './preview.mjs'
 import directions from './direction.mjs'
 import cp500 from './cp500.mjs'
 
@@ -176,6 +176,16 @@ async function request(data) {
       renderer.reset(data.portable)
       if (data.raster) {
         const {width,height,fullHeight=height,top=0}=data.raster
+        if(data.raster.format){
+          const {format,rows}=data.raster
+          const parts=[]
+          await call(exportRaster,data.number,cp500,data.partners,data.gocaNormalWidthPt,
+            data.wholePointJpegs,width,height,rows,format==='pdf',textTile(width,Math.min(rows,height)),
+            bytes=>parts.push(new Blob([bytes])))
+          const encoded=new Blob(parts,{type:format==='pdf'?'application/pdf':'image/png'})
+          self.postMessage({id:data.id,encoded})
+          return
+        }
         const bytes=await call(renderRgba,data.number,cp500,data.partners,data.gocaNormalWidthPt,
           data.wholePointJpegs,width,height,fullHeight,top,textTile(width,height))
         const rgba=new Uint8ClampedArray(bytes.length)

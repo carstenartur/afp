@@ -34,6 +34,15 @@ with ThreadingHTTPServer(('127.0.0.1',0),handler) as server,sync_playwright() as
                 if(pixel[3]!==255||pixel.slice(0,3).some(c=>c!==expected))
                     throw Error('Pixel mismatch '+x+' '+y+' '+pixel)
             }
+            const png=await doc.rasterFile(1,200,100,'png',13)
+            const decoded=await createImageBitmap(png)
+            const ctx=new OffscreenCanvas(200,100).getContext('2d')
+            ctx.drawImage(decoded,0,0)
+            decoded.close()
+            if(ctx.getImageData(0,0,200,100).data.some((v,i)=>image.data[i]!==v))
+                throw Error('PNG differs from RGBA')
+            const pdf=await doc.rasterFile(1,200,100,'pdf',13)
+            if(!(await pdf.text()).includes('/Subtype /Image')) throw Error('Missing PDF image')
             let end=0
             for await(const band of doc.rasterBands(1,200,100,13)){
                 if(band.top!==end || band.image.data.some((v,i)=>image.data[800*end+i]!==v))

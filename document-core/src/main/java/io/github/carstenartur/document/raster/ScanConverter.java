@@ -21,6 +21,7 @@ public class ScanConverter {
     short[] collect,clip;
     int firstTouched,lastTouched;
     long samplesLeft;
+    int ql,qt,qr=Integer.MAX_VALUE,qb=Integer.MAX_VALUE;
     final int[] begin,end;
     private void samples(int row,int sub,int a,int b){
         firstTouched=Math.min(firstTouched,row);
@@ -264,14 +265,15 @@ public class ScanConverter {
             for(int sub=0;sub<4;sub++){
                 double sample=row+(sub+.5)*.25;
                 int count=sampled?band(n,row+sub*.25):intersections(sweep?advance(n,sample):n,sample,sweep);
-                int winding=0,start=0,last=window.left*4;
+                if(row*4+sub<qt || row*4+sub>=qb)continue;
+                int winding=0,start=0,last=Math.max(ql,window.left*4);
                 for(int k=0;k<count;k++){
                     int before=winding;
                     winding=(sampled||evenOdd)?winding^1:winding+direction[k];
                     if(before==0)start=k;
                     if(winding!=0||cross[k]<=cross[start])continue;
                     int a=Math.max(last,(int)Math.ceil(cross[start]*4-.5));
-                    int b=Math.min(window.right*4,(int)Math.ceil(cross[k]*4-.5));
+                    int b=Math.min(Math.min(qr,window.right*4),(int)Math.ceil(cross[k]*4-.5));
                     if(a>=b)continue;
                     last=b;
                     left=Math.min(left,a>>2);right=Math.max(right,(b+3)>>2);
