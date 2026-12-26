@@ -52,6 +52,13 @@ abstract class TextPlacement implements PtocaReader.Listener {
     private final List<PageModel.Text> marks = new ArrayList<>();
     Double inline;
     private double inlineMargin;
+    private Double increment;
+    @Override public void baselineIncrement(int units) { increment=units*baselineScale; }
+    @Override public void nextLine() throws IOException {
+        if (increment==null || baseline==null) throw new IOException("Missing line metrics");
+        baseline+=increment;
+        inline=inlineMargin;
+    }
     double variableSpaceIncrement;
     boolean spaceSet;
     Double baseline;

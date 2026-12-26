@@ -23,6 +23,7 @@ public final class PreviewIndex {
     record Font(String alias,double size,int rotation) {}
     private final Fonts fonts;
     private final DocumentBudget resources=new DocumentBudget(8_000_000,32_000_000);
+    final FormResources forms=new FormResources(resources);
     private final InlineFonts inline=new InlineFonts(resources,this::outline);
     private int outlines;
     private FocaFace outline(InputStream input,FocaCodePageResource page,DocumentBudget budget) throws IOException {
@@ -173,7 +174,8 @@ public final class PreviewIndex {
                     if (pages.size()>=100000 || offset-start>16*1024*1024) throw new IOException("Preview page limit");
                     pages.add(new Range(start,offset-start));
                 }
-                if (id==0xd3a8c6 || group!=null) resourceField(field);
+                field=forms.route(field);
+                if (field!=null && (id==0xd3a8c6 || group!=null)) resourceField(field);
             } catch (IOException e) { throw new UncheckedIOException(e); }
         }
 

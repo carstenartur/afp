@@ -33,3 +33,7 @@ Portions of this software are copyright © 2025 The FreeType Project
 (www.freetype.org). All rights reserved.
 fonts.wasm includes FreeType 2.14.1 under the FreeType License and
 WASI runtime components from Zig 0.14.1. See licenses/FreeType.txt.
+
+ZXing Core 3.5.3 (Apache-2.0), Data Matrix encoding
+https://github.com/zxing/zxing
+See licenses/Apache-2.0.txt.

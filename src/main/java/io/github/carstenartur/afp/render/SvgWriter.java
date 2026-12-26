@@ -41,7 +41,8 @@ public final class SvgWriter implements PageRenderer {
                 case PageModel.Text text -> output.write("<text x=\"" + text.x()
                         + "\" y=\"" + text.y() + "\" font-family=\"" + escape(text.fontFamily())
                         + "\" font-size=\"" + text.size() + "\" fill=\"" + color(text.argb())
-                        + "\" fill-opacity=\"" + opacity(text.argb()) + "\">"
+                        + "\" fill-opacity=\"" + opacity(text.argb()) + "\""
+                        + (text.nominalSpacing() ? " style=\"font-kerning:none;font-variant-ligatures:none\"" : "") + ">"
                         + escape(text.value()) + "</text>\n");
                 case PageModel.Path path -> {
                     var d = pathData(path.segments());

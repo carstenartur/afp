@@ -158,3 +158,26 @@ mvn compile dependency:build-classpath -Dmdep.outputFile=target/classpath.txt
 java -Xmx256m -cp "target/classes:$(cat target/classpath.txt):$LIB/*" tools/CompareFields.java \
   "$REF"/HelloWorld/*.afp "$REF"/*/testdata/*.afp
 ```
+
+## Form and overlay follow-up
+
+The earlier two page failures now render locally with Java 25 (SVG and
+Java2D) and the indexed TeaVM reader in Chromium. Each sample has one
+595.2 by 841.8 pt page, four rules, eight label runs and one 18 by 18
+Data Matrix. A separate zxing-cpp decoder recovered the original 34 digits
+from all six rasterizations. At four pixels per point the measured text
+bounds in Chromium differed by at most one pixel between Java SVG and
+the browser preview. This comparison checks the source content and backend
+agreement. There is no independent printer raster for these pages.
+
+After building and unpacking the browser package with tools/teavm/build.sh
+and tools/teavm/check_pack.py, use Python with Playwright, Pillow and
+zxing-cpp and the pinned afplib checkout above. Set CHROME_BIN if needed.
+
+```sh
+python3 tools/teavm/check_external_overlays.py "$REF/org.afplib.samples/testdata"
+```
+
+The check verifies both SHA-256 digests, reads local files in Chromium,
+and compares the decoded symbols with the input. It never adds AFP files,
+embedded fonts or rendered pages to the release.

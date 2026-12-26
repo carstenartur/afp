@@ -127,16 +127,43 @@ public final class AfpPageReader implements DocumentReader {
             new AfpParser().parse(input, new AfpListener() {
                 private final io.github.carstenartur.afp.model.DocumentBudget budget = limits.newBudget();
                 private final ExternalImageResources resources = new ExternalImageResources(budget,library,language);
-                private final PageEnvironment page = new PageEnvironment();
+                private final FormResources forms=new FormResources(budget);
+                private FormResources.Page overlays;
+                private final MatrixBarcode barcode=new MatrixBarcode();
+                private PageEnvironment page = new PageEnvironment();
                 private TextObjectReader text;
                 private final java.util.ArrayList<PageModel.Mark> marks = new java.util.ArrayList<>();
                 private PageFontResources pageFonts;
                 private ImageObjectReader image;
                 @Override public void beginPage() {
+                    overlays=forms.new Page();
                     page.beginPage(); image = null; pageFonts = new PageFontResources(localFonts,namedFonts,rasterFonts,budget); pageFonts.inline(resources.fonts); marks.clear(); text = null;
                 }
                 @Override public void field(StructuredField field) {
                     if (field.flags() != 0) fail("Unsupported structured field flags");
+                    try {
+                        field=forms.route(field);
+                        if (field==null) return;
+                        if (!resources.active() && barcode.accept(field,marks,budget)) return;
+                        if (field.identifier()==0xd3abd8) {
+                            overlays.map(field.body());
+                            return;
+                        }
+                        if (field.identifier()==0xd3afd8) {
+                            if (!page.ready()) throw new IOException("Missing page environment");
+                            var outer=page;
+                            var fonts=pageFonts;
+                            page=new PageEnvironment();
+                            page.beginPage();
+                            pageFonts=new PageFontResources(localFonts,namedFonts,rasterFonts,budget);
+                            pageFonts.inline(resources.fonts);
+                            for (var item:overlays.include(field.body())) field(item);
+                            page.endPage();
+                            page=outer;
+                            pageFonts=fonts;
+                            return;
+                        }
+                    } catch (IOException e) { throw new UncheckedIOException(e); }
                     if (resources.active() || field.identifier()==0xd3a8c6) {
                         try { resources.field(field); }
                         catch (IOException e) { throw new UncheckedIOException(e); }

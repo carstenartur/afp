@@ -36,8 +36,11 @@ public record PageModel(double width, double height, List<Mark> marks) {
     public sealed interface Mark permits Text, Line, Path, Positioned, Image {}
 
     /** Baseline position; font family is a resolved logical name, not an AFP identifier. */
-    public record Text(double x, double y, String value, String fontFamily, double size, int argb)
+    public record Text(double x, double y, String value, String fontFamily, double size, int argb, boolean nominalSpacing)
             implements Mark {
+        public Text(double x,double y,String value,String fontFamily,double size,int argb) {
+            this(x,y,value,fontFamily,size,argb,false);
+        }
         public Text {
             Objects.requireNonNull(value);
             Objects.requireNonNull(fontFamily);

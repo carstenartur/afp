@@ -37,11 +37,13 @@ public record PreviewReader(String codePage, double size, double advance) implem
 
     public void read(InputStream input,PageRenderer receiver,PreviewIndex index,Options options) throws IOException {
         var listener=new AfpListener() {
-            private final PageEnvironment environment=new PageEnvironment();
+            private final MatrixBarcode barcode=new MatrixBarcode();
+            private FormResources.Page overlays;
+            private PageEnvironment environment=new PageEnvironment();
             private final List<PageModel.Mark> marks=new ArrayList<>();
             private PreviewText text;
-            private final HashMap<Integer,PreviewIndex.Font> selected=new HashMap<>();
-            private final HashMap<Integer,FocaFace> raster=new HashMap<>();
+            private HashMap<Integer,PreviewIndex.Font> selected=new HashMap<>();
+            private HashMap<Integer,FocaFace> raster=new HashMap<>();
             private ImageObjectReader image;
             private DocumentBudget budget;
             private PtxStream stream;
@@ -52,6 +54,7 @@ public record PreviewReader(String codePage, double size, double advance) implem
             }
             @Override public void endPageGroup() { depth--; }
             @Override public void beginPage() {
+                if (index!=null) overlays=index.forms.new Page();
                 environment.beginPage();
                 marks.clear();
                 controls=0;
@@ -63,7 +66,27 @@ public record PreviewReader(String codePage, double size, double advance) implem
                 try {
                     if (++fields>250000) throw new IOException("Preview field limit");
                     if (field.flags()!=0) throw new IOException("Unsupported field flags in preview");
+                    if (barcode.accept(field,marks,budget)) return;
                     switch (field.identifier()) {
+                        case 0xd3abd8 -> {
+                            if (index==null) throw new IOException("Missing overlay index");
+                            overlays.map(field.body());
+                        }
+                        case 0xd3afd8 -> {
+                            if (index==null || !environment.ready()) throw new IOException("Missing overlay context");
+                            var outer=environment;
+                            var fonts=selected;
+                            var strikes=raster;
+                            environment=new PageEnvironment();
+                            environment.beginPage();
+                            selected=new HashMap<>();
+                            raster=new HashMap<>();
+                            for (var item:overlays.include(field.body())) field(item);
+                            environment.endPage();
+                            environment=outer;
+                            selected=fonts;
+                            raster=strikes;
+                        }
                         case 0xd3a8c9 -> environment.beginEnvironment();
                         case 0xd3a6af -> environment.descriptor(field);
                         case 0xd3b19b -> environment.textDescriptor(field.body());
@@ -185,10 +208,10 @@ public record PreviewReader(String codePage, double size, double advance) implem
             }
             if (bidi==32 && glyphs==32) { transparentData(data); return; }
             if (glyphs!=1 || strike!=null || index==null) throw new IOException("UCT requires indexed Unicode text");
-            unicode(data,flags,bidi,alternate);
+            unicode(data,flags,bidi,alternate,false);
         }
 
-        private void unicode(byte[] data,int flags,int bidi,int alternate) throws IOException {
+        private void unicode(byte[] data,int flags,int bidi,int alternate,boolean transparent) throws IOException {
             if (inline==null || baseline==null) throw new IOException("Missing Unicode position");
             String run=StandardCharsets.UTF_16BE.newDecoder().decode(ByteBuffer.wrap(data)).toString();
             if ((flags&128)==0) run=index.normalize(run);
@@ -202,7 +225,13 @@ public record PreviewReader(String codePage, double size, double advance) implem
             var font=active==null?new PreviewIndex.Font("sans-serif",size,0):active;
             // Keep the entire run intact for native bidi resolution, substitutions and mark placement.
             String isolated=(rtl?"\u2067":"\u2066")+run+"\u2069";
-            double width=index.measure(font,isolated);
+            // TRN uses nominal advances. Keep complex and vertical runs intact.
+            boolean nominal=transparent && font.rotation()==0 && run.length()<=128;
+            for (int i=0;nominal && i<run.length();i++) nominal=run.charAt(i)>=32 && run.charAt(i)<=126;
+            double width=0;
+            if (nominal) {
+                for (int i=0;i<run.length();i++) width+=index.measure(font,run.substring(i,i+1));
+            } else width=index.measure(font,isolated);
             if (!Double.isFinite(width) || width<0) throw new IOException("Invalid browser advance");
             boolean useAlternate=rtl && (flags&64)!=0;
             if (useAlternate && (flags&32)==0 && alternate<0) throw new IOException("Invalid absolute UCT position");
@@ -210,7 +239,7 @@ public record PreviewReader(String codePage, double size, double advance) implem
             double x=useAlternate?target-width:target;
             boolean vertical=font.rotation()%180!=0;
             if (font.rotation()==90 || font.rotation()==180) x+=width;
-            var mark=new PageModel.Text(x,baseline,isolated,vertical?"Vertical"+font.alias():font.alias(),font.size(),0xff000000);
+            var mark=new PageModel.Text(x,baseline,isolated,vertical?"Vertical"+font.alias():font.alias(),font.size(),0xff000000,nominal);
             if (font.rotation()==0) addMark(mark);
             else {
                 var rotation=io.github.carstenartur.afp.model.Transform.rotation(font.rotation(),x,baseline);
@@ -269,7 +298,7 @@ public record PreviewReader(String codePage, double size, double advance) implem
                 }
                 return;
             }
-            if (active!=null) { unicode(data,0,2,0); return; }
+            if (active!=null) { unicode(data,0,2,0,true); return; }
             var value=new StringBuilder(data.length);
             for (byte b:data) value.append(codePage.charAt(b&255));
             logicalText(value.toString(),"monospace",size,run->OptionalDouble.of(run.length()*advance));
