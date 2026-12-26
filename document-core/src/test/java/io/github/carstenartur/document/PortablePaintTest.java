@@ -99,4 +99,36 @@ class PortablePaintTest {
         },false,0xff123456,null,null));
         for(int pixel:RasterPage.render(page,8,8))assertEquals(0xff123456,pixel);
     }
+
+    @Test void deviceHairlineCoversOneQuarterPixel()throws IOException{
+        var preview=page(8,8,c->c.graphic(p->{p.move(0,2.125);p.line(8,2.125);},
+                false,null,0xff000000,new Page.Stroke(0,0,0,10,java.util.List.of(),0)));
+        var argb=RasterPage.render(preview,8,8);
+        assertEquals(0xffbbbbbb,argb[2*8+4]);
+        assertEquals(0xffffffff,argb[1*8+4]);
+        assertEquals(0xffffffff,argb[3*8+4]);
+    }
+
+    @Test void latticeRoundoffDoesNotPaintAnExtraSampleColumn()throws IOException{
+        for(double delta:new double[]{0,1e-12,-1e-12}){
+            var p=page(4,4,c->c.graphic(pen->{
+                pen.move(1+delta,0);pen.line(3+delta,0);
+                pen.line(3,4);pen.line(1,4);pen.close();
+            },false,0xff000000,null,null));
+            var argb=RasterPage.render(p,4,4);
+            for(int i=0;i<argb.length;i++)
+                assertEquals(i%4==0||i%4==3?0xffffffff:0xff000000,argb[i]);
+        }
+    }
+
+    @Test void streamCutsAcrossRowsWithoutPaddingOrReordering()throws IOException{
+        var p=page(257,105,c->c.path(rectangle(105),false,0xff123456,null,null));
+        var reader=new RasterPage.BandReader(p,257,105,90);
+        var parts=new java.util.ArrayList<String>();
+        reader.stream(0,90,parts::add);
+        reader.stream(90,15,parts::add);
+        assertEquals(3,parts.size());
+        for(String part:parts)assertTrue(part.length()<=65536);
+        assertEquals(RasterPage.rgba(p,257,105),String.join("",parts));
+    }
 }

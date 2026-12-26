@@ -166,3 +166,43 @@ and 184.9 to 185.6 and 189.6 MiB. These are single runs. In paired local
 Java checks, PNG time for pages 68 and 136 of _provini.afp dropped from
 9464/9732 ms to 987/716 ms with the second JPEG slot. The encoded files
 were byte-identical across those checks.
+
+## Bounded RGBA delivery
+
+The worker fills the final transferable typed array from synchronous
+RGBA strings with at most 16,384 pixels each. The shared BandReader uses
+at most 64 KiB of Java scratch bytes for streaming. Full pixel and clip
+buffers still scale with band dimensions. Existing AFP consumer APIs
+continue to return ImageData. The contiguous Java read method remains
+available for consumers requiring a single string.
+
+Run the browser probe with `--bands --pages 1 --rows 512` for the
+first page of fillet.AFP and the zero-origin EPS at manifest index 0.
+The new directory contains per-strip SHA-256 values for checking data
+identity. Timing includes rasterization, delivery and construction of the
+typed arrays. It excludes the hash and HTTP transfer. Memory covers the
+entire Chromium process tree including verification. The PS fixture uses
+the default interpreter resources. Its graphics coverage changes between
+versions, so compare hashes across JS and Wasm at the same revision.
+
+### Measurements on 2026-12-26
+
+Single fresh Chromium runs at 600 dpi, 512 rows. Baselines are AFP
+868d58c8 and JavaPostScript e7344aa0. Each pair is baseline → streamed.
+The figures include the browser process tree and are workload-specific.
+
+| Input | Runtime | Peak PSS MiB | Render and copy ms |
+| --- | --- | ---: | ---: |
+| fillet.AFP | JS | 405.3 → 312.2 | 2552 → 2545 |
+| fillet.AFP | Wasm | 331.8 → 361.1 | 1390 → 1859 |
+| EPS index 0 | JS | 405.3 → 220.1 | 2133 → 1582 |
+| EPS index 0 | Wasm | 337.8 → 227.6 | 1191 → 1082 |
+
+Strip hashes matched across runtimes in all four comparisons and
+between revisions for AFP. AFP Wasm regressed at 512 rows despite
+the reduced size of individual transfers.
+
+Repeating fillet.AFP with 128 rows reduced absolute Wasm memory, but
+did not reverse its regression. Wasm took 1559 → 1685 ms at 304.1 →
+337.8 MiB peak PSS. JS took 2107 → 2055 ms at 349.7 → 322.7 MiB.
+These single observations do not justify changing the default row count.

@@ -1,5 +1,5 @@
 import {engine} from './fonts.mjs'
-let openDocument, renderPage, renderRgba, exportRaster, exportPdf
+let openDocument, renderPage, streamRgba, exportRaster, exportPdf
 
 // Set up the message handler before awaiting the asynchronous module load.
 async function initialize(runtime) {
@@ -132,7 +132,7 @@ function windowedSource(file, reader) {
 
 async function open({runtime,file,resources,axes,palette,variationSettings,sharedPhotos}) {
   const loaded=await initialize(runtime)
-  ;({openDocument, renderPage, renderRgba, exportRaster, exportPdf}=loaded.api)
+  ;({openDocument, renderPage, streamRgba, exportRaster, exportPdf}=loaded.api)
   renderer = await engine(axes,palette,retry)
   if (!(file instanceof Blob) || file.size > 0x7fffffff) throw new Error('Expected a file smaller than 2 GiB')
   const reader = new FileReaderSync()
@@ -204,10 +204,15 @@ async function request(data) {
           self.postMessage({id:data.id,encoded})
           return
         }
-        const bytes=await call(renderRgba,data.number,cp500,data.partners,data.gocaNormalWidthPt,
-          data.wholePointJpegs,width,height,fullHeight,top,textTile(width,height))
-        const rgba=new Uint8ClampedArray(bytes.length)
-        for(let i=0;i<bytes.length;i++) rgba[i]=bytes.charCodeAt(i)
+        if (!Number.isInteger(width) || !Number.isInteger(height) || width<1 || height<1 ||
+            width*height>4000000) throw new RangeError('Invalid raster dimensions')
+        const rgba=new Uint8ClampedArray(width*height*4)
+        let offset=0
+        await call(streamRgba,data.number,cp500,data.partners,data.gocaNormalWidthPt,
+          data.wholePointJpegs,width,height,fullHeight,top,textTile(width,height),bytes=>{
+            for(let i=0;i<bytes.length;i++) rgba[offset++]=bytes.charCodeAt(i)
+          })
+        if(offset!==rgba.length)throw Error('Incorrect raster size')
         self.postMessage({id:data.id,rgba},[rgba.buffer])
         return
       }

@@ -150,11 +150,16 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
         private final int height;
         private final byte[] bytes;
         public BandReader(Page page,int width,int height,int rows){
+            this(page,width,height,rows,null,null);
+        }
+        public BandReader(Page page,int width,int height,int rows,Jpeg jpeg,TextPainter text){
             checkBand(width,height,0,rows);
             this.page=page;
             this.height=height;
             target=new RasterPage(page,width,rows);
-            bytes=new byte[target.pixels.length*4];
+            target.decoder=jpeg;
+            target.painter=text;
+            bytes=new byte[Math.min(65536,target.pixels.length*4)];
         }
         public boolean fits(int columns,int lines,int rows){
             return columns==target.width && lines==height && rows<=target.height;
@@ -163,13 +168,29 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
             checkBand(target.width,height,top,rows);
             if(rows>target.height)throw new IllegalArgumentException("Strip too large");
             target.replay(page,height,top,rows);
-            return target.rgbaString(bytes,rows);
+            return target.rgbaString(bytes.length>=rows*target.width*4?bytes:new byte[rows*target.width*4],rows);
+        }
+        /** Emit at most 16,384 opaque pixels per callback in row-major order. */
+        public void stream(int top,int rows,java.util.function.Consumer<String> sink) throws IOException {
+            checkBand(target.width,height,top,rows);
+            if(rows>target.height)throw new IllegalArgumentException("Strip too large");
+            target.replay(page,height,top,rows);
+            target.streamPixels(bytes,rows,sink);
         }
     }
 
     private String rgbaString(byte[] bytes,int rows){
+        return rgbaRange(bytes,0,width*rows);
+    }
+
+    private void streamPixels(byte[] bytes,int rows,java.util.function.Consumer<String> sink){
+        for(int i=0;i<width*rows;i+=bytes.length/4)
+            sink.accept(rgbaRange(bytes,i,Math.min(width*rows,i+bytes.length/4)));
+    }
+
+    private String rgbaRange(byte[] bytes,int first,int end){
         int i=0;
-        for(int j=0;j<width*rows;j++) {
+        for(int j=first;j<end;j++) {
             int p=pixels[j];
             bytes[i++]=(byte)(p>>>16);
             bytes[i++]=(byte)(p>>>8);
@@ -339,6 +360,13 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
     }
 
     @Override public void graphic(Page.Shape shape,boolean evenOdd,Integer fill,Integer ink,Page.Stroke stroke){
+        // Zero width requests the thinnest device mark. The print preview
+        // samples four times per axis, so one sample is a quarter pixel.
+        if(ink!=null && stroke.width()==0){
+            double scale=Math.max(Math.hypot(m.a,m.b),Math.hypot(m.c,m.d));
+            if(scale>0)stroke=new Page.Stroke(.25/scale,stroke.cap(),stroke.join(),stroke.miter(),
+                    stroke.dash(),stroke.phase());
+        }
         scan.conservative=true;
         try { path(shape,evenOdd,fill,ink,stroke); }
         finally { scan.conservative=false; }
@@ -404,7 +432,8 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
             if(mask==0)continue;
             strokeMask[i]=0;
             if(scan.clip!=null)mask&=scan.clip[i];
-            int alpha=((color>>>24)*Integer.bitCount(mask)+8)/16;
+            int alpha=scan.conservative && (color>>>24)==255 ? ScanConverter.opacity(Integer.bitCount(mask))
+                    : ((color>>>24)*Integer.bitCount(mask)+8)/16;
             if(alpha!=0)pixels[i]=ScanConverter.over(pixels[i],preview(i,color),alpha);
         }
     }

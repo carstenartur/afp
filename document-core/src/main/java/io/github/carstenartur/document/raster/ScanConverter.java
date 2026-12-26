@@ -24,18 +24,23 @@ public class ScanConverter {
 
     // Project every edge onto the quarter-pixel rows it actually crosses.
     // Union the boundary with the interior before applying the clip or blending.
+    // Ignore roundoff smaller than 1e-8 of a sample when an edge lands
+    // on a lattice line. Otherwise a minute transform error can paint an
+    // entire additional column of samples along a straight rule.
+    private static final double EDGE_EPSILON=1e-8;
+
     private void boundary(int n,int first,int end){
         for(int i=0;i<n;i++){
             int j=previous[i],a=y[i]<y[j]?i:j,b=a==i?j:i;
-            int lo=Math.max(Math.max(first*4,qt),(int)Math.floor(4*y[a]));
-            int hi=Math.min(Math.min(end*4,qb),(int)Math.ceil(4*y[b]));
+            int lo=Math.max(Math.max(first*4,qt),(int)Math.floor(4*y[a]+EDGE_EPSILON));
+            int hi=Math.min(Math.min(end*4,qb),(int)Math.ceil(4*y[b]-EDGE_EPSILON));
             if(hi<=lo || y[b]==y[a])continue;
             double slope=(x[b]-x[a])/(y[b]-y[a]);
             for(int q=lo;q<hi;q++){
                 double u=q*.25<=y[a]?x[a]:x[a]+slope*(q*.25-y[a]);
                 double v=(q+1)*.25>=y[b]?x[b]:x[a]+slope*((q+1)*.25-y[a]);
-                int left=Math.max(ql,(int)Math.floor(4*Math.min(u,v)));
-                int right=Math.min(qr,(int)Math.ceil(4*Math.max(u,v)));
+                int left=Math.max(ql,(int)Math.floor(4*Math.min(u,v)+EDGE_EPSILON));
+                int right=Math.min(qr,(int)Math.ceil(4*Math.max(u,v)-EDGE_EPSILON));
                 if(left<right)samples(q>>2,q&3,left,right);
             }
         }

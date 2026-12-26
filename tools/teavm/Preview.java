@@ -120,13 +120,17 @@ public class Preview {
         return cachedPage;
     }
 
-    @JSExport public static void renderRgba(int number,String codePage,Uint8Array partners,
-            double normalWidth,boolean rounded,int width,int height,int fullHeight,int top,TextTile text,Reply callback) {
+    @JSFunctor public interface RgbaChunk extends JSObject { void add(String rgba); }
+
+    @JSExport public static void streamRgba(int number,String codePage,Uint8Array partners,
+            double normalWidth,boolean rounded,int width,int height,int fullHeight,int top,TextTile text,RgbaChunk sink,Reply callback) {
         new Thread(()->{
             try {
                 var page=prepare(number,codePage,partners,normalWidth,rounded);
-                callback.done(null,RasterPage.rgbaBand(page,width,fullHeight,top,height,
-                        (bytes,w,h)->jpeg(bytes,w,h,4_000_000),textPainter(text)));
+                var reader=new RasterPage.BandReader(page,width,fullHeight,height,
+                        (bytes,w,h)->jpeg(bytes,w,h,4_000_000),textPainter(text));
+                reader.stream(top,height,sink::add);
+                callback.done(null,"");
             } catch(UnsupportedOperationException unsupported) {
                 callback.done("Unsupported raster: "+message(unsupported),null);
             } catch(Exception e){ callback.done(message(e),null); }
