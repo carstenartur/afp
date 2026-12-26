@@ -9,7 +9,7 @@ function pageElement(svg, prefix, variationSettings, palette) {
   const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement
   if (root.localName !== 'svg') throw new Error('Invalid preview output')
   for (const node of root.querySelectorAll('*')) {
-    if (!['line', 'text', 'image', 'g'].includes(node.localName)) throw new Error('Unexpected page element')
+    if (!['line', 'text', 'image', 'g', 'path'].includes(node.localName)) throw new Error('Unexpected page element')
     if (node.localName === 'image' && !node.getAttribute('href')?.startsWith('data:image/png;base64,'))
       throw new Error('Expected inline PNG')
     let family = node.getAttribute('font-family')

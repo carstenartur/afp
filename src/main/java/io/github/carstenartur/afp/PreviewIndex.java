@@ -10,7 +10,7 @@ public final class PreviewIndex {
     public interface Fonts {
         void register(String alias,byte[] sfnt) throws IOException;
         default String identifier(byte[] source) { return ""; }
-        default PageModel.Image glyph(String alias,int id,String label,double size,boolean vertical,DocumentBudget budget) throws IOException {
+        default List<PageModel.Mark> glyph(String alias,int id,String label,double size,boolean vertical,DocumentBudget budget) throws IOException {
             throw new IOException("Missing glyph engine");
         }
         default boolean rtl(String text) {
@@ -31,7 +31,10 @@ public final class PreviewIndex {
             budget.reserveEncodedBytes(pfb.length);
             String alias="PFB"+outlines;
             fonts.register(alias,pfb);
-            return label->fonts.glyph(alias,-1,label,points,false,budget);
+            return label->{
+                var marks=fonts.glyph(alias,-1,label,points,false,budget);
+                return marks.isEmpty()?null:marks.getFirst();
+            };
         });
     }
 
@@ -45,7 +48,7 @@ public final class PreviewIndex {
         }
         throw new IOException("GLC font identifier or name mismatch");
     }
-    PageModel.Image glyph(String alias,int id,Font font,DocumentBudget budget) throws IOException {
+    List<PageModel.Mark> glyph(String alias,int id,Font font,DocumentBudget budget) throws IOException {
         return fonts.glyph(alias,id,null,font.size(),font.rotation()%180!=0,budget);
     }
     private final Map<String,List<String>> links=new HashMap<>();

@@ -9,7 +9,7 @@ import java.util.HashMap;
 import java.util.Map;
 import io.github.carstenartur.afp.render.PageModel;
 
-/** AFPC-0007-06, fixed-metric single-byte raster fonts with up to four orthogonal strikes. */
+/** AFPC-0007-06, fixed-metric raster fonts with up to four orthogonal strikes. */
 public final class FocaRasterFont implements FocaFace {
     private final String key;
     private final FocaCodePageResource page;
@@ -36,7 +36,8 @@ public final class FocaRasterFont implements FocaFace {
         new AfpParser().parseCodePageResource(codePage, cp);
         var page = cp.builder.finish();
         cp.descriptor.validateCount(page);
-        if (page.control().spaceSection()!=0 || (page.control().useFlags() & ~0x88)!=0)
+        if (page.control().groupLength()==10 && page.control().spaceSection()!=0
+                && page.control().spaceSection()!=page.control().spaceCode() || (page.control().useFlags() & ~0x88)!=0)
             throw new IOException("Unsupported code page section or flags");
 
         return new NamedPage(cp.name,page);
@@ -141,8 +142,17 @@ public final class FocaRasterFont implements FocaFace {
     @Override public FocaFace atRotation(int degrees) throws IOException {
         var strike=strikes.get(degrees);
         if (strike==null) throw new IOException("Missing raster orientation: "+degrees);
-        return (code,space)->FocaFace.lookup(page,strike.glyphs(),strike.space(),code,space);
+        return new FocaFace() {
+            @Override public boolean doubleByte() { return page.control().groupLength()==11; }
+            @Override public int[] codes(byte[] data) throws IOException { return page.codes(data); }
+            @Override public Glyph resolve(int code,Double space) throws IOException {
+                return FocaFace.lookup(page,strike.glyphs(),strike.space(),code,space);
+            }
+        };
     }
+
+    @Override public boolean doubleByte() { return page.control().groupLength()==11; }
+    @Override public int[] codes(byte[] data) throws IOException { return page.codes(data); }
 
     @Override public Glyph resolve(int code, Double variableSpace) throws IOException {
         return atRotation(0).resolve(code,variableSpace);

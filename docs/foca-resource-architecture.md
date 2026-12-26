@@ -14,7 +14,7 @@ Reference: AFP Consortium, Font Object Content Architecture Reference, edition 0
 
 ## Delivery sequence
 
-1. Strict single-byte resource parsing with original synthetic fixtures.
+1. Fixed-width resource parsing with original synthetic fixtures.
 2. Resolve named resource pairs and coded-font aliases.
 3. Join code-page entries with glyph metrics; validate units and orientation.
 4. Introduce a glyph-aware display-list representation before claiming native rendering fidelity.
@@ -46,9 +46,14 @@ against the per-read pixel budget.
 
 The initial profile uses 8-byte names without triplets, 80-byte FND,
 22-byte FNC, variable boxes of whole-byte width, fixed 240/300 dpi metrics,
-nonnegative baseline offsets, up to four orthogonal strikes, SBCS and unscaled
-aliases. FND and FNP are checked structurally only. The raster profile excludes
-double-byte sections and kerning data. Tests use an
+nonnegative baseline offsets, up to four orthogonal strikes, fixed-width code pages and unscaled
+aliases. FND and FNP are checked structurally only. The raster profile excludes kerning data.
+
+The shared parser reads 10-byte and 11-byte CPI groups, checks the CPD encoding scheme when specified and preserves the high byte of every double-byte code. Inline CFI sections 0x41 through 0xFE select a raster pair using the first byte. Section zero selects a single pair, including double-byte Type 1 outlines. The standalone alias helper accepts only a single pair. Each TRN must contain whole codes. Variable CPI groups carrying Unicode scalar lists (0xFE and 0xFF) and mixed shift-state text are outside this profile.
+
+See [FOCA Reference 06](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/foca-reference-06.pdf), printed pages 130–142.
+
+Tests use an
 original synthetic mask. Independent font files are needed to verify actual
 printer parity. The FOP fixtures have external references only.
 

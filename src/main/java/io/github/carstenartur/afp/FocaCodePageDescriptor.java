@@ -14,8 +14,8 @@ public record FocaCodePageDescriptor(String description, int entryCount,
         if (Short.toUnsignedInt(buffer.getShort(32)) != 8)
             throw new IOException("Unsupported GCGID length");
         long count = Integer.toUnsignedLong(buffer.getInt(34));
-        if (count < 1 || count > 256)
-            throw new IOException("Unsupported single-byte CPD entry count");
+        if (count < 1 || count > 65536)
+            throw new IOException("Unsupported CPD entry count");
         return new FocaCodePageDescriptor(
                 FocaNames.decode(body,0,32),
                 (int) count, Short.toUnsignedInt(buffer.getShort(38)),
@@ -25,6 +25,14 @@ public record FocaCodePageDescriptor(String description, int entryCount,
     }
 
     public void validateCount(FocaCodePageResource resource) throws IOException {
+        int width=resource.control().groupLength()-9;
+        int expected=switch (encodingScheme.orElse(0)) {
+            case 0 -> width;
+            case 0x0100,0x2100,0x6100 -> 1;
+            case 0x0200,0x6200,0x8200 -> 2;
+            default -> throw new IOException("Unknown FOCA encoding scheme");
+        };
+        if (width!=expected) throw new IOException("CPD and CPC disagree on code width");
         if (entryCount != resource.entries().size())
             throw new IOException("CPD entry count differs from CPI");
     }

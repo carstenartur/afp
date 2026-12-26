@@ -143,12 +143,12 @@ public record PreviewReader(String codePage, double size, double advance) implem
             if (oid==null) throw new IOException("Missing initial GLC identifier");
             String alias=index.physical(active,oid,name);
             for (var p:chain.placements()) {
-                var image=index.glyph(alias,p.glyph(),active,budget);
-                if (image==null) continue;
+                var layers=index.glyph(alias,p.glyph(),active,budget);
+                if (layers.isEmpty()) continue;
                 double x=inline+p.inline()*inlineScale,y=baseline-p.offset()*baselineScale;
                 var move=new io.github.carstenartur.afp.model.Transform(1,0,0,1,x,y);
                 var turn=io.github.carstenartur.afp.model.Transform.rotation(active.rotation(),0,0);
-                resolved.add(new PageModel.Positioned(image,io.github.carstenartur.afp.model.GraphicsState.INITIAL
+                for (var layer:layers) resolved.add(new PageModel.Positioned(layer,io.github.carstenartur.afp.model.GraphicsState.INITIAL
                         .concatenate(glyphTransform(y).compose(move).compose(turn))));
             }
             previousOid=oid;
@@ -206,10 +206,11 @@ public record PreviewReader(String codePage, double size, double advance) implem
             if (strike!=null) {
                 for (int code:strike.codes(data)) {
                     var glyph=strike.resolve(code,spaceSet?variableSpaceIncrement:null);
-                    if (glyph.mask() instanceof PageModel.Image image) {
-                        budget.reserveRaster(image.pixelWidth(),image.pixelHeight());
+                    if (glyph.mask()!=null) {
+                        if (glyph.mask() instanceof PageModel.Image image) budget.reserveRaster(image.pixelWidth(),image.pixelHeight());
+                        if (glyph.mask() instanceof PageModel.Path path) budget.reserveOutlineSegments(path.segments().size());
                         var move=new io.github.carstenartur.afp.model.Transform(1,0,0,1,inline,baseline);
-                        resolved.add(new PageModel.Positioned(image,io.github.carstenartur.afp.model.GraphicsState.INITIAL
+                        resolved.add(new PageModel.Positioned(glyph.mask(),io.github.carstenartur.afp.model.GraphicsState.INITIAL
                                 .concatenate(glyphTransform(baseline).compose(move))));
                     }
                     inline+=glyph.advance();

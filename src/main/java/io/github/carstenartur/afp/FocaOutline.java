@@ -87,6 +87,9 @@ final class FocaOutline implements FocaFace {
     private static int i32(byte[] b,int i) { return ByteBuffer.wrap(b).getInt(i); }
     private static int u16(byte[] b,int i) { return Short.toUnsignedInt(ByteBuffer.wrap(b).getShort(i)); }
 
+    @Override public boolean doubleByte() { return page.control().groupLength()==11; }
+    @Override public int[] codes(byte[] data) throws IOException { return page.codes(data); }
+
     @Override public Glyph resolve(int code,Double variableSpace) throws IOException {
         return FocaFace.lookup(page,glyphs,space,code,variableSpace);
     }
