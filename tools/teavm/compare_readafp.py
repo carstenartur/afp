@@ -1,8 +1,7 @@
 """Optional comparison of the two pinned afplib samples with unmodified readAFP."""
-from io import BytesIO
 import xml.etree.ElementTree as ET
 
-from PIL import Image, ImageChops
+from compare_overlay_ink import fields, mask, overlap, text_region
 from readafp.parser import iter_fields
 from readafp.ptoca import extract_pages
 from readafp.render import page_to_svg
@@ -47,16 +46,65 @@ def compare(page, data, name, pixels):
         s.style.height='841.8pt'
     }""", svg)
     ref_pixels = page.locator('main > svg').screenshot()
-    def mask(raw):
-        return Image.open(BytesIO(raw)).convert('L').point(lambda i: 255 if i < 140 else 0)
     a,b = mask(pixels),mask(ref_pixels)
     assert a.size == b.size
-    def overlap(other):
-        return ImageChops.darker(a,other).histogram()[255] / ImageChops.lighter(a,other).histogram()[255]
     # Separate diagnostic pass, never used for the raw score. Both pinned
     # overlays use 300 units/inch while VFS is in 1440ths of an inch.
     page.locator('main text').evaluate_all("""nodes => nodes.forEach(t =>
         t.setAttribute('font-size', Number(t.getAttribute('font-size'))*300/1440))""")
     adjusted = mask(page.locator('main > svg').screenshot())
     print(f'{name} max anchor delta {max(positions):.3f} pt, max rule edge delta {max(edges):.3f} pt, '
-          f'sizes (ours, readAFP) {sorted(sizes)}, raw ink IoU {overlap(b):.5f}, size-only diagnostic {overlap(adjusted):.5f}')
+          f'sizes (ours, readAFP) {sorted(sizes)}, raw ink IoU {overlap(a, b):.5f}, size-only diagnostic {overlap(a, adjusted):.5f}')
+    # Identify the actual fallback used by Chromium, then vary one property at a time.
+    session = page.context.new_cdp_session(page)
+    try:
+        session.send('DOM.enable')
+        session.send('CSS.enable')
+        root_id = session.send('DOM.getDocument')['root']['nodeId']
+        node = session.send('DOM.querySelector', {'nodeId': root_id, 'selector': 'main text'})
+        fonts = session.send('CSS.getPlatformFontsForNode', node)['fonts']
+    finally:
+        session.detach()
+    page.evaluate("""async () => {
+        const faces = Array.from(document.fonts).filter(f => f.family.includes('AFPEmbedded'))
+        if (faces.length !== 1) throw Error('Expected one embedded face: '+faces.length)
+        document.querySelectorAll('main text').forEach(t => t.style.fontFamily=faces[0].family)
+        await document.fonts.ready
+    }""")
+
+    def text_score():
+        return overlap(text_region(a), text_region(mask(page.locator('main > svg').screenshot())))
+
+    embedded = text_score()
+    page.locator('main text').evaluate_all("""nodes => nodes.forEach(t => t.style.fontKerning='none')""")
+    nominal = text_score()
+    # Read the absolute moves directly from the pinned PTOCA sequence, before
+    # readAFP truncates 300/in coordinates to the 240/in page grid.
+    ptx, = [f[9:] for tag, f in fields(data) if tag == 'd3ee9b']
+    assert ptx[:2] == b'\x2b\xd3'
+    moves = []
+    pos = 2
+    x = y = None
+    while pos < len(ptx):
+        length, op = ptx[pos:pos+2]
+        assert length >= 2 and pos+length <= len(ptx)
+        value = int.from_bytes(ptx[pos+2:pos+length], 'big')
+        if op == 0xd3:
+            y = value
+        elif op == 0xc7:
+            x = value
+        elif op == 0xdb:
+            moves.append([x*240/300, y*240/300])
+        pos += length
+    assert len(moves) == len(texts)
+    for (x, y), t in zip(moves, texts):
+        assert (int(x), int(y)) == (int(t.get('x')), int(t.get('y')))
+    page.locator('main text').evaluate_all("""(nodes, moves) => nodes.forEach((t,i) => {
+        t.setAttribute('x',moves[i][0])
+        t.setAttribute('y',moves[i][1])
+    })""", moves)
+    exact = text_score()
+    assert exact > .99, exact
+    print(f"{name} text only, size corrected, fallback {[f['familyName'] for f in fonts]} "
+          f"{overlap(text_region(a), text_region(adjusted)):.5f}, embedded {embedded:.5f}, "
+          f"no kerning {nominal:.5f}, exact moves {exact:.5f}")

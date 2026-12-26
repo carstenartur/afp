@@ -218,3 +218,51 @@ barcode decode and treat pixel overlap as informational.
 A second local trial with https://github.com/lumpchen/xafp at
 01c50f7c074a3fe5d99b8c6c0ffefc6adf8c6826 failed on both files in
 MapDataResource with unknown triplet X'50' before rasterization.
+
+## Isolating overlay differences at 288 dpi
+
+The optional flags can run together or separately. Use the xAFP revision
+above, a local JDK and zxing-cpp with create_barcode support.
+
+```sh
+PYTHONPATH="$READAFP/src" python3 tools/teavm/check_external_overlays.py \
+  "$REF/org.afplib.samples/testdata" --compare-readafp --xafp-jar "$XAFP/dst/xafp.jar"
+```
+
+The stock xAFP JAR renders temporary derivatives only. The adapter omits
+the unsupported barcode object, removes X'50' from each MDR group, maps
+Arial Regular to the embedded full name Arial and explicitly sets zero
+overlay rotation. It preserves PTOCA, font data and font sizes. xAFP
+warns on C1, D1 and D9 and misses the lower strip of the corner marks.
+Only text is compared. Each row is a separate measurement, without
+registration or translation. At 288 dpi the maximum bounding edge difference
+between browser and xAFP was 1 px for START and 2 px for ENDE.
+
+| Text ink IoU with xAFP JPEG | START | ENDE |
+| --- | ---: | ---: |
+| TeaVM SVG in Chromium | 90.48% | 92.56% |
+| Java SVG in Chromium | 95.69% | 94.24% |
+| Java2D PNG | 95.40% | 94.59% |
+
+The script checks the browser output. The two Java rows were measured
+separately with the same mask and text_region functions. For the original
+files the browser check also compares each of 324 module centers at the
+expected page coordinates against a fresh ZXing-C++ encoding. This complements
+decoding, although both encoders belong to the ZXing family.
+
+The following cumulative diagnostic uses the readAFP SVG after the raw
+measurement, with the barcode and corner marks excluded from both masks.
+
+| Text ink IoU with TeaVM | START | ENDE |
+| --- | ---: | ---: |
+| Correct size, Chromium fallback Liberation Serif | 12.78% | 37.11% |
+| Use the already loaded embedded Arial | 52.53% | 97.89% |
+| Disable automatic kerning | 97.70% | 97.89% |
+| Keep original absolute PTOCA moves | 100% | 100% |
+
+readAFP truncates each overlay coordinate and rule dimension to the page
+grid (300 to 240 units/in). This also explains the right rule ending at
+(1936 + 47) × 0.3 = 594.9 pt instead of (2421 + 59) × 0.24 = 595.2 pt.
+The final diagnostic shares the font and browser rasterizer. It isolates
+the text differences and cannot certify a printer raster. The unmodified
+readAFP scores above remain the baseline.

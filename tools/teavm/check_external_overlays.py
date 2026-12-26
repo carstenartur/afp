@@ -41,6 +41,10 @@ def check(page, folder, name, digest):
     codes = zxingcpp.read_barcodes(Image.open(BytesIO(pixels)))
     assert len(codes) == 1 and codes[0].format == zxingcpp.BarcodeFormat.DataMatrix
     assert codes[0].bytes == data[data.rindex(bytes.fromhex('d3eeeb')) + 21:][:34]
+    if '--xafp-jar' in sys.argv[2:]:
+        from compare_overlay_ink import compare_xafp, check_modules
+        check_modules(data, pixels)
+        compare_xafp(sys.argv[sys.argv.index('--xafp-jar')+1], data, name, pixels)
     if '--compare-readafp' in sys.argv[2:]:
         from compare_readafp import compare
         compare(page, data, name, pixels)
