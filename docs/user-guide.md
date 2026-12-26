@@ -30,7 +30,7 @@ Run `mvn install` in this checkout, then add the following dependency to the con
 <dependency>
   <groupId>io.github.carstenartur</groupId>
   <artifactId>afp</artifactId>
-  <version>0.1.0-alpha.1</version>
+  <version>0.1.0-alpha.2</version>
 </dependency>
 ```
 

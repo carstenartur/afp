@@ -8,6 +8,8 @@ Mit dieser Java-25-Bibliothek kannst du AFP-Druckdaten seitenweise untersuchen u
 
 [npm @carstenhammer/afp](https://www.npmjs.com/package/@carstenhammer/afp) · [Zenodo · Alle Versionen](https://doi.org/10.5281/zenodo.25653171)
 
+Der [Kandidat 0.1.0-alpha.2](docs/releases/0.1.0-alpha.2.md) wird aus den Quellen gebaut. Galerie und npm können noch alpha.1 ausliefern.
+
 ## Entwicklungsstand
 
 Der Zweig `dev/streaming-baseline` enthält die mit JavaPostScript gemeinsam

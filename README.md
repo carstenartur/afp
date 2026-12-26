@@ -15,6 +15,8 @@ The supported subset covers text, images, fonts, overlays, page segments and GOC
 
 [npm @carstenhammer/afp](https://www.npmjs.com/package/@carstenhammer/afp) · [Zenodo · All versions](https://doi.org/10.5281/zenodo.25653171)
 
+The [0.1.0-alpha.2 candidate](docs/releases/0.1.0-alpha.2.md) is a source build. The gallery and registry may still serve alpha.1.
+
 ## Development build
 
 This branch includes [document-core](document-core/README.md), a Java 21

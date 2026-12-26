@@ -8,6 +8,6 @@ authors:
     orcid: "https://orcid.org/0009-0005-1047-6381"
 repository-code: https://github.com/carstenartur/afp
 license: MIT
-version: 0.1.0-alpha.1
+version: 0.1.0-alpha.2
 url: https://carstenartur.github.io/afp/
-doi: 10.5281/zenodo.25653172
+doi: 10.5281/zenodo.25653171
