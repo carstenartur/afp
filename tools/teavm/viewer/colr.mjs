@@ -1,3 +1,4 @@
+import {portableImage} from './portable.mjs'
 import {vectorImage} from './vector.mjs'
 
 // FreeType paint numbers and order. The source and backdrop of every composite
@@ -35,15 +36,38 @@ export function solidLayers(words) {
   return p===words.length ? Int32Array.from(output) : null
 }
 
-export function compose(words, pixels, charge) {
-  let index = 4, expanded = 0
+// Only 2D transforms are needed. Worker support for DOM geometry varies.
+class Affine {
+  constructor([a,b,c,d,e,f]) {
+    Object.assign(this,{a,b,c,d,e,f})
+  }
+  multiply(m) {
+    const {a,b,c,d,e,f}=this
+    return new Affine([a*m.a+c*m.b,b*m.a+d*m.b,a*m.c+c*m.d,b*m.c+d*m.d,
+      a*m.e+c*m.f+e,b*m.e+d*m.f+f])
+  }
+  translate(x,y) { return this.multiply(new Affine([1,0,0,1,x,y])) }
+  scale(x,y=x) { return this.multiply(new Affine([x,0,0,y,0,0])) }
+  rotate(degrees) {
+    const r=degrees*Math.PI/180, x=Math.cos(r), y=Math.sin(r)
+    return this.multiply(new Affine([x,y,-y,x,0,0]))
+  }
+  inverse() {
+    const {a,b,c,d,e,f}=this, det=a*d-b*c
+    requireValue(det!==0)
+    return new Affine([d/det,-b/det,-c/det,a/det,(c*f-d*e)/det,(b*e-a*f)/det])
+  }
+}
+
+export function compose(words, pixels, charge, portable) {
+  let index = 4, expanded = 0, leaves = 0, composite = false
   const take = () => {
     requireValue(index<words.length)
     return words[index++]
   }
   const fixed = () => take()/65536
   const scale = pixels/words[1]
-  const root = new DOMMatrix([scale,0,0,-scale,scale*words[2],scale*words[3]])
+  const root = new Affine([scale,0,0,-scale,scale*words[2],scale*words[3]])
   let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity
 
   function parse(matrix,weight=1) {
@@ -56,6 +80,7 @@ export function compose(words, pixels, charge) {
       const layers = Array.from({length:take()},()=>childAt(matrix))
       return ctx => layers.map(layer=>layer(ctx)).join('')
     }
+    if (kind===2 || kind===4 || kind===6 || kind===8) leaves++
     if (kind===2) {
       const c = take()
       return ctx => ctx.solid(c)
@@ -82,25 +107,26 @@ export function compose(words, pixels, charge) {
         commands.push(' MLQC'[op],...coords)
       }
       const child = childAt(matrix)
-      return ctx => ctx.clip(commands,child(ctx))
+      return ctx => ctx.clip(commands,child)
     }
     if (kind===11) return childAt(matrix)
-    if (kind===12) return childAt(matrix.multiply(new DOMMatrix(Array.from({length:6},fixed))))
+    if (kind===12) return childAt(matrix.multiply(new Affine(Array.from({length:6},fixed))))
     if (kind===14) return childAt(matrix.translate(fixed(),fixed()))
     if (kind===16 || kind===24 || kind===28) {
       const a=fixed(), b=kind===24?0:fixed(), x=fixed(), y=fixed()
       let next=matrix.translate(x,y)
       if (kind===16) next=next.scale(a,b)
       if (kind===24) next=next.rotate(a*180)
-      if (kind===28) next=next.multiply(new DOMMatrix([1,Math.tan(b*Math.PI),-Math.tan(a*Math.PI),1,0,0]))
+      if (kind===28) next=next.multiply(new Affine([1,Math.tan(b*Math.PI),-Math.tan(a*Math.PI),1,0,0]))
       return childAt(next.translate(-x,-y))
     }
     requireValue(kind===32)
+    composite = true
     const mode=modes[take()]
     requireValue(mode)
     const factor=mode==='xor' || mode.endsWith('-atop') ? 2 : 1
     const backdrop=parse(matrix,weight*factor), source=parse(matrix,weight*factor)
-    return ctx => ctx.composite(mode,backdrop(ctx),source(ctx))
+    return ctx => ctx.composite(mode,backdrop,source)
   }
 
   const draw=parse(root)
@@ -108,7 +134,8 @@ export function compose(words, pixels, charge) {
   const width=Math.ceil(maxX)-left, height=Math.ceil(maxY)-top
   requireValue(index===words.length && width>0 && height>0 && width<=4096 && height<=4096
     && Math.abs(left)<32768 && Math.abs(top)<32768)
+  if (portable===true || portable==='composites' && composite) return portableImage(draw,left,top,width,height,charge,leaves)
   const vector=vectorImage(draw,left,top,width,height)
-  charge(vector.length)
+  charge(vector.length,0)
   return vector
 }

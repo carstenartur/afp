@@ -82,14 +82,21 @@ function call(fn, ...args) {
     (error, value) => error ? reject(new Error(error)) : resolve(value)))
 }
 
-let renderer, measured
+let renderer, measured, painted
+function retry(words,pixels) {
+  return new Promise(resolve=>{
+    painted=resolve
+    self.postMessage({paint:true,words,pixels},[words.buffer])
+  })
+}
+
 function vertical(alias,size,text,done) {
   measured = done
   self.postMessage({vertical:true,alias,size,text})
 }
 
 async function open({file,axes,palette,variationSettings}) {
-  renderer = await engine(axes,palette)
+  renderer = await engine(axes,palette,retry)
   if (!(file instanceof Blob) || file.size > 0x7fffffff) throw new Error('Expected a file smaller than 2 GiB')
   const reader = new FileReaderSync()
   const ctx = new OffscreenCanvas(1, 1).getContext('2d')
@@ -115,18 +122,22 @@ async function request(data) {
   try {
     if (data.file) await open(data)
     else if (renderer) {
-      renderer.reset()
+      renderer.reset(data.portable)
       self.postMessage({id: data.id, svg: await call(renderPage, data.number, cp500, data.partners)})
     } else throw new Error('Missing font engine')
   } catch (error) {
-    self.postMessage({id: data.id, error: error.message || 'Invalid AFP document'})
+    self.postMessage({id: data.id, error: renderer?.failure || error.message || 'Invalid AFP document'})
   }
 }
 
 // A JPEG can suspend a TeaVM call. Process subsequent requests after it resumes.
 let queue = Promise.resolve()
 self.onmessage = ({data}) => {
-  if (data.vertical) {
+  if (data.paint) {
+    const callback=painted
+    painted=null
+    callback(data.bytes)
+  } else if (data.vertical) {
     const callback = measured
     measured = null
     callback(data.width)
