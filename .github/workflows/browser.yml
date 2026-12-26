@@ -40,6 +40,12 @@ jobs:
           node_modules/.bin/tsc --strict --module nodenext --target es2022 --noEmit consumer.mts
       - uses: actions/upload-artifact@v4
         with:
+          name: afp-demo
+          path: target/viewer/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
           name: preview-consumer
           path: target/consumer/
           retention-days: 1

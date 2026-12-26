@@ -36,6 +36,47 @@ def check_native(browser):
             assert all(abs(a-b)<20 for a,b in zip(rgb,expected)), (kind,offset,rgb,expected)
 
 
+def check_demo(tab, url, engine):
+    from playwright.sync_api import expect
+    requests = []
+    tab.on('request',lambda r:requests.append((r.method,r.url)))
+    tab.goto(url)
+    status = tab.locator('output')
+    expect(status).to_have_text('Seite 1 von 2',timeout=30000)
+    expect(tab.locator('#paper image')).to_have_count(1)
+    tab.locator('#next').click()
+    expect(status).to_have_text('Seite 2 von 2')
+    tab.locator('[data-id=stadt]').click()
+    expect(status).to_have_text('Seite 1 von 1')
+    expect(tab.locator('#paper')).to_contain_text('STADTMUSEUM')
+    tab.locator('[data-id=meer]').click()
+    expect(status).to_have_text('Seite 1 von 1000')
+    tab.locator('#number').fill('1000')
+    tab.locator('#number').press('Enter')
+    expect(status).to_have_text('Seite 1000 von 1000')
+    expect(tab.locator('#paper svg')).to_have_count(1)
+    expect(tab.locator('#paper')).to_contain_text('1000 / 1000')
+    tab.locator('#plus').click()
+    expect(tab.locator('#fit')).to_have_text('125 %')
+    tab.set_viewport_size(dict(width=390,height=844))
+    tab.locator('#fit').click()
+    assert tab.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    if engine=='chromium':
+        with tab.expect_download() as download:
+            tab.locator('#save').click()
+        assert '1000 / 1000' in download.value.path().read_text()
+    local = tab.locator('[type=file]')
+    local.set_input_files(dict(name='private.afp',mimeType='application/octet-stream',buffer=b'bad'))
+    expect(status).to_contain_text('Öffnen fehlgeschlagen')
+    local.set_input_files(dict(name='private.afp',mimeType='application/octet-stream',
+                               buffer=(root/'samples/reise.afp').read_bytes()))
+    expect(status).to_have_text('Seite 1 von 2')
+    expect(tab.locator('#sample')).to_be_hidden()
+    tab.locator('#close').click()
+    expect(tab.locator('#paper svg')).to_have_count(0)
+    assert all(method=='GET' and 'private.afp' not in path for method,path in requests)
+
+
 root = Path('target/consumer')
 shutil.copyfile('tools/teavm/compat.mjs',root/'compat.mjs')
 (root/'compat.html').write_text((root/'index.html').read_text().replace('viewer.mjs','compat.mjs'))
@@ -53,6 +94,10 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
             WebDriverWait(browser,60).until(lambda b:b.title.startswith(('passed','failed')))
             assert browser.title=='passed', browser.title
             check_native(browser)
+            browser.get(url.replace('compat.html','demo.html'))
+            WebDriverWait(browser,30).until(lambda b:b.find_element('css selector','output').text=='Seite 1 von 2')
+            browser.find_element('id','next').click()
+            WebDriverWait(browser,30).until(lambda b:b.find_element('css selector','output').text=='Seite 2 von 2')
     else:
         from playwright.sync_api import sync_playwright, expect
         with sync_playwright() as pw:
@@ -67,5 +112,6 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
             if engine=='chromium':
                 for kind,svg in tab.evaluate('printResults').items():
                     Path('target/print-'+kind+'.svg').write_text(svg)
+            check_demo(tab,url.replace('compat.html','demo.html'),engine)
             browser.close()
     server.shutdown()
