@@ -37,7 +37,7 @@ Structural acceptance alone does not establish that every resource can be resolv
 
 ## Complex Unicode text
 
-The optional [HarfBuzz integration](docs/user-guide.md#shape-complex-unicode-text-with-harfbuzz) shapes UCT runs with language selection, ligatures, kerning, mark positioning and vertical metrics. [Variable axes and color palettes](docs/user-guide.md#select-variable-axes-and-color-palettes) support variable outlines and layered COLR/CPAL fonts in SVG and Java2D. [Advanced color glyphs](docs/user-guide.md#advanced-color-glyphs) include COLR v1 gradients and compositions, static OpenType SVG and PNG, JPEG, TIFF and uncompressed strikes. The [TeaVM viewer](docs/browser-rendering.md) opens individual pages with embedded fonts and collections, Unicode text, FOCA raster strikes, JPEG and CCITT images. The default Java reader requires no separate native installation.
+The optional [HarfBuzz integration](docs/user-guide.md#shape-complex-unicode-text-with-harfbuzz) shapes UCT runs with language selection, ligatures, kerning, mark positioning and vertical metrics. [Variable axes and color palettes](docs/user-guide.md#select-variable-axes-and-color-palettes) support variable outlines and layered COLR/CPAL fonts in SVG and Java2D. [Advanced color glyphs](docs/user-guide.md#advanced-color-glyphs) include COLR v1 gradients and compositions, static OpenType SVG and PNG, JPEG, TIFF and uncompressed strikes. The [TeaVM viewer](docs/browser-rendering.md) opens individual pages with embedded fonts and collections, vertical Unicode text, GLC, variable fonts, color palettes, FOCA raster and Type 1 glyphs, JPEG and CCITT images. The default Java reader requires no separate native installation.
 
 ## Origin and verification
 

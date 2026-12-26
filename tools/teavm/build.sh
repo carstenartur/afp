@@ -17,3 +17,4 @@ python3 -c 'import json; print("export default",json.dumps(bytes(range(256)).dec
 cp -R tools/teavm/npm/. "$out/"
 cp LICENSE "$out/"
 python3 tools/teavm/direction.py > "$out/direction.mjs"
+bash tools/teavm/fonts.sh

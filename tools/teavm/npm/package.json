@@ -2,10 +2,10 @@
   "name": "@carstenhammer/afp",
   "version": "0.1.0-alpha.1",
   "description": "On-device AFP page preview with a TeaVM worker and SVG output",
-  "license": "(MIT AND Apache-2.0 AND BSD-3-Clause AND Unicode-3.0)",
+  "license": "(MIT AND Apache-2.0 AND BSD-3-Clause AND Unicode-3.0 AND FTL AND BSD-2-Clause AND (Apache-2.0 WITH LLVM-exception))",
   "repository": {"type":"git", "url":"git+https://github.com/carstenartur/afp.git"},
   "type": "module",
   "exports": {".": {"types":"./index.d.ts", "import":"./index.mjs"}},
-  "files": ["index.d.ts", "index.mjs", "worker.mjs", "direction.mjs", "cp500.mjs", "preview.mjs", "NOTICE", "licenses"],
+  "files": ["index.d.ts", "index.mjs", "worker.mjs", "fonts.wasm", "fonts.mjs", "direction.mjs", "cp500.mjs", "preview.mjs", "NOTICE", "licenses"],
   "publishConfig": {"access":"public", "tag":"alpha"}
 }

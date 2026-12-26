@@ -1,3 +1,4 @@
+import {engine} from './fonts.mjs'
 import {openDocument, renderPage} from './preview.mjs'
 import directions from './direction.mjs'
 import cp500 from './cp500.mjs'
@@ -81,7 +82,14 @@ function call(fn, ...args) {
     (error, value) => error ? reject(new Error(error)) : resolve(value)))
 }
 
-async function open(file) {
+let renderer, measured
+function vertical(alias,size,text,done) {
+  measured = done
+  self.postMessage({vertical:true,alias,size,text})
+}
+
+async function open({file,axes,palette,variationSettings}) {
+  renderer = await engine(axes,palette)
   if (!(file instanceof Blob) || file.size > 0x7fffffff) throw new Error('Expected a file smaller than 2 GiB')
   const reader = new FileReaderSync()
   const ctx = new OffscreenCanvas(1, 1).getContext('2d')
@@ -89,23 +97,27 @@ async function open(file) {
   const count = Number(await call(openDocument,
     (start, length) => new Uint8Array(reader.readAsArrayBuffer(file.slice(start, start + length))),
     (alias, bytes) => {
-      fonts.push({alias, bytes})
+      if (alias?.startsWith('AFPEmbedded')) fonts.push({alias,bytes})
+      return renderer.register(alias,bytes)
     },
     (alias, size, text) => {
       ctx.font = size + 'px ' + alias
       return ctx.measureText(text).width
-    }, jpeg, rtl))
+    }, jpeg, rtl, renderer.paint, vertical))
   for (const {alias, bytes} of fonts) {
     checkFont(bytes)
-    self.fonts.add(await new FontFace(alias, bytes).load())
+    self.fonts.add(await new FontFace(alias, bytes, {variationSettings}).load())
   }
-  self.postMessage({count, fonts}, fonts.map(font => font.bytes.buffer))
+  self.postMessage({count, fonts})
 }
 
 async function request(data) {
   try {
-    if (data.file) await open(data.file)
-    else self.postMessage({id: data.id, svg: await call(renderPage, data.number, cp500)})
+    if (data.file) await open(data)
+    else if (renderer) {
+      renderer.reset()
+      self.postMessage({id: data.id, svg: await call(renderPage, data.number, cp500)})
+    } else throw new Error('Missing font engine')
   } catch (error) {
     self.postMessage({id: data.id, error: error.message || 'Invalid AFP document'})
   }
@@ -113,4 +125,10 @@ async function request(data) {
 
 // A JPEG can suspend a TeaVM call. Process subsequent requests after it resumes.
 let queue = Promise.resolve()
-self.onmessage = ({data}) => { queue = queue.then(() => request(data)) }
+self.onmessage = ({data}) => {
+  if (data.vertical) {
+    const callback = measured
+    measured = null
+    callback(data.width)
+  } else queue = queue.then(() => request(data))
+}

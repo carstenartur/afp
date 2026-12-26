@@ -19,8 +19,10 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      - run: python3 -m pip install ziglang==0.14.1
       - run: bash tools/teavm/build.sh
       - run: python3 tools/teavm/check_pack.py
-      - run: sudo apt-get update && sudo apt-get install -y fonts-dejavu-core
+      - run: sudo apt-get update && sudo apt-get install -y fonts-dejavu-core fonts-urw-base35
       - run: python3 -m pip install playwright==1.51.0 fonttools pillow
+      - run: python3 tools/make-test-font.py
       - run: python3 tools/teavm/test_browser.py

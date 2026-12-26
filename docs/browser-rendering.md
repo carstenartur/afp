@@ -1,8 +1,9 @@
 # Local AFP preview with TeaVM
 
-Build a static viewer from the repository root with JDK 25, Maven, Python 3 and Bash.
+Build a static viewer from the repository root with JDK 25, Maven, Python 3, Bash, GNU sed, sha256sum and curl.
 
 ```sh
+python3 -m pip install ziglang==0.14.1
 bash tools/teavm/build.sh
 python3 -m http.server 8080 --bind 127.0.0.1 --directory target/viewer
 ```
@@ -14,14 +15,16 @@ Open [the viewer](http://127.0.0.1:8080/) and select a file. The server delivers
 | Input | Browser behavior |
 | --- | --- |
 | Embedded TrueType or OpenType | Shared BRS, BOC and MDR parsing. Named TTC/OTC members are relocated in memory and linked families form a fallback list. The worker measures with OffscreenCanvas. The browser shapes SVG text with the matching FontFace. |
-| Unicode | UTF-16BE TRN for mapped fonts and horizontal UCT with automatic, LTR or RTL direction. Compatible UCT controls are joined across PTX fields. Runs retain combining marks and contextual shaping. Paragraph continuation, NFC selection, alternate RTL positions, suppressed advances and orthogonal MDR rotations are supported. |
-| Legacy text | Single-byte FOCA raster fonts use embedded code pages, coded font aliases, original masks and advances. Unmapped text uses IBM500, 10 pt monospace and a six-point advance. |
+| Unicode | UTF-16BE TRN for mapped fonts and horizontal and vertical UCT with automatic, LTR or RTL direction. Compatible UCT controls are joined across PTX fields. Runs retain combining marks and contextual shaping. Paragraph continuation, NFC selection, alternate RTL positions, suppressed advances and orthogonal MDR rotations are supported. |
+| Legacy text | Single-byte FOCA raster and Type 1 PFB fonts use embedded code pages, coded font aliases, original masks and advances. Unmapped text uses IBM500, 10 pt monospace and a six-point advance. |
 | Images | Inline and print-file IOCA resources with row-aligned bilevel, gray or RGB samples, JPEG and MSB-first CCITT Group 3 (1D or mixed) and Group 4 strips. IOB placement uses the same geometry as the JVM. |
 | Navigation | Structural validation at open, semantic rendering on demand. A selected page can still fail after indexing. |
 
-FOCA Type 1 outlines, explicit GLC glyph IDs and JVM-specific HarfBuzz feature, variable-axis and palette controls remain outside the preview. Native horizontal shaping does not supply vertical OpenType layout. Browser shaping and fallback vary across platforms. The returned SVG depends on the loaded fonts until close. It is not a standalone export.
+MDR angles 90 and 270 select upright vertical SVG layout with OpenType vert substitutions. The worker requests a measurement from a temporary hidden SVG using the same loaded fonts. Horizontal runs use OffscreenCanvas. The optional variations and palette settings on openAfp apply to the document. Use a zero-based CPAL index. CSS support determines native palette rendering.
 
-Limits are less than 2 GiB per file, four million fields, 100,000 pages, 64 nested groups, 16 MiB per page and 256 KiB of PTX per page. Shared resources allow 64 embedded OpenType faces, 32 million expanded font bytes, 32 million encoded bytes and eight million image pixels. A page allows four million image pixels and 12 million encoded image bytes. Font loading requires a readable OS/2 embedding policy permitting preview. Rights flags are a technical check only. Verify permission to use the document and its fonts.
+Explicit GLC chains resolve the MO:DCA identifier of the original font container and the mapped member name. Identifiers are protocol metadata and confer no trust. FreeType renders final IDs and FOCA ASCII glyph names into transparent PNGs at four samples per point, capped at 1024 pixels per em. The preview supports COLR v0 layers for explicit IDs. Advanced paint graphs, standalone vector exports, multibyte FOCA and arbitrary HarfBuzz features still require the Java renderer. Browser shaping and fallback vary across platforms. The returned SVG depends on the loaded fonts until close. It is not a standalone export.
+
+Limits are less than 2 GiB per file, four million fields, 100,000 pages, 64 nested groups, 16 MiB per page and 256 KiB of PTX per page. Shared resources allow 64 embedded OpenType faces, 32 million expanded font bytes, 32 million encoded bytes and eight million image pixels. A page allows four million image pixels and 12 million encoded image bytes. OpenType loading requires a readable OS/2 embedding policy permitting preview. Rights flags are a technical check only. Verify permission to use the document and its fonts.
 
 ## Decoder boundaries
 
@@ -31,7 +34,7 @@ The first strong Unicode direction is resolved outside directional isolates usin
 
 ## Test and package
 
-After the package check below, run `python3 tools/teavm/test_browser.py` with Playwright, Chrome, Pillow, FontTools and installed DejaVu Sans and Serif fonts. Set CHROME_BIN for a nonstandard executable. The test compares JVM and browser SVG, validates field errors, exercises direct page selection, checks compressed image pixels and transparent FOCA masks and compares joined Arabic text split across PTX fields with isolated character advances. Java preview sources compile with java.base and the JVM reference adds jdk.charsets.
+After the package check below, generate fonts with `python3 tools/make-test-font.py` and run `python3 tools/teavm/test_browser.py` with Playwright, Chrome, Pillow, FontTools and installed DejaVu Sans, DejaVu Serif and URW NimbusRoman-Regular PFB fonts. Set CHROME_BIN for a nonstandard executable. The test compares JVM and browser SVG, validates field errors, exercises direct page selection, checks compressed image pixels and transparent FOCA masks and compares joined Arabic text split across PTX fields with isolated character advances. The synthetic variable font checks vertical advances after substitution, axis widths and actual CPAL pixels. A split GLC chain checks placement and rejects a different identifier. Java preview sources compile with java.base and the JVM reference adds jdk.charsets.
 
 Run `python3 tools/teavm/check_pack.py` after building. It executes npm pack locally and checks every member of the resulting archive against the allowlist and build inputs. The Chrome test uses modules unpacked from this archive in `target/consumer`. The [ES module API](../tools/teavm/npm/README.md) includes TypeScript declarations. The sample UI stays outside the package.
 
