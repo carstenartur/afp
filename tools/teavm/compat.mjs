@@ -1,10 +1,13 @@
 import {openAfp} from './index.mjs'
 
+let stage
 async function verify() {
   const results = {}
   for (const kind of ['linear','radial','nested','solid','text','sweep']) {
+    stage = kind+' open'
     const handle = await openAfp(await (await fetch(kind+'.afp')).blob())
     try {
+      stage = kind+' screen'
       const page = await handle.page(1)
       document.querySelector('main').replaceChildren(page)
       if (kind==='text') {
@@ -15,6 +18,7 @@ async function verify() {
         }
         throw new Error('Exported live embedded text')
       }
+      stage = kind+' print'
       const xml = await handle.printSvg(1)
       results[kind] = xml
       if (kind==='solid') {
@@ -26,7 +30,9 @@ async function verify() {
       for (const image of [page.querySelector('image'),print.querySelector('image')]) {
         const img = new Image()
         img.src = image.href.baseVal
+        stage = kind+' decode '+img.src.slice(0,20)
         await img.decode()
+        stage = kind+' sample '+img.src.slice(0,20)
         const ctx = document.createElement('canvas').getContext('2d')
         ctx.drawImage(img,0,0)
         const x = {linear:14,radial:21,nested:5,sweep:5}[kind]
@@ -40,4 +46,4 @@ async function verify() {
   window.printResults = results
   document.title = 'passed'
 }
-verify().catch(error=>{document.title='failed '+error.message})
+verify().catch(error=>{document.title='failed '+stage+' '+error.message})

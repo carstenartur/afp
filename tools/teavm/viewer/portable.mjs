@@ -55,13 +55,24 @@ function gradient(kind, values, stops, extend) {
 
 // Render only the individual color glyph, never the entire page.
 export function portableImage(draw,left,top,width,height,charge,leaves) {
-  let work=0
+  let work=0, stage="allocate"
   function surface() {
     requireValue((work+=width*height)<=8000000)
     return new OffscreenCanvas(width,height).getContext('2d')
   }
   charge(width*height,leaves)
   const ctx=surface()
+  // Each temporary source is consumed exactly once. Some workers cannot
+  // draw an OffscreenCanvas directly but can import its ImageBitmap.
+  function blit(target,source) {
+    try { target.drawImage(source.canvas,0,0) }
+    catch (error) {
+      if (error.name!=='InvalidStateError') throw error
+      const bitmap=source.canvas.transferToImageBitmap()
+      try { target.drawImage(bitmap,0,0) }
+      finally { bitmap.close() }
+    }
+  }
   function painter(ctx) {
     return {
       solid(c) {
@@ -71,15 +82,18 @@ export function portableImage(draw,left,top,width,height,charge,leaves) {
       gradient(kind,values,stops,extend,matrix) {
         const sample = gradient(kind,values,stops,extend)
         const tmp = surface(), inv = matrix.inverse()
-        const image = new ImageData(width,height)
+        const image = tmp.createImageData(width,height)
         for (let j=0,p=0;j<height;j++) for (let i=0;i<width;i++,p+=4) {
           const x = left+i+0.5, y = top+j+0.5
           sample(inv.a*x+inv.c*y+inv.e,inv.b*x+inv.d*y+inv.f,image.data,p)
         }
+        stage="gradient upload"
         tmp.putImageData(image,0,0)
-        ctx.drawImage(tmp.canvas,0,0)
+        stage="gradient draw"
+        blit(ctx,tmp)
       },
       clip(commands,child) {
+        stage="clip"
         ctx.save()
         ctx.translate(-left,-top)
         ctx.beginPath()
@@ -104,14 +118,22 @@ export function portableImage(draw,left,top,width,height,charge,leaves) {
           source(painter(src))
           dst.globalCompositeOperation=mode
           requireValue(dst.globalCompositeOperation===mode)
-          dst.drawImage(src.canvas,0,0)
+          stage="composite source"
+          blit(dst,src)
         }
-        ctx.drawImage(dst.canvas,0,0)
+        stage="composite destination"
+        blit(ctx,dst)
       }
     }
   }
-  draw(painter(ctx))
-  const rgba=ctx.getImageData(0,0,width,height).data
+  let rgba
+  try {
+    draw(painter(ctx))
+    stage="readback"
+    rgba=ctx.getImageData(0,0,width,height).data
+  } catch (error) {
+    throw new Error('Portable paint '+stage+' '+error.message)
+  }
   const bytes=new Uint8Array(8+rgba.length)
   const view=new DataView(bytes.buffer)
   ;[width,height,left,top].forEach((value,i)=>view.setInt16(i*2,value))

@@ -154,9 +154,15 @@ class Vector {
     if (mode.endsWith('-in') || mode.endsWith('-out')) {
       const [paint,mask]=mode.startsWith('source')?[front,back]:[back,front]
       const inverse=mode.endsWith('-out')
-      const body=inverse?this.rect('white')+'<g style="filter:brightness(0)">'+mask+'</g>':mask
-      const id=this.define('mask',this.bounds+' maskUnits="userSpaceOnUse" style="mask-type:'+
-        (inverse?'luminance':'alpha')+'"',body)
+      // Invert alpha directly. A luminance mask over white introduces
+      // engine-dependent color-space conversions at partial coverage.
+      let body=mask
+      if (inverse) {
+        const filter=this.define('filter',this.bounds+' filterUnits="userSpaceOnUse"',
+          '<feComponentTransfer><feFuncA type="linear" slope="-1" intercept="1"/></feComponentTransfer>')
+        body='<g filter="url(#'+filter+')">'+this.rect('transparent')+mask+'</g>'
+      }
+      const id=this.define('mask',this.bounds+' maskUnits="userSpaceOnUse" style="mask-type:alpha"',body)
       return '<g mask="url(#'+id+')">'+paint+'</g>'
     }
     if (mode==='xor' || mode.endsWith('-atop')) {
