@@ -9,6 +9,10 @@ import java.util.*;
 public final class PreviewIndex {
     public interface Fonts {
         void register(String alias,byte[] sfnt) throws IOException;
+        default String identifier(byte[] source) { return ""; }
+        default PageModel.Image glyph(String alias,int id,String label,double size,boolean vertical,DocumentBudget budget) throws IOException {
+            throw new IOException("Missing glyph engine");
+        }
         default boolean rtl(String text) {
             return !new java.text.Bidi(text,java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT).baseIsLeftToRight();
         }
@@ -19,9 +23,31 @@ public final class PreviewIndex {
     record Font(String alias,double size,int rotation) {}
     private final Fonts fonts;
     private final DocumentBudget resources=new DocumentBudget(8_000_000,32_000_000);
-    private final InlineFonts inline=new InlineFonts(resources,(in,cp,budget)->{
-        throw new IOException("FOCA Type 1 outlines require the JVM renderer");
-    });
+    private final InlineFonts inline=new InlineFonts(resources,this::outline);
+    private int outlines;
+    private FocaFace outline(InputStream input,FocaCodePageResource page,DocumentBudget budget) throws IOException {
+        return FocaOutline.read(input,page,(pfb,points)->{
+            if (++outlines>64) throw new IOException("Type 1 face limit");
+            budget.reserveEncodedBytes(pfb.length);
+            String alias="PFB"+outlines;
+            fonts.register(alias,pfb);
+            return label->fonts.glyph(alias,-1,label,points,false,budget);
+        });
+    }
+
+    private record Member(String name,String oid,boolean collection) {}
+    private final Map<String,Member> members=new HashMap<>();
+    String physical(Font font,String oid,String name) throws IOException {
+        for (String alias:font.alias().split(",")) {
+            var member=members.get(alias);
+            if (member.oid().equals(oid) && (name==null?!member.collection():member.name().equalsIgnoreCase(name)))
+                return alias;
+        }
+        throw new IOException("GLC font identifier or name mismatch");
+    }
+    PageModel.Image glyph(String alias,int id,Font font,DocumentBudget budget) throws IOException {
+        return fonts.glyph(alias,id,null,font.size(),font.rotation()%180!=0,budget);
+    }
     private final Map<String,List<String>> links=new HashMap<>();
     private final Map<String,String> aliases=new HashMap<>();
     private final Map<String,PageModel.Image> images=new HashMap<>();
@@ -105,7 +131,7 @@ public final class PreviewIndex {
 
     boolean rtl(String run) { return fonts.rtl(run); }
     String normalize(String run) { return fonts.normalize(run); }
-    double measure(Font font,String run) { return fonts.measure(font.alias(),font.size(),run); }
+    double measure(Font font,String run) { return fonts.measure(font.rotation()%180==0?font.alias():"Vertical"+font.alias(),font.size(),run); }
 
     public static PreviewIndex read(InputStream input,Fonts fonts) throws IOException {
         return read(input,fonts,null);
@@ -186,6 +212,7 @@ public final class PreviewIndex {
                 case 0xd3a992 -> {
                     if (!key(b).equals(container) || data.size()<12) throw new IOException("Invalid font container");
                     var source=data.toByteArray();
+                    var oid=fonts.identifier(source);
                     var collection=font.collection()?new CollectionFaces(source):null;
                     for (var entry:font.links().entrySet()) {
                         String name=entry.getKey(),alias="AFPEmbedded"+aliases.size();
@@ -193,6 +220,7 @@ public final class PreviewIndex {
                         byte[] face=collection==null?source:collection.extract(name,remaining);
                         if ((remaining-=face.length)<0) throw new IOException("Font expansion limit");
                         links.put(name,entry.getValue());
+                        members.put(alias,new Member(name,oid,collection!=null));
                         fonts.register(alias,face);
                     }
                     data=null;

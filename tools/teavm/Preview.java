@@ -13,8 +13,17 @@ import org.teavm.jso.typedarrays.Uint8Array;
 /** One indexed file per dedicated worker. */
 public class Preview {
     @JSFunctor public interface Slice extends JSObject { Uint8Array read(int start,int length); }
-    @JSFunctor public interface Register extends JSObject { void add(String alias,Uint8Array data); }
+    @JSFunctor public interface Register extends JSObject { String add(String alias,Uint8Array data); }
     @JSFunctor public interface Measure extends JSObject { double width(String alias,double size,String text); }
+
+    @JSFunctor public interface Glyph extends JSObject { Uint8Array paint(String alias,int id,String label,int pixels,boolean vertical); }
+    @JSFunctor public interface Width extends JSObject { void done(double width); }
+    @JSFunctor public interface Vertical extends JSObject { void measure(String alias,double size,String text,Width reply); }
+    private static Vertical layout;
+    @Async private static native double vertical(String alias,double size,String text);
+    private static void vertical(String alias,double size,String text,AsyncCallback<Double> reply) {
+        layout.measure(alias,size,text,reply::complete);
+    }
 
     @JSFunctor public interface Direction extends JSObject { boolean rtl(String text); }
     @org.teavm.jso.JSBody(params="text",script="return text.normalize('NFC');")
@@ -42,10 +51,11 @@ public class Preview {
         return new RasterPixels(width,height,rgb);
     }
 
-    @JSExport public static void openDocument(Slice source,Register register,Measure measure,Jpeg jpeg,Direction direction,Reply callback) {
+    @JSExport public static void openDocument(Slice source,Register register,Measure measure,Jpeg jpeg,Direction direction,Glyph painter,Vertical vertical,Reply callback) {
+        layout=vertical;
         decoder=jpeg;
         new Thread(()->{
-            try { callback.done(null,Integer.toString(open(source,register,measure,direction))); }
+            try { callback.done(null,Integer.toString(open(source,register,measure,direction,painter))); }
             catch (Exception e) { callback.done(message(e),null); }
         }).start();
     }
@@ -85,19 +95,38 @@ public class Preview {
         }
     }
 
-    private static int open(Slice source,Register register,Measure measure,Direction direction) throws IOException {
+    private static int open(Slice source,Register register,Measure measure,Direction direction,Glyph painter) throws IOException {
         index=null;
         file=source;
         index=PreviewIndex.read(new Window(source),new PreviewIndex.Fonts() {
             @Override public String normalize(String text) { return nfc(text); }
             @Override public boolean rtl(String text) { return direction.rtl(text); }
-            @Override public void register(String alias,byte[] bytes) {
+            private String send(String alias,byte[] bytes) {
                 var data=new Uint8Array(bytes.length);
                 for (int i=0;i<bytes.length;i++) data.set(i,(short)(bytes[i]&255));
-                register.add(alias,data);
+                return register.add(alias,data);
+            }
+            @Override public String identifier(byte[] bytes) { return send(null,bytes); }
+            @Override public void register(String alias,byte[] bytes) { send(alias,bytes); }
+
+            @Override public io.github.carstenartur.afp.render.PageModel.Image glyph(String alias,int id,String label,
+                    double size,boolean vertical,io.github.carstenartur.afp.model.DocumentBudget budget) throws IOException {
+                int pixels=Math.min(1024,(int)Math.ceil(size*4));
+                double scale=size/pixels;
+                var data=painter.paint(alias,id,label,pixels,vertical);
+                if (data==null || data.getLength()<8) throw new IOException("Invalid or restricted glyph");
+                int w=data.get(0)*256+data.get(1),h=data.get(2)*256+data.get(3);
+                if (w==0 || h==0) return null;
+                int left=(short)(data.get(4)*256+data.get(5)),top=(short)(data.get(6)*256+data.get(7));
+                budget.reserveRaster(w,h);
+                if (data.getLength()!=8+4*w*h) throw new IOException("Invalid glyph pixels");
+                int[] argb=new int[w*h];
+                for (int i=0,p=8;i<argb.length;i++,p+=4)
+                    argb[i]=(data.get(p)<<24)|(data.get(p+1)<<16)|(data.get(p+2)<<8)|data.get(p+3);
+                return new io.github.carstenartur.afp.render.PageModel.Image(left*scale,top*scale,w*scale,h*scale,w,h,argb);
             }
             @Override public double measure(String alias,double size,String run) {
-                return measure.width(alias,size,run);
+                return alias.startsWith("Vertical")?vertical(alias.substring(8),size,run):measure.width(alias,size,run);
             }
         },Preview::jpeg);
         return index.count();

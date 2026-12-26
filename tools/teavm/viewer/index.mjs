@@ -1,24 +1,47 @@
 // Expose only generated SVG primitives. No source XML, CSS or document-provided URLs.
-function pageElement(svg, prefix) {
+function upright(node) {
+  node.style.writingMode = 'vertical-rl'
+  node.style.textOrientation = 'upright'
+  node.style.fontFeatureSettings = '"vert" 1'
+}
+
+function pageElement(svg, prefix, variationSettings, palette) {
   const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement
   if (root.localName !== 'svg') throw new Error('Invalid preview output')
   for (const node of root.querySelectorAll('*')) {
     if (!['line', 'text', 'image', 'g'].includes(node.localName)) throw new Error('Unexpected page element')
     if (node.localName === 'image' && !node.getAttribute('href')?.startsWith('data:image/png;base64,'))
       throw new Error('Expected inline PNG')
-    const family = node.getAttribute('font-family')
-    if (node.localName === 'text') node.style.whiteSpace = 'pre'
+    let family = node.getAttribute('font-family')
+    if (node.localName === 'text') {
+      node.style.whiteSpace = 'pre'
+      if (family?.startsWith('Vertical')) {
+        upright(node)
+        family = family.slice(8)
+        node.setAttribute('font-family', family)
+      }
+      node.style.fontVariationSettings = variationSettings
+      if (palette) node.style.fontPalette = '--' + prefix
+    }
     if (family?.startsWith('AFPEmbedded')) node.setAttribute('font-family', family.split(',').map(name => prefix + name).join(','))
   }
   return document.importNode(root, true)
 }
 
 /** Index a Blob without uploading it. Keep the handle alive while displaying its pages. */
-export function openAfp(file, {signal} = {}) {
+export function openAfp(file, {signal, variations = {}, palette = 0} = {}) {
+  const axes = Object.entries(variations)
+  if (axes.length>64 || axes.some(([tag,value]) => !/^[a-zA-Z0-9 ]{4}$/.test(tag)
+      || !Number.isFinite(value) || value < -32768 || value >= 32768))
+    return Promise.reject(new TypeError('Invalid variation axes'))
+  if (!Number.isInteger(palette) || palette<0 || palette>65535)
+    return Promise.reject(new TypeError('Invalid palette index'))
+  const variationSettings = axes.map(([tag,value]) => '"' + tag + '" ' + value).join(',') || 'normal'
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./worker.mjs', import.meta.url), {type:'module'})
     const prefix = 'afp' + crypto.randomUUID().replaceAll('-', '')
     const faces = []
+    let style
     const pending = new Map()
     let serial = 0, closed = false
     function close(error = new DOMException('Preview closed', 'AbortError')) {
@@ -26,6 +49,7 @@ export function openAfp(file, {signal} = {}) {
       closed = true
       signal?.removeEventListener('abort', abort)
       worker.terminate()
+      style?.remove()
       for (const face of faces) document.fonts.delete(face)
       for (const request of pending.values()) request.reject(error)
       pending.clear()
@@ -37,22 +61,46 @@ export function openAfp(file, {signal} = {}) {
     worker.onerror = () => close(new Error('Cannot run AFP worker'))
     worker.onmessage = async ({data}) => {
       if (closed) return
+      if (data.vertical) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg','svg')
+        const run = document.createElementNS(svg.namespaceURI,'text')
+        try {
+          svg.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none'
+          run.setAttribute('font-family', data.alias.split(',').map(name => prefix+name).join(','))
+          run.setAttribute('font-size', data.size)
+          run.style.fontVariationSettings = variationSettings
+          run.style.whiteSpace = 'pre'
+          upright(run)
+          run.textContent = data.text
+          svg.append(run)
+          document.documentElement.append(svg)
+          worker.postMessage({vertical:true,width:run.getComputedTextLength()})
+        } catch (error) { close(error) }
+        finally { svg.remove() }
+        return
+      }
       if (data.id) {
         const request = pending.get(data.id)
         pending.delete(data.id)
         try {
           if (data.error) throw new Error(data.error)
-          request.resolve(pageElement(data.svg, prefix))
+          request.resolve(pageElement(data.svg, prefix, variationSettings, palette))
         } catch (error) { request.reject(error) }
         return
       }
       try {
         if (data.error) throw new Error(data.error)
         for (const {alias, bytes} of data.fonts) {
-          const face = await new FontFace(prefix + alias, bytes).load()
+          const face = await new FontFace(prefix + alias, bytes, {variationSettings}).load()
           if (closed) return
           faces.push(face)
           document.fonts.add(face)
+        }
+        if (palette && faces.length) {
+          style = document.createElement('style')
+          style.textContent = '@font-palette-values --' + prefix + '{font-family:' +
+            faces.map(face => face.family).join(',') + ';base-palette:' + palette + '}'
+          document.head.append(style)
         }
         resolve({
           pageCount: data.count,
@@ -70,6 +118,6 @@ export function openAfp(file, {signal} = {}) {
         })
       } catch (error) { close(error) }
     }
-    try { worker.postMessage({file}) } catch (error) { close(error) }
+    try { worker.postMessage({file,axes,palette,variationSettings}) } catch (error) { close(error) }
   })
 }

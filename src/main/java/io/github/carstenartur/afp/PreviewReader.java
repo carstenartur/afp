@@ -134,6 +134,28 @@ public record PreviewReader(String codePage, double size, double advance) implem
             if (active==null && !raster.containsKey(id) && (!selected.isEmpty() || !raster.isEmpty())) throw new IOException("Unresolved Unicode font ID");
         }
 
+        private String previousOid,previousName;
+
+        @Override public void glyphChain(GlyphChain chain) throws IOException {
+            if (inline==null || baseline==null || active==null) throw new IOException("GLC requires positioned Unicode font");
+            String oid=chain.oid()==null?previousOid:chain.oid();
+            String name=chain.oid()==null?previousName:chain.fontName();
+            if (oid==null) throw new IOException("Missing initial GLC identifier");
+            String alias=index.physical(active,oid,name);
+            for (var p:chain.placements()) {
+                var image=index.glyph(alias,p.glyph(),active,budget);
+                if (image==null) continue;
+                double x=inline+p.inline()*inlineScale,y=baseline-p.offset()*baselineScale;
+                var move=new io.github.carstenartur.afp.model.Transform(1,0,0,1,x,y);
+                var turn=io.github.carstenartur.afp.model.Transform.rotation(active.rotation(),0,0);
+                resolved.add(new PageModel.Positioned(image,io.github.carstenartur.afp.model.GraphicsState.INITIAL
+                        .concatenate(glyphTransform(y).compose(move).compose(turn))));
+            }
+            previousOid=oid;
+            previousName=name;
+            inline+=chain.advance()*inlineScale;
+        }
+
         private Boolean paragraphRtl;
 
         @Override public void complexText(int flags,int bidi,int glyphs,int alternate,byte[] data) throws IOException {
@@ -166,7 +188,9 @@ public record PreviewReader(String codePage, double size, double advance) implem
             if (useAlternate && (flags&32)==0 && alternate<0) throw new IOException("Invalid absolute UCT position");
             double target=useAlternate?alternate*inlineScale+((flags&32)!=0?inline:0):inline;
             double x=useAlternate?target-width:target;
-            var mark=new PageModel.Text(x,baseline,isolated,font.alias(),font.size(),0xff000000);
+            boolean vertical=font.rotation()%180!=0;
+            if (font.rotation()==90 || font.rotation()==180) x+=width;
+            var mark=new PageModel.Text(x,baseline,isolated,vertical?"Vertical"+font.alias():font.alias(),font.size(),0xff000000);
             if (font.rotation()==0) addMark(mark);
             else {
                 var rotation=io.github.carstenartur.afp.model.Transform.rotation(font.rotation(),x,baseline);

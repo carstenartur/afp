@@ -27,7 +27,7 @@ def illustrated():
     return field('d3a8a8') + page('RGB').replace(field('d3a9af'), image*2 + field('d3a9af')) + field('d3a9a8')
 
 
-def foca():
+def foca(outline=False):
     def name(s):
         return s.encode('cp500')
 
@@ -46,6 +46,23 @@ def foca():
                       + field('d3a289', bytes.fromhex('0007000300000000')) + field('d3ae89', bytes(26))
                       + field('d3ac89', bytes(22)) + field('d38c89', glyph+b'\x00\x0a'+bytes(16)+b'\x00\x04')
                       + field('d3ee89', bytes.fromhex('808080ff')) + field('d3a989', name('TESTFONT')))
+    if outline:
+        pfb = Path('/usr/share/fonts/X11/Type1/NimbusRoman-Regular.pfb').read_bytes()
+        checksum = bytes(sum(pfb[i::4]) % 256 for i in range(4))
+        data = (len(pfb)+10).to_bytes(4,'big') + checksum + b'\0\2' + pfb
+        names = bytes([2,3]) + glyph + bytes.fromhex('0000000e0241')
+        ctrl = bytearray(42)
+        ctrl[:10] = bytes.fromhex('011f0000020203e803e8')
+        ctrl[14:16] = bytes([26,10])
+        ctrl[20] = 22
+        ctrl[28:32] = len(data).to_bytes(4,'big')
+        ctrl[35:] = bytes.fromhex('0c000000100001')
+        strike = resource('TESTFONT', 0x40, field('d3a889', name('TESTFONT'))
+                          + field('d3a689', bytes(36)+bytes([0,180])+bytes(42)) + field('d3a789', ctrl)
+                          + field('d3ae89', bytes(26)) + field('d3ac89', bytes(22))
+                          + field('d38c89', glyph+bytes.fromhex('02ee')) + field('d3ab89', names)
+                          + b''.join(field('d3ee89', data[i:i+8192]) for i in range(0,len(data),8192))
+                          + field('d3a989', name('TESTFONT')))
     alias = resource('TESTNAME', 0x42,
                      field('d3a88a', name('TESTNAME')) + field('d3a78a', bytes([25, 1]))
                      + field('d38c8a', name('TESTFONTTESTPAGE')+bytes(9)) + field('d3a98a', name('TESTNAME')))
@@ -78,9 +95,43 @@ def compressed(bad=False):
     return field('d3a8a8') + page('JPEG').replace(field('d3a9af'), pictures+field('d3a9af')) + field('d3a9a8')
 
 
-def unicode_file(restricted=False, collection=False):
+def vertical_font():
+    # A has a 600-unit vertical advance. Only vert substitution to B yields 1200.
+    from io import BytesIO
+    from fontTools.fontBuilder import FontBuilder
+    from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
+    from fontTools.ttLib import TTFont
+    font = TTFont('target/boxes.ttf')
+    builder = FontBuilder(font=font)
+    builder.setupVerticalMetrics({g:(1200 if g=='B' else 600,100) for g in font.getGlyphOrder()})
+    builder.setupVerticalHeader(ascent=800,descent=-200)
+    addOpenTypeFeaturesFromString(font,'feature vert { sub A by B; } vert;')
+    output = BytesIO()
+    font.save(output)
+    return output.getvalue()
+
+
+def glc(font, bad, glyph):
+    import hashlib
+    def component(n):
+        digits = [n & 127]
+        while n > 127:
+            n >>= 7
+            digits.insert(0,128 | (n & 127))
+        return bytes(digits)
+    digest = int.from_bytes(hashlib.md5(font, usedforsecurity=False).digest(),'big')
+    body = bytes.fromhex('2b1200040105') + component(digest+int(bad)) + component(len(font)) + bytes(3)
+    oid = bytes([6,len(body)]) + body
+    def chain(ref):
+        return (bytes.fromhex('2bd3') + bytes([10+len(ref),109,0,100,len(ref)]) + bytes(5) + ref
+                + bytes.fromhex('068b000000') + bytes([glyph]) + bytes.fromhex('068d00000000068e0000000a'))
+    return chain(oid)+chain(b'')
+
+
+def unicode_file(restricted=False, collection=False, angle=0, explicit=False, bad=False, custom=None):
     # Installed test font only. No font files are copied into the package.
     font = bytearray(Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf').read_bytes())
+    if custom is not None: font = custom
     if restricted:
         # Minimal synthetic sfnt directory. Rejected before reaching FontFace.
         font = bytes.fromhex('0001000000010000000000004f532f32000000000000001c0000000a') + bytes(8) + b'\0\2'
@@ -108,12 +159,16 @@ def unicode_file(restricted=False, collection=False):
     fields += b''.join(field('d3ee92', font[p:p+8192]) for p in range(0,len(font),8192))
     fields += field('d3a992', resource) + field('d3a9ce', resource) + field('d3a9c6', resource)
     mdr = encoding + identifier(0xde, name) + bytes.fromhex('0502be0001') + oid
-    mdr += bytes.fromhex('108b0020016800000000000300010000')
+    mdr += bytes.fromhex('108b002001680000') + (128*angle).to_bytes(2,'big') + bytes.fromhex('000300010000')
     mdr = field('d3abc3', (len(mdr)+2).to_bytes(2,'big') + mdr)
     def uct(text):
         data = text.encode('utf-16be')
         return bytes.fromhex('2bd3106a0100') + len(data).to_bytes(2,'big') + bytes.fromhex('00000501') + bytes(6) + data
     text = field('d3ee9b', bytes.fromhex('2bd304c7009604d3012c03f001') + uct('سل')) + field('d3ee9b', uct('ام'))
+    if explicit or angle or custom:
+        run = glc(font,bad,1 if custom else 36) if explicit else uct('AA')
+        controls = bytes.fromhex('2bd304c7009604d3012c03f001') + run
+        text = field('d3ee9b', controls[:22]) + field('d3ee9b', controls[22:])
     if collection:
         extra = bytearray(uct('e\u0301'))
         extra[8] = 0x40
@@ -228,6 +283,56 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
             ctx.drawImage(img, 0, 0)
             return ctx.getImageData(0,0,2,1).data.join(',') === '0,0,0,255,0,0,0,0'
         }''')
+        load(foca(True), 'Page 1 of 1')
+        expect(tab.locator('image')).to_have_count(2)
+        assert tab.evaluate("Number(document.querySelector('image').getAttribute('width')) > 10")
+        load(unicode_file(explicit=True, bad=True), 'GLC font identifier')
+        load(unicode_file(explicit=True), 'Page 1 of 1')
+        expect(tab.locator('image')).to_have_count(2)
+        assert tab.evaluate('''() => {
+            const [a,b] = [...document.querySelectorAll('image')].map(e=>e.ownerSVGElement.getCTM().inverse().multiply(e.getCTM()))
+            return Math.abs(b.e-a.e-24) < 0.1 && a.f===b.f
+        }''')
+        for angle in [90,270]:
+            load(unicode_file(angle=angle,custom=vertical_font()), 'Page 1 of 1')
+            expect(tab.locator('text')).to_have_count(1)
+            assert tab.evaluate('''() => {
+                const run = document.querySelector('text')
+                return getComputedStyle(run).writingMode === 'vertical-rl'
+                    && Math.abs(run.getComputedTextLength()-43.2)<1 && run.getBBox().height>run.getBBox().width
+            }''')
+        boxes = Path('target/boxes.ttf').read_bytes()
+        for explicit in [False, True]:
+            results = tab.evaluate('''async bytes => {
+                const {openAfp} = await import('./index.mjs')
+                const file = new Blob([new Uint8Array(bytes)])
+                const results = []
+                for (const palette of [0,1]) {
+                    const handle = await openAfp(file,{variations:{wdth:100+100*palette},palette})
+                    const svg = await handle.page(1)
+                    document.body.append(svg)
+                    try {
+                        const text = svg.querySelector('text')
+                        if (text) {
+                            results.push([text.getComputedTextLength(),getComputedStyle(text).fontPalette])
+                        } else {
+                            const img = new Image()
+                            img.src = svg.querySelector('image').getAttribute('href')
+                            await img.decode()
+                            const ctx = document.createElement('canvas').getContext('2d')
+                            ctx.drawImage(img,0,0)
+                            results.push([img.width,...ctx.getImageData(img.width-4,5,1,1).data])
+                        }
+                    } finally { svg.remove(); handle.close() }
+                }
+                return results
+            }''', list(unicode_file(custom=boxes,explicit=explicit)))
+            first, second = results
+            assert second[0] > 1.6*first[0], results
+            if explicit:
+                assert first[1:] == [255,0,0,255] and second[1:] == [0,255,0,255], results
+            else:
+                assert second[1].startswith('--afp'), results
         load(compressed(True), 'Invalid JPEG')
         load(compressed(), 'Page 1 of 1')
         expect(tab.locator('image')).to_have_count(4)

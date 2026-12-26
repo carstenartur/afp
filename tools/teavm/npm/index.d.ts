@@ -4,4 +4,4 @@ export interface AfpPreview {
   page(number: number): Promise<SVGSVGElement>
   close(): void
 }
-export function openAfp(file: Blob, options?: {signal?: AbortSignal}): Promise<AfpPreview>
+export function openAfp(file: Blob, options?: {signal?: AbortSignal, variations?: Record<string, number>, palette?: number}): Promise<AfpPreview>
