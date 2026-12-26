@@ -148,7 +148,7 @@ final class UnicodeFace implements FocaFace {
     record Run(Glyph glyph,boolean rtl) {}
 
     Run shape(byte[] data,int flags,int bidi,Boolean previous) throws IOException {
-        if (angle!=0) throw new IOException("Complex text requires horizontal font metrics");
+
         String text=decode(data);
         if ((flags&0x80)==0) text=Normalizer.normalize(text,Normalizer.Form.NFC);
         boolean rtl=switch (bidi) {
@@ -158,6 +158,14 @@ final class UnicodeFace implements FocaFace {
             case 5 -> true;
             default -> throw new IOException("Unsupported UCT paragraph direction");
         };
+        if (language.harfBuzz()) {
+            try {
+                return new Run(HarfBuzzLayout.shape(text,rtl,chain,language,angle,budget),rtl);
+            } catch (LinkageError e) {
+                throw new IOException("HarfBuzz UCT requires JNA and the system HarfBuzz library",e);
+            }
+        }
+        if (angle!=0) throw new IOException("Rotated UCT requires withHarfBuzz()");
         var attributed=new AttributedString(text);
         attributed.addAttribute(TextAttribute.RUN_DIRECTION,rtl);
         // Keep adjacent characters in one run so contextual substitutions cross character boundaries.

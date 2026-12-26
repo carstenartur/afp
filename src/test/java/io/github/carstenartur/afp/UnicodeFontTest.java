@@ -211,6 +211,16 @@ class UnicodeFontTest {
         var resolved=new ArrayList<PageModel>();
         new AfpPageReader().withFontLibrary(library).read(new ByteArrayInputStream(external.toByteArray()),resolved::add);
         assertEquals(pages,resolved);
+        if (Boolean.getBoolean("afp.test.harfBuzz")) {
+            pages.clear();
+            resolved.clear();
+            new AfpPageReader().withHarfBuzz().withOpenTypeLanguage("arab","ARA")
+                    .read(new ByteArrayInputStream(out.toByteArray()),pages::add);
+            new AfpPageReader().withOpenTypeLanguage("arab","ARA").withFontLibrary(library).withHarfBuzz()
+                    .read(new ByteArrayInputStream(external.toByteArray()),resolved::add);
+            assertEquals(2,pages.getFirst().marks().size());
+            assertEquals(pages,resolved);
+        }
         assertEquals(2,page.marks().size());
         var first=assertInstanceOf(PageModel.Positioned.class,page.marks().getFirst());
         var second=assertInstanceOf(PageModel.Positioned.class,page.marks().getLast());
@@ -350,5 +360,50 @@ class UnicodeFontTest {
             truncated.accept(Arrays.copyOf(bytes,cut));
             assertThrows(IOException.class,truncated::finish);
         }
+    }
+
+    @Test void nativeShapingPreservesRunsAndPositions() throws IOException {
+        Assumptions.assumeTrue(Boolean.getBoolean("afp.test.harfBuzz"));
+        var library=FontLibrary.load(List.of(TTF,TTC),DocumentLimits.DEFAULT);
+        var fonts=new DataObjectFonts(DocumentLimits.DEFAULT.newBudget(),library,new OpenTypeLanguage(0,0,true));
+        var face=map(fonts,LATIN,0);
+        double separate=face.shape(utf("A"),0,4,null).glyph().advance()+face.shape(utf("V"),0,4,null).glyph().advance();
+        assertTrue(face.shape(utf("AV"),0,4,null).glyph().advance()<separate);
+        var plain=map(new DataObjectFonts(DocumentLimits.DEFAULT.newBudget(),library,
+                new OpenTypeLanguage(0,0,true,Map.of("kern",0,"liga",0))),LATIN,0);
+        assertEquals(separate,plain.shape(utf("AV"),0,4,null).glyph().advance(),0.001);
+        assertNotEquals(plain.shape(utf("ffi"),0,4,null),face.shape(utf("ffi"),0,4,null));
+        assertThrows(IllegalArgumentException.class,()->new AfpPageReader().withHarfBuzz(Map.of("bad",1)));
+        assertNotNull(map(fonts,LATIN,180).shape(utf("AV"),0,4,null).glyph().mask());
+        var arabic=face.shape(utf("سلام"),0,2,null);
+        assertTrue(arabic.rtl());
+        assertTrue(arabic.glyph().advance()>0);
+        assertNotNull(face.shape(utf("A سلام 123"),0,4,null).glyph().mask());
+        assertEquals(face.shape(utf("é"),0,4,null),face.shape(utf("e\u0301"),0,4,null));
+        assertNotNull(face.shape(utf("😀"),0,4,null).glyph().mask());
+        assertThrows(IOException.class,()->face.shape(utf("漢"),0,4,null));
+        var text=new PtocaTextInterpreter(null,1,1);
+        text.nativeFonts(Map.of(1,face),DocumentLimits.DEFAULT.newBudget());
+        text.selectFont(1);
+        text.absoluteInline(0);
+        text.absoluteBaseline(0);
+        var stream=new PtxStream(text);
+        stream.accept(uct("سل",0,5));
+        stream.accept(uct("ام",0,5));
+        stream.finish();
+        assertEquals(1,text.resolvedMarks().size());
+        assertEquals(arabic.glyph().mask(),assertInstanceOf(PageModel.Positioned.class,text.resolvedMarks().getFirst()).mark());
+        var down=map(fonts,CJK,270).shape(utf("漢、"),0,4,null);
+        var up=map(fonts,CJK,90).shape(utf("漢、"),0,4,null);
+        assertEquals(24,down.glyph().advance(),0.001);
+        assertEquals(down.glyph().advance(),up.glyph().advance(),0.001);
+        assertNotEquals(down.glyph().mask(),up.glyph().mask());
+        var variants=new HashSet<Object>();
+        for (String tag:List.of("JAN","ZHS")) {
+            var lang=new OpenTypeLanguage(OpenTypeLanguage.tag("hani"),OpenTypeLanguage.tag(tag),true);
+            var reader=new DataObjectFonts(DocumentLimits.DEFAULT.newBudget(),library,lang);
+            variants.add(map(reader,CJK,0).shape(utf("骨"),0,4,null).glyph().mask());
+        }
+        assertEquals(2,variants.size());
     }
 }

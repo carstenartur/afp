@@ -25,3 +25,7 @@ Neither fixture agreement nor a green CI run establishes general conformance, pi
 ## Rights and contributions
 
 The MIT license covers original project code. Dependencies, specification documents, input fonts and third-party samples retain their own terms. Keep specifications and font programs out of commits. Record source, edition, license and redistribution authority for any proposed external fixture. Prefer a generator plus expected assertions. Do not copy code from historical or incompatible implementations. Disclose material use of AI and explain how results were checked.
+
+## Optional native dependencies
+
+The optional UCT adapter calls the installed [HarfBuzz](https://github.com/harfbuzz/harfbuzz/blob/main/COPYING) library through JNA. The project selects the Apache License 2.0 option offered in JNA 5.17.0's META-INF/LICENSE. HarfBuzz distributes its own copyright and permission notices. The AFP JAR does not bundle JNA, system HarfBuzz, test fonts or reference documents. A distributor assembling a runtime must preserve the notices and check the terms of the exact binaries supplied. The project MIT notice applies to original AFP code.

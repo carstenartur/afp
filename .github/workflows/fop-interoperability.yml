@@ -19,7 +19,7 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - run: sudo apt-get update && sudo apt-get install -y fop poppler-utils fonts-liberation fonts-dejavu-core fonts-urw-base35 mupdf-tools librsvg2-bin python3-pil
+      - run: sudo apt-get update && sudo apt-get install -y fop poppler-utils fonts-liberation fonts-dejavu-core fonts-urw-base35 libharfbuzz0b mupdf-tools librsvg2-bin python3-pil
       - name: Resolve consistent FOP runtime for image generation
         run: |
           mkdir -p "$RUNNER_TEMP/fop-runtime"
@@ -52,7 +52,7 @@ jobs:
           for name in tt ot; do
             java -cp "$cp" org.apache.fop.cli.Main -c "$work/$name.xconf" -fo "$work/text.fo" -afp "$work/$name.afp"
           done
-          mvn -B surefire:test -Dtest=EmbeddedSfntTest,UnicodeFontTest#readsComplexTextThroughAfpPageReader -Dafp.sfnt="$work"
+          mvn -B surefire:test -Dafp.test.harfBuzz=true -Dtest=EmbeddedSfntTest,UnicodeFontTest#readsComplexTextThroughAfpPageReader -Dafp.sfnt="$work"
       - name: Inventory production rendering implementations
         run: find src/main/java -type f | sort | grep -Ei 'render|pdf|raster|image'
       - name: Generate reference documents

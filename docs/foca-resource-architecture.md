@@ -210,3 +210,19 @@ The identifier uses the MO:DCA content fingerprint and length with
 unspecified supplier and customer IDs. This protocol checksum does not
 authenticate fonts. See MO:DCA Reference 09, pp. 637–638 and PTOCA
 Reference 03, pp. 59–66.
+
+## HarfBuzz UCT engine
+
+[Enable native shaping](user-guide.md#shape-complex-unicode-text-with-harfbuzz) to use the font's GSUB, GPOS and GDEF behavior through HarfBuzz. This mode replaces the per-letter Java localization adapter for UCT. It can select language-specific shaping across a run, including supplementary characters. Java's default mode remains available without JNA.
+
+1. Decode and normalize according to UCT flags. Resolve the paragraph direction and obtain embedding levels from Java Bidi.
+2. Keep extended grapheme clusters together. Choose the first linked font covering each cluster. Group by physical member, embedding level and Unicode script. Common and inherited characters use adjacent context where possible.
+3. Reorder spans visually. Supply each span with the surrounding UTF-16 context, direction, script, matching language and feature settings. HarfBuzz selects the substitutions and positions. The font comes from the same sfnt bytes and collection index as Java's outline source.
+4. Read offsets and advances at 65,536 units per point. Invert the font Y axis for page geometry. Apply MDR orientation to the resulting outline. Angles 90 and 270 use top-to-bottom shaping with vertical metrics, including HarfBuzz defaults if a font omits vertical tables. Angle 180 rotates the horizontal result.
+5. Release buffers, fonts and private native copies before returning the resolved mark. No global font registration occurs.
+
+The 64 KiB UCT input limit still applies. A layout accepts at most 64 feature settings, 4,096 spans and 65,536 output glyphs. Fallback work and outline complexity are bounded. Native decoding also consumes memory outside the Java heap. Isolate untrusted input and keep the system library patched.
+
+The adapter targets monochrome outlines at the default variation instance. It does not expose variable axes, color layers, per-range features or application-specific line breaking. Script itemization is heuristic for ambiguous punctuation and mixed-script clusters. No claim is made for every OpenType feature in every font.
+
+References include the [HarfBuzz buffer interface](https://harfbuzz.github.io/harfbuzz-hb-buffer.html), [shaping functions](https://harfbuzz.github.io/harfbuzz-hb-shape.html) and [OpenType layout common tables](https://learn.microsoft.com/en-us/typography/opentype/spec/chapter2).
