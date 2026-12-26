@@ -70,4 +70,33 @@ class PortablePaintTest {
         });
         assertArrayEquals(new int[]{0xffff0000,0xffff7f7f,-1},RasterPage.render(page,3,1));
     }
+
+    @Test void reusedStripsPreserveTouchedSubpixelsAndNestedClips()throws IOException{
+        var page=page(8,7,c->{
+            for(int x=0;x<8;x+=4){
+                c.save();
+                c.transform(1,0,0,1,x,0);
+                c.clip(p->{p.move(0,0);p.line(4,0);p.line(2,7);p.close();},false);
+                c.graphic(p->{p.move(2.01,0);p.line(2.05,0);p.line(2.05,7);p.line(2.01,7);p.close();},
+                        false,0xff000000,null,null);
+                c.restore();
+            }
+        });
+        String all=RasterPage.rgba(page,8,7);
+        assertNotEquals(255,all.charAt(8));
+        assertEquals(255,all.charAt(12));
+        var reader=new RasterPage.BandReader(page,8,7,3);
+        assertEquals(all,reader.read(0,3)+reader.read(3,3)+reader.read(6,1));
+        assertEquals(all.substring(0,96),reader.read(0,3));
+        assertThrows(IllegalArgumentException.class,()->reader.read(0,4));
+        assertThrows(IllegalArgumentException.class,()->reader.read(6,2));
+    }
+
+    @Test void offBandCubicKeepsWindingAcrossStrip()throws IOException{
+        var page=page(8,8,c->c.graphic(p->{
+            p.move(-1,-1);p.curve(2,-80,5,-80,9,-1);
+            p.line(9,9);p.line(-1,9);p.close();
+        },false,0xff123456,null,null));
+        for(int pixel:RasterPage.render(page,8,8))assertEquals(0xff123456,pixel);
+    }
 }

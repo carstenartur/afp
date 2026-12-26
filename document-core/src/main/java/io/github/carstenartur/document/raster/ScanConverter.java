@@ -20,6 +20,26 @@ public class ScanConverter {
     private int[] data;
     // Each bit represents one of 16 samples. Union stroke pieces before blending.
     short[] collect,clip;
+    boolean conservative;
+
+    // Project every edge onto the quarter-pixel rows it actually crosses.
+    // Union the boundary with the interior before applying the clip or blending.
+    private void boundary(int n,int first,int end){
+        for(int i=0;i<n;i++){
+            int j=previous[i],a=y[i]<y[j]?i:j,b=a==i?j:i;
+            int lo=Math.max(Math.max(first*4,qt),(int)Math.floor(4*y[a]));
+            int hi=Math.min(Math.min(end*4,qb),(int)Math.ceil(4*y[b]));
+            if(hi<=lo || y[b]==y[a])continue;
+            double slope=(x[b]-x[a])/(y[b]-y[a]);
+            for(int q=lo;q<hi;q++){
+                double u=q*.25<=y[a]?x[a]:x[a]+slope*(q*.25-y[a]);
+                double v=(q+1)*.25>=y[b]?x[b]:x[a]+slope*((q+1)*.25-y[a]);
+                int left=Math.max(ql,(int)Math.floor(4*Math.min(u,v)));
+                int right=Math.min(qr,(int)Math.ceil(4*Math.max(u,v)));
+                if(left<right)samples(q>>2,q&3,left,right);
+            }
+        }
+    }
     int firstTouched,lastTouched;
     long samplesLeft;
     int ql,qt,qr=Integer.MAX_VALUE,qb=Integer.MAX_VALUE;
@@ -184,7 +204,9 @@ public class ScanConverter {
     // approximation just because the depth or vertex budget is exhausted.
     private int cubic(int n,double ax,double ay,double bx,double by,double cx,double cy,double dx,double dy,int depth){
         if(n>=x.length && !grow())return -1;
-        if(Math.max(distance(ax,ay,dx,dy,bx,by),distance(ax,ay,dx,dy,cx,cy))<=1.0/256){
+        if((!allowFallback && (Math.max(Math.max(ay,by),Math.max(cy,dy))<window.top ||
+                Math.min(Math.min(ay,by),Math.min(cy,dy))>window.bottom)) ||
+                Math.max(distance(ax,ay,dx,dy,bx,by),distance(ax,ay,dx,dy,cx,cy))<=1.0/256){
             x[n]=dx;y[n]=dy;previous[n]=n-1;
             return n+1;
         }
@@ -271,6 +293,7 @@ public class ScanConverter {
             coverage=new int[width];
             data=buffer.get();
         }
+        if(conservative && collect!=null)boundary(n,first,end);
         boolean sweep=!sampled&&n>=12&&(end-first>=8 || n>512);
         if(sweep)sortEdges(n);
         for(int row=first;row<end;row++){

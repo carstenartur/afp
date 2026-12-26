@@ -14,7 +14,16 @@ class Export600 {
         long start=System.nanoTime();
         var pages=new ArrayList<Page>();
         try(var stream=Files.newInputStream(Path.of(args[0]))){
-            if(args.length==2)new AfpPageReader().read(stream,p->pages.add(new DocumentPage(p)));
+            if(args.length==2 || args.length==3){
+                var selected=args.length==3?Set.of(args[2].split(",")):Set.of();
+                int[] index={0};
+                var limits=new io.github.carstenartur.afp.model.DocumentLimits(100_000_000L,64_000_000L,
+                        Integer.getInteger("benchmark.outlineSegments",1_000_000));
+                new AfpPageReader(limits).read(stream,p->{
+                    int number=++index[0];
+                    pages.add(selected.isEmpty() || selected.contains(Integer.toString(number))?new DocumentPage(p):null);
+                });
+            }
             else pages.add(new PostScriptPage(new Interpreter(1_000_000).renderFirstPageStreaming(stream),
                     Integer.parseInt(args[2])*.12,Integer.parseInt(args[3])*.12));
         }
@@ -22,6 +31,7 @@ class Export600 {
         int n=0;
         for(var page:pages){
             n++;
+            if(page==null)continue;
             int w=(int)Math.round(page.width()/.12),h=(int)Math.round(page.height()/.12);
             var encoder=new RasterExport(w,h,128,(data,x,y)->Jpeg.image(data,x,y,4000000)
                     .getRGB(0,0,x,y,null,0,x),null);

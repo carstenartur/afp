@@ -101,6 +101,11 @@ public interface Page {
 
         void path(Shape shape, boolean evenOdd, Integer fill, Integer ink, Stroke stroke);
 
+        /** Include partially covered subpixels for graphic contours on print previews. */
+        default void graphic(Shape shape, boolean evenOdd, Integer fill, Integer ink, Stroke stroke){
+            path(shape,evenOdd,fill,ink,stroke);
+        }
+
         /** Optional memoization of an immutable filled shape by identity. */
         default void symbol(Object key, int cost, Shape shape, boolean evenOdd, int fill)
                 throws IOException {

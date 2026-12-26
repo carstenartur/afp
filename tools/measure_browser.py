@@ -20,6 +20,8 @@ parser.add_argument('document', type=Path)
 parser.add_argument('width', type=int)
 parser.add_argument('height', type=int)
 parser.add_argument('output', type=Path)
+parser.add_argument('--pages', type=int, nargs='+', help='one-based AFP pages')
+parser.add_argument('--rows', type=int, default=128)
 args = parser.parse_args()
 args.output.mkdir(parents=True, exist_ok=False)
 
@@ -60,7 +62,7 @@ with TemporaryDirectory() as root, sync_playwright() as pw:
             page = browser.new_page()
             page.on('console', lambda message: print(message.text, flush=True))
             page.goto('http://127.0.0.1:%d/probe.html' % server.server_port)
-            page.evaluate("""async ([project,runtime,w,h])=>{
+            page.evaluate("""async ([project,runtime,w,h,selected,rows])=>{
                 const input=await (await fetch('/input')).blob()
                 let count=1,encode
                 if(project==='afp'){
@@ -68,7 +70,7 @@ with TemporaryDirectory() as root, sync_playwright() as pw:
                     const doc=await openAfp(input,{runtime})
                     if(doc.runtime!==runtime)throw Error('Incorrect runtime')
                     count=doc.pageCount
-                    encode=(i,fmt)=>doc.rasterFile(i,w,h,fmt,128)
+                    encode=(i,fmt)=>doc.rasterFile(i,w,h,fmt,rows)
                 }else{
                     let mod
                     if(runtime==='js')mod=await import('./postscript.js')
@@ -81,7 +83,7 @@ with TemporaryDirectory() as root, sync_playwright() as pw:
                     for(let i=0;i<bytes.length;i+=8192)src+=String.fromCharCode(...bytes.subarray(i,i+8192))
                     encode=(i,fmt)=>{
                         const parts=[]
-                        mod.exportRaster(src,1000000,w*.12,h*.12,w,h,128,fmt==='pdf',s=>{
+                        mod.exportRaster(src,1000000,w*.12,h*.12,w,h,rows,fmt==='pdf',s=>{
                             const part=new Uint8Array(s.length)
                             for(let j=0;j<s.length;j++)part[j]=s.charCodeAt(j)
                             parts.push(part)
@@ -89,12 +91,14 @@ with TemporaryDirectory() as root, sync_playwright() as pw:
                         return new Blob(parts)
                     }
                 }
-                for(let i=1;i<=count;i++)for(const type of ['png','pdf']){
+                const pages=selected??Array.from({length:count},(_,i)=>i+1)
+                if(pages.some(i=>i<1||i>count))throw Error('Invalid page selection')
+                for(const i of pages)for(const type of ['png','pdf']){
                     const t=performance.now(),blob=await encode(i,type)
                     console.log(project,runtime,i,type,performance.now()-t,blob.size)
                     const response=await fetch('/'+i+'.'+type,{method:'POST',body:blob})
                     if(!response.ok)throw Error('Transfer failed')
                 }
-            }""", [args.project, args.runtime, args.width, args.height])
+            }""", [args.project, args.runtime, args.width, args.height, args.pages, args.rows])
         browser.close()
         server.shutdown()

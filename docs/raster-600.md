@@ -115,3 +115,54 @@ with the Wasm worker. Independent xAFP text-mask IoU was 0.90478 on start
 and 0.92558 on ende. Geometry, rules, text runs and Data Matrix payloads
 passed the external overlay checks. These are separate from the 600 dpi
 export timings and do not establish printer fidelity.
+
+## Expanded 600 dpi export check
+
+Use the same 128-row export strips, memory sampler and input dimensions as
+above. Run the jobs serially, with a new JVM or Chromium per document and
+engine. The Java tool accepts a third argument for AFP, a comma-separated
+list of one-based page numbers. The browser tool takes `--pages 1 68 136`.
+For the two long AFP files, pass `-Dbenchmark.outlineSegments=8000000` to
+the Java probe. Reading the complete document exceeds the default cumulative
+one-million-segment budget. The browser indexes the files and interprets
+selected pages. Product defaults are unchanged. Java parsing is timed
+separately. Browser PNG includes first rendering, and PDF reuses the page.
+
+| AFP source | Pages | Pixel dimensions |
+| --- | --- | --- |
+| fillet.AFP | 1–5 | 5100 × 6600 |
+| _provini.afp | 1, 68, 136 | 4800 × 6000 |
+| _provini (1).afp | 1, 77, 152 | 4960 × 7015 |
+
+For the PostScript exports use zero-based manifest indices 0, 3, 5, 17,
+169, 317 and 407. All have zero origin. The export path uses one million
+interpreter operations. Compare RGB bytes from the PNG and decompressed
+PDF image before comparing to the Ghostscript RGB references. AFP uses
+a 600 dpi MuPDF rendering of the Java vector PDF. Limit the comparison
+to the export dimensions when floating-point PDF extents produce an extra
+edge pixel. This comparison shares the parser. It is not a printer proof.
+
+For side-by-side photographs, a two-entry identity cache reuses decoded
+ARGB rasters across bands. It holds up to 24 MiB of sample data and
+replaces entries when dimensions change. The browser export path uses the
+decoder array directly, releases the temporary JPEG canvas and reuses a
+64 KiB output buffer after the worker copies each chunk into a Blob.
+
+| Input group | Engine | Median PNG ms | Median raster PDF ms | Highest process-tree PSS MiB | Mean RGB MAE / 255 levels |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 11 AFP pages | Java | 578.8 | 439.4 | 139.2 | 0.26708 |
+| 11 AFP pages | Chromium JS | 2729.2 | 2628.8 | 307.0 | 0.26683 |
+| 11 AFP pages | Chromium Wasm | 975.4 | 891.4 | 361.4 | 0.26683 |
+| 7 EPS pages | Java | 115.7 | 121.0 | 66.5 | 0.54155 |
+| 7 EPS pages | Chromium JS | 427.3 | 275.8 | 186.0 | 0.54155 |
+| 7 EPS pages | Chromium Wasm | 98.3 | 61.7 | 189.6 | 0.54155 |
+
+All 54 PNG and raster PDF pairs contained identical RGB data. Both browser
+runtimes agreed pixel for pixel on all 18 pages. The Java output matched
+exactly on EPS and differed by at most 0.00804 mean levels per AFP page.
+On fillet.AFP alone the JS and Wasm PSS peaks fell from 374.4 and 340.8
+to 304.0 and 322.0 MiB. On EPS index 0 the same peaks rose from 184.2
+and 184.9 to 185.6 and 189.6 MiB. These are single runs. In paired local
+Java checks, PNG time for pages 68 and 136 of _provini.afp dropped from
+9464/9732 ms to 987/716 ms with the second JPEG slot. The encoded files
+were byte-identical across those checks.

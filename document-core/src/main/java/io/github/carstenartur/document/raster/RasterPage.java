@@ -54,7 +54,7 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
         return out;
     }
     private final short[][] clips=new short[65][];
-    private short[] strokeMask;
+    private short[] strokeMask,spareClip;
     private final double[] strokeVertices=new double[1024];
     private long maskBytes;
 
@@ -140,16 +140,43 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
         target.decoder=decoder;
         target.painter=painter;
         target.replay(page,fullHeight,top,rows);
-        int[] pixels=target.pixels;
-        byte[] bytes=new byte[pixels.length*4];
+        return target.rgbaString(new byte[target.pixels.length*4],rows);
+    }
+
+    /** One page, one reusable strip. Discard the reader if replay fails. */
+    public static final class BandReader {
+        private final Page page;
+        private final RasterPage target;
+        private final int height;
+        private final byte[] bytes;
+        public BandReader(Page page,int width,int height,int rows){
+            checkBand(width,height,0,rows);
+            this.page=page;
+            this.height=height;
+            target=new RasterPage(page,width,rows);
+            bytes=new byte[target.pixels.length*4];
+        }
+        public boolean fits(int columns,int lines,int rows){
+            return columns==target.width && lines==height && rows<=target.height;
+        }
+        public String read(int top,int rows) throws IOException {
+            checkBand(target.width,height,top,rows);
+            if(rows>target.height)throw new IllegalArgumentException("Strip too large");
+            target.replay(page,height,top,rows);
+            return target.rgbaString(bytes,rows);
+        }
+    }
+
+    private String rgbaString(byte[] bytes,int rows){
         int i=0;
-        for(int p:pixels) {
+        for(int j=0;j<width*rows;j++) {
+            int p=pixels[j];
             bytes[i++]=(byte)(p>>>16);
             bytes[i++]=(byte)(p>>>8);
             bytes[i++]=(byte)p;
             bytes[i++]=(byte)255;
         }
-        return new String(bytes,java.nio.charset.StandardCharsets.ISO_8859_1);
+        return new String(bytes,0,i,java.nio.charset.StandardCharsets.ISO_8859_1);
     }
 
     @Override public void save() {
@@ -165,7 +192,10 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
         paints[stack.size()]=null;
         short[] previous=clips[stack.size()];
         clips[stack.size()]=null;
-        if(scan.clip!=null && previous!=scan.clip)maskBytes-=2L*pixels.length;
+        if(scan.clip!=null && previous!=scan.clip){
+            maskBytes-=2L*pixels.length;
+            spareClip=scan.clip;
+        }
         scan.clip=previous;
         bounds();
     }
@@ -268,18 +298,24 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
         m=new State(m.a,m.b,m.c,m.d,m.e,m.f,l>>2,t>>2,(r+3)>>2,(b+3)>>2,l,t,r,b);
         bounds();
         if(m.left>=m.right || m.top>=m.bottom)return;
-        spend(pixels.length);
+        spend((long)(m.right-m.left)*(m.bottom-m.top)+count);
         if(maskBytes+2L*pixels.length>32_000_000)throw new IllegalArgumentException("Clip memory limit");
-        short[] mask=new short[pixels.length];
+        short[] mask=spareClip;
+        spareClip=null;
+        if(mask==null)mask=new short[pixels.length];
+        else for(int row=m.top;row<m.bottom;row++)
+            Arrays.fill(mask,row*width+m.left,row*width+m.right,(short)0);
         scan.collect=mask;
         try {
             if(!scan.fill(this,evenOdd,0))throw new UnsupportedOperationException("Complex clip limit");
         } finally { scan.collect=null; }
         if(scan.clip!=null){
-            for(int i=0;i<mask.length;i++)mask[i]&=scan.clip[i];
+            for(int row=m.top;row<m.bottom;row++)
+                for(int i=row*width+m.left;i<row*width+m.right;i++)mask[i]&=scan.clip[i];
         }
         if(scan.clip==null || stack.size()>0 && clips[stack.size()-1]==scan.clip)
             maskBytes+=2L*pixels.length;
+        else spareClip=scan.clip;
         scan.clip=mask;
     }
 
@@ -302,6 +338,12 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
         if((remaining-=work)<0) throw new IllegalArgumentException("Raster work limit");
     }
 
+    @Override public void graphic(Page.Shape shape,boolean evenOdd,Integer fill,Integer ink,Page.Stroke stroke){
+        scan.conservative=true;
+        try { path(shape,evenOdd,fill,ink,stroke); }
+        finally { scan.conservative=false; }
+    }
+
     @Override public void path(Page.Shape shape,boolean evenOdd,Integer fill,Integer ink,Page.Stroke stroke){
         if(m.left>=m.right || m.top>=m.bottom)return;
         trace(shape);
@@ -317,7 +359,7 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
         double areaWidth=Math.max(0,Math.min(m.right,x1+1)-Math.max(m.left,x0-1));
         double areaHeight=Math.max(0,Math.min(m.bottom,y1+1)-Math.max(m.top,y0-1));
         spend((long)(areaWidth*areaHeight)+count);
-        if(paint==null && fill!=null && fill>>>24==255){
+        if(!scan.conservative && paint==null && fill!=null && fill>>>24==255){
             if(!scan.fill(this,evenOdd,fill))throw new UnsupportedOperationException("Unsupported portable fill");
         }else if(fill!=null){
             beginMask();
@@ -491,8 +533,10 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
         }
     }
 
-    private Object lastKey;
-    private int[] decoded;
+    // Retain at most two interleaved photographs, capped at 24 MiB in total.
+    private Object lastKey,otherKey;
+    private int[] decoded,other;
+    private int lastWidth,otherWidth;
     @Override public void jpeg(Object key,int w,int h,Supplier<byte[]> source) throws IOException {
         if(m.e+Math.max(0,m.a*w)+Math.max(0,m.c*h)<=m.left ||
                 m.e+Math.min(0,m.a*w)+Math.min(0,m.c*h)>=m.right ||
@@ -501,9 +545,18 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
         if(decoder==null)throw new UnsupportedOperationException("JPEG decoder required");
         if(w<=0 || h<=0 || (long)w*h>4_000_000)throw new IOException("JPEG raster limit");
         spend((long)w*h);
-        if(key==null || key!=lastKey || decoded==null){
-            decoded=decoder.decode(source.get(),w,h);
+        if(key==null || key!=lastKey || lastWidth!=w || decoded==null || decoded.length!=w*h){
+            int[] hit=key!=null && key==otherKey && otherWidth==w && other!=null &&
+                    other.length==w*h ? other : null;
+            boolean keep=lastKey!=null && decoded!=null && decoded.length+w*h<=6*1024*1024;
+            other=keep?decoded:null;
+            otherKey=keep?lastKey:null;
+            otherWidth=lastWidth;
+            decoded=null;
+            lastKey=null;
+            decoded=hit!=null?hit:decoder.decode(source.get(),w,h);
             lastKey=key;
+            lastWidth=w;
         }
         int[] data=decoded;
         save();

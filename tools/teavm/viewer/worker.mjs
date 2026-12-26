@@ -75,18 +75,20 @@ function checkFrame(bytes, width, height) {
 }
 
 async function jpeg(bytes, width, height, done) {
-  let bitmap, result = null
+  let bitmap, canvas, result = null
   try {
     checkFrame(bytes, width, height)
     bitmap = await createImageBitmap(new Blob([bytes], {type:'image/jpeg'}))
     if (bitmap.width !== width || bitmap.height !== height) throw new Error('Unexpected image dimensions')
-    const ctx = new OffscreenCanvas(width, height).getContext('2d')
+    canvas = new OffscreenCanvas(width, height)
+    const ctx = canvas.getContext('2d')
     ctx.drawImage(bitmap, 0, 0)
     result = new Uint8Array(ctx.getImageData(0, 0, width, height).data.buffer)
   } catch {
     // The Java codec reports the error through the same channel as other IOCA failures.
   } finally {
     bitmap?.close()
+    if (canvas) canvas.width = 0
     queueMicrotask(() => done(result))
   }
 }

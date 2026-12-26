@@ -50,7 +50,7 @@ public class Preview {
         decoder.decode(data,width,height,result::complete);
     }
 
-    private static RasterPixels jpeg(byte[] bytes,int width,int height,int max) throws IOException {
+    private static int[] jpeg(byte[] bytes,int width,int height,int max) throws IOException {
         if (bytes.length<4 || (bytes[0]&255)!=255 || (bytes[1]&255)!=216 || (long)width*height>max)
             throw new IOException("Invalid JPEG input");
         var input=new Uint8Array(bytes.length);
@@ -59,7 +59,7 @@ public class Preview {
         if (pixels==null || pixels.getLength()!=4*width*height) throw new IOException("Invalid JPEG data or dimensions");
         var rgb=new int[width*height];
         for (int i=0;i<rgb.length;i++) rgb[i]=0xff000000|(pixels.get(4*i)<<16)|(pixels.get(4*i+1)<<8)|pixels.get(4*i+2);
-        return new RasterPixels(width,height,rgb);
+        return rgb;
     }
 
     @JSExport public static void openDocument(Slice source,int count,ResourceSlice resources,Register register,Measure measure,Jpeg jpeg,Direction direction,Glyph painter,Vertical vertical,Photo share,Reply callback) {
@@ -126,7 +126,7 @@ public class Preview {
             try {
                 var page=prepare(number,codePage,partners,normalWidth,rounded);
                 callback.done(null,RasterPage.rgbaBand(page,width,fullHeight,top,height,
-                        (bytes,w,h)->jpeg(bytes,w,h,4_000_000).argb(),textPainter(text)));
+                        (bytes,w,h)->jpeg(bytes,w,h,4_000_000),textPainter(text)));
             } catch(UnsupportedOperationException unsupported) {
                 callback.done("Unsupported raster: "+message(unsupported),null);
             } catch(Exception e){ callback.done(message(e),null); }
@@ -157,8 +157,8 @@ public class Preview {
                     }
                     @Override public void flush(){
                         if(used==0)return;
+                        // Both worker sinks synchronously copy into an immutable Blob.
                         chunk.add(slice(buffer,used));
-                        buffer=new Uint8Array(65536);
                         used=0;
                     }
                 };
@@ -171,7 +171,7 @@ public class Preview {
             try {
                 var page=prepare(number,codePage,partners,normalWidth,rounded);
                 var encoder=new io.github.carstenartur.document.pdf.RasterExport(width,height,rows,
-                        (bytes,w,h)->jpeg(bytes,w,h,4_000_000).argb(),textPainter(text));
+                        (bytes,w,h)->jpeg(bytes,w,h,4_000_000),textPainter(text));
                 if(pdf)encoder.pdf(page,chunks(chunk));
                 else encoder.png(page,chunks(chunk));
                 reply.done(null,"");
@@ -277,7 +277,7 @@ public class Preview {
             @Override public double measure(String alias,double size,String run) {
                 return alias.startsWith("Vertical")?vertical(alias.substring(8),size,run):measure.width(alias,size,run);
             }
-        },Preview::jpeg,library);
+        },(data,w,h,max)->new RasterPixels(w,h,jpeg(data,w,h,max)),library);
         return index.count();
     }
 

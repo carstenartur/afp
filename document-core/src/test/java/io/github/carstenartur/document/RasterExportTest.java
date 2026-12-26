@@ -64,4 +64,32 @@ class RasterExportTest {
         },null,(y,n,pixels)->assertEquals(0xff808080,pixels[0]));
         assertEquals(1,calls[0]);
     }
+
+    @Test void adjacentPhotosDecodeOnceEachAcrossBands()throws IOException{
+        var page=new Page(){
+            public double width(){return 2;}
+            public double height(){return 4;}
+            private final Object[] keys={new Object(),new Object()};
+            public void replay(Canvas c)throws IOException{
+                for(int x=0;x<2;x++){
+                    int slot=x;
+                    c.save();
+                    c.transform(1,0,0,1,x,0);
+                    c.jpeg(keys[x],1,4,()->new byte[]{(byte)slot});
+                    c.restore();
+                }
+            }
+        };
+        int[] calls={0};
+        RasterPage.renderBands(page,2,4,1,(bytes,w,h)->{
+            calls[0]++;
+            int[] data=new int[w*h];
+            java.util.Arrays.fill(data,0xff000000|bytes[0]);
+            return data;
+        },null,(y,n,pixels)->{
+            assertEquals(0xff000000,pixels[0]);
+            assertEquals(0xff000001,pixels[1]);
+        });
+        assertEquals(2,calls[0]);
+    }
 }
