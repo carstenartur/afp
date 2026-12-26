@@ -11,16 +11,22 @@ import io.github.carstenartur.afp.model.DocumentBudget;
 final class DataObjectFonts {
     private static final byte[] FONT_OID=HexFormat.of().parseHex("06072b120004010133");
     private static final byte[] COLLECTION_OID=HexFormat.of().parseHex("06072b120004010135");
-    record Member(Font font,VerticalMetrics metrics,List<String> links) {}
+    record Member(Font font,VerticalMetrics metrics,List<String> links,String oid,boolean collection) {}
     private final Map<String,Member> fonts=new HashMap<>();
     private final DocumentBudget budget;
     private final FontLibrary library;
+    private final OpenTypeLanguage language;
     private Reference resource;
     private String container;
     private ByteArrayOutputStream bytes;
 
     DataObjectFonts(DocumentBudget budget) { this(budget,FontLibrary.EMPTY); }
-    DataObjectFonts(DocumentBudget budget,FontLibrary library) { this.budget=budget; this.library=library; }
+    DataObjectFonts(DocumentBudget budget,FontLibrary library) { this(budget,library,OpenTypeLanguage.DEFAULT); }
+    DataObjectFonts(DocumentBudget budget,FontLibrary library,OpenTypeLanguage language) {
+        this.budget=budget;
+        this.library=library;
+        this.language=language;
+    }
     private Member resolve(String name) {
         var inline=fonts.get(FontLibrary.key(name));
         return inline==null ? library.find(name) : inline;
@@ -135,7 +141,7 @@ final class DataObjectFonts {
             String name=entry.getKey();
             var source=resource.collection() ? decoded.find(name) : decoded.single();
             if (source==null) throw new UnresolvedFontException(name);
-            var member=new Member(source.font(),source.metrics(),List.copyOf(entry.getValue()));
+            var member=new Member(source.font(),source.metrics(),List.copyOf(entry.getValue()),source.oid(),source.collection());
             if (fonts.putIfAbsent(FontLibrary.key(name),member)!=null)
                 throw new IOException("Duplicate font: "+name);
         }
@@ -159,7 +165,7 @@ final class DataObjectFonts {
                 if (linked==null) throw new UnresolvedFontException(link);
                 chain.add(linked);
             }
-            selected.put(ref.id(),new UnicodeFace(chain,ref.size()/20f,ref.rotation(),budget));
+            selected.put(ref.id(),new UnicodeFace(chain,ref.size()/20f,ref.rotation(),budget,language));
             p+=n;
         }
     }

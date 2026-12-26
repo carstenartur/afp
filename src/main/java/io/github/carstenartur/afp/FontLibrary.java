@@ -46,11 +46,12 @@ public final class FontLibrary {
             if (count<1 || count>256 || count>(data.length-12)/4) throw new IOException("Invalid collection");
         } else if (tag!=0x00010000 && tag!=0x4f54544f) throw new IOException("Unsupported font format");
         try {
+            String oid=FontObjectId.of(data);
             var fonts=Font.createFonts(new ByteArrayInputStream(data));
             var index=new HashMap<String,DataObjectFonts.Member>();
             for (int i=0;i<fonts.length;i++) {
                 var tables=VerticalMetrics.read(data,i);
-                var member=new DataObjectFonts.Member(fonts[i],tables,List.of());
+                var member=new DataObjectFonts.Member(fonts[i],tables,List.of(),oid,tag==0x74746366);
                 var names=new HashSet<>(tables.names());
                 names.add(fonts[i].getFontName(Locale.ENGLISH));
                 for (String name:names) {

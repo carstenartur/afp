@@ -32,7 +32,13 @@ final class VerticalMetrics {
         return Set.copyOf(result);
     }
 
+    private final ByteBuffer gsub;
     private final VerticalSubstitution substitutions;
+    void substitute(int[] ids,OpenTypeLanguage language,boolean vertical) throws IOException {
+        if (language.language()!=0)
+            new VerticalSubstitution(gsub,language.script(),language.language(),vertical).apply(ids,glyphs);
+        else if (vertical) substitutions.apply(ids,glyphs);
+    }
     int verticalGlyph(int id) throws IOException { return substitutions.apply(id,glyphs); }
     private final int units,count,glyphs;
 
@@ -61,7 +67,8 @@ final class VerticalMetrics {
         units=u16(tables.get("head"),18);
         glyphs=u16(tables.get("maxp"),4);
         names=fullNames(tables.get("name"));
-        substitutions=new VerticalSubstitution(tables.get("GSUB"));
+        gsub=tables.get("GSUB");
+        substitutions=new VerticalSubstitution(gsub);
         metrics=tables.get("vmtx");
         origins=tables.get("VORG");
         var header=tables.get("vhea");

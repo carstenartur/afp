@@ -18,7 +18,11 @@ final class ExternalImageResources {
     private ImageObjectReader reader;
     private PageModel.Image resolved;
 
-    ExternalImageResources(DocumentBudget budget,FontLibrary library) { this.budget=budget; fonts=new InlineFonts(budget); objects=new DataObjectFonts(budget,library); }
+    ExternalImageResources(DocumentBudget budget,FontLibrary library,OpenTypeLanguage language) {
+        this.budget=budget;
+        fonts=new InlineFonts(budget);
+        objects=new DataObjectFonts(budget,library,language);
+    }
     boolean active() { return group!=null; }
 
     void field(StructuredField field) throws IOException {
