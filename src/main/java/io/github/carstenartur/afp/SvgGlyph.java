@@ -16,19 +16,21 @@ final class SvgGlyph {
         int rsvg_handle_render_layer(Pointer handle,Pointer cr,String id,double[] viewport,Pointer error);
     }
     private interface GObject extends Library { void g_object_unref(Pointer object); }
+    // GLib keeps RsvgHandle registered across calls. Keep the JNA proxies strongly
+    // reachable so a GC between glyphs cannot unload and re-register librsvg.
+    private static final Rsvg SVG=Native.load("rsvg-2",Rsvg.class);
+    private static final GObject OBJECTS=Native.load("gobject-2.0",GObject.class);
     private SvgGlyph() {}
 
     static PageModel.Image render(byte[] payload,Pointer face,int palette,int glyph,double x,double y,double em,int units,DocumentBudget budget)
             throws IOException {
         byte[] bytes=GlyphInput.validate(payload,budget,i->HarfBuzzPaint.paletteColor(face,palette,i));
-        var svg=Native.load("rsvg-2",Rsvg.class);
-        var objects=Native.load("gobject-2.0",GObject.class);
-        var handle=svg.rsvg_handle_new_from_data(bytes,new com.sun.jna.NativeLong(bytes.length),null);
+        var handle=SVG.rsvg_handle_new_from_data(bytes,new com.sun.jna.NativeLong(bytes.length),null);
         if (handle==null) throw new IOException("Invalid SVG glyph document");
         try {
             String id="#glyph"+glyph;
             double[] viewport={0,0,units,units},ink=new double[4],logical=new double[4];
-            if (svg.rsvg_handle_get_geometry_for_layer(handle,id,viewport,ink,logical,null)==0)
+            if (SVG.rsvg_handle_get_geometry_for_layer(handle,id,viewport,ink,logical,null)==0)
                 throw new IOException("Missing SVG glyph "+id);
             // librsvg includes image extents only in the logical rectangle.
             for (int i=0;i<2;i++) {
@@ -45,9 +47,9 @@ final class SvgGlyph {
                 source=source.replaceFirst("^\\uFEFF?(?:<\\?xml[^?]*\\?>)?","");
                 byte[] wrapped=("<svg xmlns='http://www.w3.org/2000/svg'><g transform='translate("
                         +(-ink[0])+" "+(-ink[1])+")'>"+source+"</g></svg>").getBytes(StandardCharsets.UTF_8);
-                var translated=svg.rsvg_handle_new_from_data(wrapped,new com.sun.jna.NativeLong(wrapped.length),null);
+                var translated=SVG.rsvg_handle_new_from_data(wrapped,new com.sun.jna.NativeLong(wrapped.length),null);
                 if (translated==null) throw new IOException("Invalid SVG glyph viewport");
-                objects.g_object_unref(handle);
+                OBJECTS.g_object_unref(handle);
                 handle=translated;
             } else {
                 viewport[0]=-ink[0];
@@ -57,15 +59,15 @@ final class SvgGlyph {
             double scale=em/units,width=ink[2]*scale,height=ink[3]*scale;
             try (var canvas=new GlyphCanvas(width,height,budget)) {
                 canvas.transform(0,0,scale,scale);
-                if (svg.rsvg_handle_render_layer(handle,canvas.cr,id,viewport,null)==0)
+                if (SVG.rsvg_handle_render_layer(handle,canvas.cr,id,viewport,null)==0)
                     throw new IOException("Cannot render SVG glyph "+id);
                 var vector=GlyphVectorOutput.capture(canvas.w,canvas.h,cr->{
                     GlyphCanvas.C.cairo_scale(cr,canvas.w/ink[2],canvas.h/ink[3]);
-                    if (svg.rsvg_handle_render_layer(layer,cr,id,viewport,null)==0)
+                    if (SVG.rsvg_handle_render_layer(layer,cr,id,viewport,null)==0)
                         throw new IOException("Cannot export SVG glyph "+id);
                 });
                 return GlyphVectorOutput.attach(canvas.image(x+ink[0]*scale,y+ink[1]*scale,width,height),vector,budget);
             }
-        } finally { objects.g_object_unref(handle); }
+        } finally { OBJECTS.g_object_unref(handle); }
     }
 }
