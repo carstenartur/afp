@@ -102,10 +102,40 @@ a page-local identifier and size in twentieths of a point. The reader
 uses Java's physical font API for UTF-16BE TRN code points, horizontal
 advances and contours. It never registers the font globally. See
 *Using OpenType Fonts in an AFP System*, font referencing and mapping.
-Collections, linked fonts, nonzero MDR character rotation, vertical
-metrics, shaping and complex-text control sequences remain outside this
-profile. The FOP interoperability job generates two temporary documents
-and deletes them before uploading the separate reference corpus.
+
+### Collections, linked fonts and vertical writing
+
+The BRS parser distinguishes single fonts (OID suffix 51) from collections
+(53). A collection contains up to 256 members. FQN 6E identifies a member
+by its English full name. FQN 7E adds a direct link to the preceding base
+font. Resource lookup occurs at MDR time, allowing forward references.
+Each code point uses the first covering physical font, base first, in BRS
+order. Duplicate base names, missing direct links and missing characters
+are errors. External resource libraries, localized aliases and recursive
+link traversal are outside this subset. See MO:DCA Reference 09, BRS,
+pp. 160–161.
+
+TRN supports MDR rotations 0, 90, 180 and 270 degrees. Vertical placement
+uses vhea/vmtx advances, including shared advance entries. VORG supplies
+the default origin and glyph overrides when present. Otherwise the top
+bearing and outline bounds locate the origin. Missing vertical metrics
+are rejected. Vertical GSUB substitutions are not applied.
+
+### Unicode complex text
+
+Standalone UCT version 1 within a single PTX consumes exactly CTLNGTH
+bytes. For horizontal zero-degree Unicode fonts, NFC normalization and
+Java TextLayout provide bidirectional layout and shaping. Supported
+BIDICT values are 02, 04, 05 and 12 with GLYPHCT 01 (hex). Disabling
+both controls with 20 uses TRN. The reader supports paragraph reset,
+cursor preservation and alternate RTL positions. Other modes, GLC
+chains and shaping across control sequences are unsupported. See PTOCA
+Reference 03, UCT, pp. 114–119.
+
+CI uses system Noto Sans CJK and DejaVu Sans with generated resource
+fields. A separate test inserts UCT into a FOP-generated document.
+The FOP job deletes temporary documents before uploading the separate
+reference corpus. No font files are included in this repository.
 
 FontBox is a separate Apache-2.0 Maven dependency. Preserve its LICENSE
 and NOTICE when redistributing it. Java CI uses the system package

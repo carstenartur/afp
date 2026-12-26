@@ -34,6 +34,9 @@ public final class PtocaReader {
         default void rule(boolean inline, int length, double width) throws IOException {
             throw new IOException("Rule drawing unsupported by listener");
         }
+        default void complexText(int flags,int bidi,int glyphs,int alternate,byte[] data) throws IOException {
+            throw new IOException("Unicode complex text unsupported by listener");
+        }
         default void transparentData(byte[] data) throws IOException {}
         default void unknown(int function, byte[] parameters) throws IOException {
             throw new IOException("Unsupported PTOCA function: " + Integer.toHexString(function));
@@ -85,6 +88,20 @@ public final class PtocaReader {
                     int wholeWidth = (short) coordinate(payload, parameterOffset + 2, 2);
                     double width = wholeWidth + Byte.toUnsignedInt(payload[parameterOffset + 4]) / 256.0;
                     listener.rule((function & 0xfe) == 0xe4, ruleLength, width);
+                }
+                case 0x6a -> {
+                    if (function!=0x6a || parameterLength!=14 || payload[parameterOffset]!=1)
+                        throw new IOException("Invalid UCT header");
+                    int size=coordinate(payload,parameterOffset+2,2);
+                    if (size>32767 || size>payload.length-offset-length)
+                        throw new IOException("Invalid UCT text length");
+                    int start=offset+length;
+                    listener.complexText(Byte.toUnsignedInt(payload[parameterOffset+4]),
+                            Byte.toUnsignedInt(payload[parameterOffset+6]),
+                            Byte.toUnsignedInt(payload[parameterOffset+7]),
+                            (short)coordinate(payload,parameterOffset+12,2),
+                            Arrays.copyOfRange(payload,start,start+size));
+                    offset+=size;
                 }
                 case 0xda -> listener.transparentData(Arrays.copyOfRange(payload, parameterOffset, offset + length));
                 default -> listener.unknown(function, Arrays.copyOfRange(payload, parameterOffset, offset + length));

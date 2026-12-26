@@ -1,0 +1,66 @@
+package io.github.carstenartur.afp;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
+
+/** Table offsets in an sfnt collection are relative to the beginning of the file. */
+final class VerticalMetrics {
+    record Placement(double advance,double originY) {}
+    private final ByteBuffer metrics,origins;
+    private final int units,count,glyphs;
+
+    static VerticalMetrics read(byte[] data,int member) throws IOException {
+        try {
+            var file=ByteBuffer.wrap(data);
+            int start=file.getInt()==0x74746366 ? file.getInt(12+4*member) : 0;
+            int tables=Short.toUnsignedInt(file.getShort(start+4));
+            Map<String,ByteBuffer> directory=new HashMap<>();
+            for (int i=0;i<tables;i++) {
+                int pos=start+12+16*i;
+                String tag=new String(data,pos,4,StandardCharsets.US_ASCII);
+                if (directory.put(tag,file.slice(file.getInt(pos+8),file.getInt(pos+12)))!=null)
+                    throw new IOException("Duplicate sfnt table");
+            }
+            return new VerticalMetrics(directory);
+        } catch (IndexOutOfBoundsException | IllegalArgumentException e) {
+            throw new IOException("Invalid sfnt table bounds",e);
+        }
+    }
+
+    private static int u16(ByteBuffer b,int pos) { return Short.toUnsignedInt(b.getShort(pos)); }
+
+    private VerticalMetrics(Map<String,ByteBuffer> tables) throws IOException {
+        if (!tables.containsKey("head") || !tables.containsKey("maxp")) throw new IOException("Missing font header");
+        units=u16(tables.get("head"),18);
+        glyphs=u16(tables.get("maxp"),4);
+        metrics=tables.get("vmtx");
+        origins=tables.get("VORG");
+        var header=tables.get("vhea");
+        count=header==null ? 0 : u16(header,34);
+        if (units<16 || units>16384 || (header==null)!=(metrics==null)
+                || metrics!=null && (count<1 || count>glyphs || metrics.limit()<2*(count+glyphs)))
+            throw new IOException("Invalid vertical metrics");
+        if (origins!=null && (origins.getInt(0)!=0x10000 || origins.limit()<8+4*u16(origins,6)))
+            throw new IOException("Invalid vertical origins");
+    }
+
+    Placement placement(int id,double size,double top) throws IOException {
+        if (metrics==null || id<0 || id>=glyphs) throw new IOException("Missing vertical glyph metrics");
+        double scale=size/units;
+        int advance=u16(metrics,4*Math.min(id,count-1));
+        int bearing=metrics.getShort(id<count ? 4*id+2 : 4*count+2*(id-count));
+        if (origins==null) return new Placement(advance*scale,bearing*scale-top);
+        int y=origins.getShort(4);
+        int lo=0,hi=u16(origins,6)-1;
+        while (lo<=hi) {
+            int mid=(lo+hi)>>>1;
+            int index=u16(origins,8+4*mid);
+            if (index==id) { y=origins.getShort(10+4*mid); break; }
+            if (index<id) lo=mid+1; else hi=mid-1;
+        }
+        return new Placement(advance*scale,y*scale);
+    }
+}

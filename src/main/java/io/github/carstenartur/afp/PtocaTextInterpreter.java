@@ -155,6 +155,39 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
         addResolved(line);
     }
 
+    private Boolean paragraphRtl;
+
+    @Override public void complexText(int flags,int bidi,int glyphs,int alternate,byte[] data) throws IOException {
+        if (data.length==0) {
+            if ((flags&8)!=0) paragraphRtl=null;
+            return;
+        }
+        if (bidi==0x20 && glyphs==0x20) { transparentData(data); return; }
+        if (inline==null || baseline==null || !(activeFace instanceof UnicodeFace unicode) || glyphs!=1)
+            throw new IOException("UCT requires position, Unicode font and glyph processing");
+        var run=unicode.shape(data,flags,bidi,paragraphRtl);
+        boolean useAlternate=run.rtl() && (flags&0x40)!=0;
+        if (useAlternate && (flags&0x20)==0 && alternate<0) throw new IOException("Invalid absolute UCT position");
+        double target=useAlternate ? alternate*inlineScale+((flags&0x20)!=0 ? inline : 0) : inline;
+        place(run.glyph(),useAlternate ? target-run.glyph().advance() : target,resolved);
+        if ((flags&0x10)==0) inline=useAlternate ? target : target+run.glyph().advance();
+        paragraphRtl=run.rtl();
+    }
+
+    private void place(FocaFace.Glyph glyph,double x,List<PageModel.Mark> output) throws IOException {
+        var mask=glyph.mask();
+        if (mask!=null) {
+            if (mask instanceof PageModel.Image image)
+                budget.reserveRaster(image.pixelWidth(),image.pixelHeight());
+            else if (mask instanceof PageModel.Path path)
+                budget.reserveOutlineSegments(path.segments().size());
+            var translation=new io.github.carstenartur.afp.model.Transform(1,0,0,1,x,baseline);
+            var state=io.github.carstenartur.afp.model.GraphicsState.INITIAL
+                    .concatenate(glyphTransform(baseline).compose(translation));
+            output.add(new PageModel.Positioned(mask,state));
+        }
+    }
+
     @Override public void transparentData(byte[] data) throws IOException {
         if (inline == null || baseline == null) {
             throw new IOException("Text requires explicit inline and baseline position");
@@ -164,17 +197,7 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
             var pending=new ArrayList<PageModel.Mark>();
             for (int value:activeFace.codes(data)) {
                 var glyph=activeFace.resolve(value,spaceSet ? variableSpaceIncrement : null);
-                var mask=glyph.mask();
-                if (mask!=null) {
-                    if (mask instanceof PageModel.Image image)
-                        budget.reserveRaster(image.pixelWidth(),image.pixelHeight());
-                    else if (mask instanceof PageModel.Path path)
-                        budget.reserveOutlineSegments(path.segments().size());
-                    var translation=new io.github.carstenartur.afp.model.Transform(1,0,0,1,x,baseline);
-                    var state=io.github.carstenartur.afp.model.GraphicsState.INITIAL
-                            .concatenate(glyphTransform(baseline).compose(translation));
-                    pending.add(new PageModel.Positioned(mask,state));
-                }
+                place(glyph,x,pending);
                 x+=glyph.advance();
             }
             resolved.addAll(pending);

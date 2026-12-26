@@ -2,19 +2,21 @@ package io.github.carstenartur.afp;
 
 import java.awt.Font;
 import java.awt.FontFormatException;
-import java.awt.font.FontRenderContext;
 import java.io.*;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import io.github.carstenartur.afp.model.DocumentBudget;
 
-/** Single sfnt objects with UTF-16BE names and Unicode TRN data. */
+/** Embedded sfnt objects and collections with UTF-16BE names and Unicode TRN data. */
 final class DataObjectFonts {
     private static final byte[] FONT_OID=HexFormat.of().parseHex("06072b120004010133");
-    private final Map<String,Font> fonts=new HashMap<>();
+    private static final byte[] COLLECTION_OID=HexFormat.of().parseHex("06072b120004010135");
+    record Member(Font font,VerticalMetrics metrics,List<String> links) {}
+    private final Map<String,Member> fonts=new HashMap<>();
     private final DocumentBudget budget;
-    private String name,container;
+    private Reference resource;
+    private String container;
     private ByteArrayOutputStream bytes;
 
     DataObjectFonts(DocumentBudget budget) { this.budget=budget; }
@@ -23,11 +25,14 @@ final class DataObjectFonts {
         return Short.toUnsignedInt(ByteBuffer.wrap(b).getShort(offset));
     }
 
-    private record Reference(String name,int id,int size) {}
+    private record Reference(String name,int id,int size,int rotation,boolean collection,Map<String,List<String>> links) {}
 
     // BRS, BOC and MDR share the same object classification.
     private static Reference parse(byte[] b,int start,int end,int kind) throws IOException {
-        boolean classified=false,unicode=false;
+        boolean classified=false,unicode=false,collection=false;
+        Map<String,List<String>> links=new LinkedHashMap<>();
+        String base=null;
+        int rotation=0;
         String name=null;
         int id=-1,size=-1;
         for (int p=start;p<end;) {
@@ -35,7 +40,9 @@ final class DataObjectFonts {
             if (n<2 || n>end-p) throw new IOException("Malformed object triplet");
             switch (Byte.toUnsignedInt(b[p+1])) {
                 case 0x10 -> {
-                    if (classified || n<24 || b[p+3]!=0x41 ||
+                    if (classified || n<24 || b[p+3]!=0x41) throw new IOException("Invalid font classification");
+                    collection=Arrays.equals(b,p+8,p+17,COLLECTION_OID,0,9);
+                    if (!collection &&
                             !Arrays.equals(b,p+8,p+17,FONT_OID,0,9))
                         throw new IOException("Unsupported font object class");
                     classified=true;
@@ -49,28 +56,44 @@ final class DataObjectFonts {
                     if (n<5 || b[p+3]!=0) throw new IOException("Invalid object name");
                     int type=Byte.toUnsignedInt(b[p+2]);
                     if (type==0xbe && kind==0xde && n==5 && id<0) id=Byte.toUnsignedInt(b[p+4]);
-                    else if (type==kind && unicode && name==null) {
-                        name=StandardCharsets.UTF_16BE.newDecoder().decode(ByteBuffer.wrap(b,p+4,n-4)).toString();
-                        if (name.isBlank()) throw new IOException("Empty font name");
+                    else if (unicode && (type==kind && name==null || kind==1 && (type==0x6e || type==0x7e))) {
+                        String value=StandardCharsets.UTF_16BE.newDecoder().decode(ByteBuffer.wrap(b,p+4,n-4)).toString();
+                        if (value.isBlank()) throw new IOException("Empty font name");
+                        if (type==0x7e) {
+                            if (base==null || links.get(base).contains(value) || value.equals(base))
+                                throw new IOException("Invalid font link");
+                            links.get(base).add(value);
+                        } else {
+                            if (type==kind) name=value;
+                            if (kind==1) {
+                                base=value;
+                                if (links.putIfAbsent(base,new ArrayList<>())!=null)
+                                    throw new IOException("Duplicate base font");
+                            }
+                        }
                     } else throw new IOException("Unexpected font identifier");
                 }
                 case 0x8b -> {
                     if (kind!=0xde || size!=-1 || n!=16 || u16(b,p+2)!=0x20 || u16(b,p+6)!=0
-                            || u16(b,p+8)!=0 || u16(b,p+10)!=3 || u16(b,p+12)!=1 || u16(b,p+14)!=0)
+                            || u16(b,p+8)%0x2d00!=0 || u16(b,p+8)>0x8700 || u16(b,p+10)!=3 || u16(b,p+12)!=1 || u16(b,p+14)!=0)
                         throw new IOException("Unsupported data object font descriptor");
                     size=u16(b,p+4);
+                    rotation=u16(b,p+8)/128;
                 }
                 default -> throw new IOException("Unexpected data object font triplet");
             }
             p+=n;
         }
-        if (!classified || kind!=0 && name==null || kind==0xde && (id<1 || id>253 || size<1 || size>32767))
+        if (!classified || kind==0xde && (name==null || id<1 || id>253 || size<1 || size>32767))
             throw new IOException("Incomplete data object font reference");
-        return new Reference(name,id,size);
+        if (kind==1 && collection && name!=null) links.remove(name);
+        if (kind==1 && (links.isEmpty() || !collection && (name==null || links.size()!=1)))
+            throw new IOException("Invalid font base identifiers");
+        return new Reference(name,id,size,rotation,collection,links);
     }
 
     void begin(byte[] b) throws IOException {
-        name=parse(b,20,b.length,1).name();
+        resource=parse(b,20,b.length,1);
         bytes=new ByteArrayOutputStream();
     }
 
@@ -80,7 +103,8 @@ final class DataObjectFonts {
         switch (field.identifier()) {
             case 0xd3a892 -> {
                 container=ImageInclude.name(b);
-                parse(b,8,b.length,0);
+                if (parse(b,8,b.length,0).collection()!=resource.collection())
+                    throw new IOException("Font container classification mismatch");
             }
             case 0xd3ee92 -> {
                 budget.reserveEncodedBytes(b.length);
@@ -95,14 +119,30 @@ final class DataObjectFonts {
     }
 
     void end() throws IOException {
-        if (bytes.size()<12 || container!=null || fonts.containsKey(name))
+        if (bytes.size()<12 || container!=null)
             throw new IOException("Invalid or duplicate font container");
         byte[] data=bytes.toByteArray();
         bytes=null;
         int tag=ByteBuffer.wrap(data).getInt();
-        if (tag!=0x00010000 && tag!=0x4f54544f) throw new IOException("Expected TrueType or OpenType");
+        if (resource.collection()) {
+            int count=ByteBuffer.wrap(data).getInt(8);
+            if (tag!=0x74746366 || count<1 || count>256 || count>(data.length-12)/4
+                    || resource.links().size()>count)
+                throw new IOException("Invalid font collection");
+        } else if (tag!=0x00010000 && tag!=0x4f54544f) throw new IOException("Expected TrueType or OpenType");
         try {
-            fonts.put(name,Font.createFont(Font.TRUETYPE_FONT,new ByteArrayInputStream(data)));
+            var members=Font.createFonts(new ByteArrayInputStream(data));
+            for (var entry:resource.links().entrySet()) {
+                String name=entry.getKey();
+                int index=0;
+                if (resource.collection()) {
+                    while (index<members.length && !name.equals(members[index].getFontName(Locale.ENGLISH))) index++;
+                    if (index==members.length) throw new UnresolvedFontException(name);
+                }
+                var member=new Member(members[index],VerticalMetrics.read(data,index),List.copyOf(entry.getValue()));
+                if (fonts.putIfAbsent(name,member)!=null) throw new IOException("Duplicate font: "+name);
+            }
+            resource=null;
         } catch (FontFormatException | IllegalArgumentException e) {
             throw new IOException("Invalid sfnt font",e);
         }
@@ -118,29 +158,15 @@ final class DataObjectFonts {
             var font=fonts.get(ref.name());
             if (font==null) throw new UnresolvedFontException(ref.name());
             if (local.contains(ref.id()) || selected.containsKey(ref.id())) throw new IOException("Duplicate font ID");
-            selected.put(ref.id(),new Face(font.deriveFont(ref.size()/20f),budget));
+            List<Member> chain=new ArrayList<>();
+            chain.add(font);
+            for (String link:font.links()) {
+                var linked=fonts.get(link);
+                if (linked==null) throw new UnresolvedFontException(link);
+                chain.add(linked);
+            }
+            selected.put(ref.id(),new UnicodeFace(chain,ref.size()/20f,ref.rotation(),budget));
             p+=n;
-        }
-    }
-
-    private static final class Face implements FocaFace {
-        private static final FontRenderContext CONTEXT=new FontRenderContext(null,true,true);
-        private final Font font;
-        private final DocumentBudget budget;
-        private final Map<Integer,Glyph> cache=new HashMap<>();
-        Face(Font font,DocumentBudget budget) { this.font=font; this.budget=budget; }
-        @Override public int[] codes(byte[] data) throws IOException {
-            return StandardCharsets.UTF_16BE.newDecoder().decode(ByteBuffer.wrap(data)).codePoints().toArray();
-        }
-        @Override public Glyph resolve(int code,Double variableSpace) throws IOException {
-            if (code==32 && variableSpace!=null) return new Glyph(null,variableSpace);
-            if (cache.containsKey(code)) return cache.get(code);
-            if (!font.canDisplay(code)) throw new IOException("Missing Unicode glyph: "+code);
-            var vector=font.createGlyphVector(CONTEXT,Character.toChars(code));
-            var path=GlyphOutline.path(vector.getOutline().getPathIterator(null),budget);
-            var glyph=new Glyph(path,vector.getGlyphPosition(vector.getNumGlyphs()).getX());
-            cache.put(code,glyph);
-            return glyph;
         }
     }
 }
