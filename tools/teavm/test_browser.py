@@ -200,14 +200,78 @@ def unicode_file(restricted=False, collection=False, angle=0, explicit=False, ba
             + field('d3a89b') + text + field('d3a99b') + field('d3a9af') + field('d3a9a8'))
 
 
-def translucent_gradient():
+def translucent_gradient(kind):
     from io import BytesIO
     from fontTools.ttLib import TTFont
-    font = TTFont('target/gradients.ttf')
-    font['COLR'].table.BaseGlyphList.BaseGlyphPaintRecord[0].Paint.Paint.ColorLine.ColorStop[0].Alpha = 0.25
+    from fontTools.ttLib.tables.otTables import CompositeMode
+    from copy import deepcopy
+    font = TTFont('target/paint.ttf' if kind in ('sweep','nested') else 'target/gradients.ttf')
+    records = font['COLR'].table.BaseGlyphList.BaseGlyphPaintRecord
+    paint = records[int(kind in ('radial','cone','nested'))].Paint
+    if kind=='nested':
+        # Six successive XORs exceed the old four-pair fallback threshold.
+        paint.CompositeMode = CompositeMode.XOR
+        paint.SourcePaint.Paint.Alpha = .5
+        for _ in range(5):
+            paint.BackdropPaint = deepcopy(paint)
+    else:
+        fill = paint.Paint
+        fill.ColorLine.ColorStop[0].Alpha = .25
+        if kind=='cone':
+            fill.x0, fill.y0, fill.r0 = 0,350,100
+            fill.x1, fill.y1, fill.r1 = 400,350,100
+        if kind=='extended':
+            fill.ColorLine.ColorStop[0].StopOffset = -.25
+            fill.ColorLine.ColorStop[1].StopOffset = 1.25
     stream = BytesIO()
     font.save(stream)
     return stream.getvalue()
+
+
+def check_vector_gradients(tab,load):
+    from base64 import b64decode
+    for kind in ['linear','radial','sweep','extended','cone','nested']:
+        glyph = 2 if kind in ('radial','cone','nested') else 1
+        load(unicode_file(custom=translucent_gradient(kind),explicit=True,glyph=glyph),'Page 1 of 1')
+        expect(tab.locator('image')).to_have_count(2)
+        href = tab.locator('image').first.get_attribute('href')
+        assert href.startswith('data:image/svg+xml;base64,'), kind
+        xml = b64decode(href.split(',')[1])
+        assert b'<image' not in xml and b'data:' not in xml
+        if kind=='sweep':
+            assert b'conic-gradient(' in xml and xml.count(b'<path')<10
+        if kind=='nested':
+            assert b'<mask' in xml
+        # The original box is 400 by 700 units at 72 pixels per 1000 units.
+        # Sample halfway along the color line at native size and 8x zoom.
+        x = dict(radial=21.6, sweep=5, cone=7.2, nested=5).get(kind,14.4)
+        samples = tab.evaluate("""async x => {
+            const img = new Image()
+            img.src = document.querySelector('image').getAttribute('href')
+            await img.decode()
+            return [1,8].map(scale=>{
+                const ctx = document.createElement('canvas').getContext('2d')
+                ctx.canvas.width = img.width*scale
+                ctx.canvas.height = img.height*scale
+                ctx.drawImage(img,0,0,ctx.canvas.width,ctx.canvas.height)
+                return [...ctx.getImageData(Math.floor(x*scale),Math.floor(25.8*scale),1,1).data]
+            })
+        }""",x)
+        for sample in samples:
+            if kind=='nested':
+                assert abs(sample[3]-128)<=3, (kind,samples)
+            else:
+                # Premultiplied red at 25% opacity and opaque blue at midpoint.
+                assert all(abs(a-b)<=10 for a,b in zip(sample,[51,0,204,159])), (kind,samples)
+
+        if kind=='sweep':
+            # Verify the embedded image also paints on the white AFP page.
+            from io import BytesIO
+            from PIL import Image
+            mark = tab.locator('main svg image').first
+            patch = Image.open(BytesIO(mark.screenshot(timeout=5000))).convert('RGB')
+            r,g,b = patch.getpixel((patch.width//5,patch.height//2))
+            assert 95<r<165 and 65<g<125 and b>190, (r,g,b)
 
 
 def check_composites(tab):
@@ -449,9 +513,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
                 assert abs(right[2]-left[2])>100, samples
             else:
                 assert left[0]<5 and upper[0]>210 and right[2]>210, samples
-        load(unicode_file(custom=translucent_gradient(),explicit=True),'Page 1 of 1')
-        expect(tab.locator('image')).to_have_count(2)
-        assert tab.locator('image').first.get_attribute('href').startswith('data:image/png;base64,')
+        check_vector_gradients(tab,load)
         check_composites(tab)
         load(compressed(True), 'Invalid JPEG')
         load(compressed(), 'Page 1 of 1')

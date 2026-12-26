@@ -14,7 +14,7 @@ export async function engine(axes, palette) {
   const ft = instance.exports
   ft._initialize()
   const sources = new Map()
-  let current, failed = false, remaining = 4000000, work = 32000000
+  let current, failed = false, remaining = 4000000, vectorBytes = 12000000
   function copy(bytes) {
     current = null
     const p = ft.allocate(bytes.length)
@@ -70,9 +70,8 @@ export async function engine(axes, palette) {
         result[0]=result[1]=255
         return result
       }
-      if (words[4]!==-2) return compose(words,pixels,(count,leaves)=>{
-        if ((work-=count*leaves)<0) throw new Error('Color paint budget')
-        if ((remaining-=count)<0) throw new Error('Color glyph budget')
+      if (words[4]!==-2) return compose(words,pixels,bytes=>{
+        if ((vectorBytes-=bytes)<0) throw new Error('Color vector budget')
       })
       const p = ft.render(id, vertical)
       if (!p) return null
@@ -97,5 +96,5 @@ export async function engine(axes, palette) {
       return result
     } catch { failed = true; return null }
   }
-  return {register, paint, reset() { remaining = 4000000; work = 32000000 }}
+  return {register, paint, reset() { remaining = 4000000; vectorBytes = 12000000 }}
 }

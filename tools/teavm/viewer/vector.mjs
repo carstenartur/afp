@@ -2,7 +2,23 @@
 // are serialized. Neither font strings nor input SVG are copied into the image.
 const rgb = c => '#' + (c&0xffffff).toString(16).padStart(6,'0')
 const matrix = m => 'matrix('+[m.a,m.b,m.c,m.d,m.e,m.f].join(' ')+')'
-const fallback = Symbol('raster')
+const limit = () => { throw new Error('COLR vector expansion limit') }
+
+function trim(stops,apex,growing) {
+  const valid=stops.filter(([t])=>growing?t>=apex:t<=apex)
+  if (valid.some(([t])=>t===apex)) return valid
+  if (!valid.length) return [[apex,growing?stops.at(-1)[1]:stops[0][1]]]
+  const i=stops.findIndex(([t])=>t>apex)
+  const [l,a]=stops[i-1], [r,b]=stops[i]
+  const f=(apex-l)/(r-l), wa=(1-f)*(a>>>24), wb=f*(b>>>24)
+  let color=Math.round(wa+wb)<<24
+  if (wa+wb) for (const shift of [16,8,0]) {
+    color|=Math.round((wa*((a>>>shift)&255)+wb*((b>>>shift)&255))/(wa+wb))<<shift
+  }
+  if (growing) valid.unshift([apex,color])
+  else valid.push([apex,color])
+  return valid
+}
 
 class Vector {
   constructor(left,top,width,height) {
@@ -10,14 +26,12 @@ class Vector {
     this.corners = [[left,top],[left+width,top],[left,top+height],[left+width,top+height]]
     this.defs = []
     this.remaining = 1000000
-    this.sweeps = 0
-    this.reusedPairs = 0
   }
 
   define(tag,attrs,content) {
     const id = 'p'+this.defs.length
     const text = '<'+tag+' id="'+id+'" '+attrs+'>'+content+'</'+tag+'>'
-    if ((this.remaining-=text.length)<0) throw fallback
+    if ((this.remaining-=text.length)<0) limit()
     this.defs.push(text)
     return id
   }
@@ -35,50 +49,95 @@ class Vector {
     return '<g clip-path="url(#'+id+')">'+child+'</g>'
   }
 
-  gradient(kind,values,stops,extend,m,sample) {
-    if (kind===8) return this.sweep(values,stops,m,sample)
-    // SVG interpolates straight components. The COLR sampler interpolates
-    // premultiplied components, so use it when opacity varies.
-    if (stops.some(([t,c])=>t<0 || t>1 || (c>>>24)!==(stops[0][1]>>>24))) throw fallback
-    if (extend && (stops[0][0]!==0 || stops.at(-1)[0]!==1)) throw fallback
+  gradient(kind,values,stops,extend,m) {
+    stops.sort((a,b)=>a[0]-b[0])
+    if (stops.length===1) return this.solid(stops[0][1])
+    if (kind===8) return this.sweep(values,stops,extend,m)
     const [x,y,a,b,c,d]=values
+    const start=stops[0][0], span=stops.at(-1)[0]-start
+    if (!span && extend) return ''
     let tag,attrs
     if (kind===4) {
-      const dx=c-x,dy=d-y, k=((a-x)*dy-(b-y)*dx)/(dx*dx+dy*dy)
+      const dx=c-x,dy=d-y, det=(a-x)*dy-(b-y)*dx
+      if (!det) return ''
+      const k=det/(dx*dx+dy*dy)
+      const x1=x+dy*k*start, y1=y-dx*k*start
       tag='linearGradient'
-      attrs='x1="'+x+'" y1="'+y+'" x2="'+(x+dy*k)+'" y2="'+(y-dx*k)+'"'
+      attrs='x1="'+x1+'" y1="'+y1+'" x2="'+(x1+dy*k*(span||1))+'" y2="'+(y1-dx*k*(span||1))+'"'
     } else {
-      if (a<0 || d<=a || Math.hypot(x-b,y-c)>d-a) throw fallback
+      const dx=b-x, dy=c-y, dr=d-a
+      if (!dx && !dy && !dr) return ''
+      // SVG 2 uses the same moving pair of circles. Preserve their order:
+      // reversing a non-nested pair picks the other intersection of the cone.
+      let from=start, to=start+span
+      if (!span) {
+        if (dr<0) from--
+        else to++
+      }
+      const minRadius=Math.min(a+from*dr,a+to*dr)
+      if (minRadius<0) {
+        if (extend) {
+          // A whole repeat (two for reflect) preserves the color phase.
+          const period=span*(extend===2?2:1)
+          const shift=Math.sign(dr)*period*Math.ceil(-minRadius/(Math.abs(dr)*period))
+          from+=shift
+          to+=shift
+        } else {
+          // Trim the invisible negative-radius part and interpolate at the apex.
+          const apex=-a/dr
+          stops=trim(stops,apex,dr>0)
+          from=stops[0][0]
+          to=stops.at(-1)[0]
+          if (from===to) {
+            if (dr<0) from--
+            else to++
+          }
+        }
+      }
       tag='radialGradient'
-      attrs='fx="'+x+'" fy="'+y+'" fr="'+a+'" cx="'+b+'" cy="'+c+'" r="'+d+'"'
+      attrs='fx="'+(x+from*dx)+'" fy="'+(y+from*dy)+'" fr="'+Math.max(0,a+dr*from)+
+        '" cx="'+(x+to*dx)+'" cy="'+(y+to*dy)+'" r="'+Math.max(0,a+dr*to)+'"'
     }
     const spread=['pad','repeat','reflect'][extend]
-    if (!spread) throw fallback
     attrs+=' gradientUnits="userSpaceOnUse" gradientTransform="'+matrix(m)+'" spreadMethod="'+spread+'"'
-    const content=stops.map(([t,color])=>'<stop offset="'+t+'" stop-color="'+rgb(color)+
-      '" stop-opacity="'+(color>>>24)/255+'"/>').join('')
-    return this.rect('url(#'+this.define(tag,attrs,content)+')')
+    const low=stops[0][0], range=stops.at(-1)[0]-low
+    const line=stops.map(([t,color])=>[range?(t-low)/range:kind===6 && d<a?1:0,color])
+    const stop=(offset,color,alpha)=>'<stop offset="'+offset+'" stop-color="'+rgb(color)+
+      '" stop-opacity="'+alpha/255+'"/>'
+    const paint=content=>this.rect('url(#'+this.define(tag,attrs,content)+')')
+    if (line.every(([,color])=>(color>>>24)===(line[0][1]>>>24)))
+      return paint(line.map(([t,color])=>stop(t,color,color>>>24)).join(''))
+
+    // Add two constant-color opacity ramps per interval. Their premultiplied
+    // contributions are (1-t)*alpha0*rgb0 and t*alpha1*rgb1.
+    const ramps=['','']
+    for (let i=1;i<line.length;i++) {
+      const [l,lo]=line[i-1], [r,hi]=line[i]
+      ramps[0]+=stop(l,lo,lo>>>24)+stop(r,lo,0)
+      ramps[1]+=stop(l,hi,0)+stop(r,hi,hi>>>24)
+    }
+    return this.composite('lighter',paint(ramps[0]),paint(ramps[1]))
   }
 
-  // SVG has no conic gradient primitive. Overlap opaque sectors slightly to
-  // avoid hairline seams when a viewer antialiases adjacent paths separately.
-  sweep([cx,cy],stops,m,sample) {
-    if (++this.sweeps>4 || stops.some(([,c])=>(c>>>24)!==255)) throw fallback
+  sweep([cx,cy,start,end],stops,extend,m) {
+    // FreeType exposes the biased F2DOT14 angles in half-turns. CSS starts
+    // at twelve o'clock. The enclosing font matrix already flips the y axis.
+    const angles=stops.map(([t,color])=>[(1+start+(end-start)*t)*180,color])
+    if (end<start) angles.reverse()
+    const first=angles[0][0], last=angles.at(-1)[0]
+    if (extend && first===last) return ''
+    if (extend===2) angles.push(...angles.slice(0,-1).reverse().map(([t,c])=>[2*last-t,c]))
+    const css=(extend?'repeating-':'')+'conic-gradient(from 90deg in srgb,'+
+      angles.map(([t,c])=>rgb(c)+(c>>>24).toString(16).padStart(2,'0')+' '+t+'deg').join(',')+')'
     const inv=m.inverse()
-    const r=2*Math.max(...this.corners.map(([x,y])=>Math.hypot(
-      inv.a*x+inv.c*y+inv.e-cx,inv.b*x+inv.d*y+inv.f-cy)))
-    if (!Number.isFinite(r)) throw fallback
-    const step=Math.PI/360, rgba=new Uint8ClampedArray(4)
-    const point=t=>[cx+r*Math.cos(t),cy+r*Math.sin(t)].join(' ')
-    const paths=[]
-    for (let i=0;i<720;i++) {
-      const t=i*step
-      sample(cx+Math.cos(t+step/2),cy+Math.sin(t+step/2),rgba,0)
-      paths.push('<path fill="'+rgb((rgba[0]<<16)|(rgba[1]<<8)|rgba[2])+'" d="M'+cx+' '+cy+
-        'L'+point(t)+' '+point(t+step*1.1)+'Z"/>')
-    }
-    const base=this.rect(rgb((rgba[0]<<16)|(rgba[1]<<8)|rgba[2]))
-    return base+'<g shape-rendering="crispEdges" transform="'+matrix(m)+'">'+paths.join('')+'</g>'
+    const radius=Math.ceil(Math.max(...this.corners.map(([x,y])=>Math.hypot(
+      inv.a*x+inv.c*y+inv.e-cx,inv.b*x+inv.d*y+inv.f-cy))))
+    if (!Number.isFinite(radius) || !radius) return ''
+    // Use a fixed local viewport to avoid allocating a layout box in font units.
+    const transform=m.translate(cx,cy).scale(radius/512).translate(-512,-512)
+    return '<foreignObject width="1024" height="1024" transform="'+matrix(transform)+'">'+
+      '<div xmlns="http://www.w3.org/1999/xhtml" style="width:100%;height:100%;background:'+css+'"/>'+
+      '</foreignObject>'
   }
 
   composite(mode,back,front) {
@@ -98,8 +157,6 @@ class Vector {
     }
     if (mode==='xor' || mode.endsWith('-atop')) {
       // The disjoint Porter-Duff contributions add in premultiplied space.
-      // Reusing both operands can multiply the expanded tree at every level.
-      if (++this.reusedPairs>4) throw fallback
       const ref = body => '<use href="#'+this.define('g','',body)+'"/>'
       const a=ref(back), b=ref(front)
       const dst=this.composite(mode==='destination-atop'?'destination-in':'destination-out',a,b)
@@ -113,17 +170,12 @@ class Vector {
 
 export function vectorImage(draw,left,top,width,height) {
   const v=new Vector(left,top,width,height)
-  try {
-    const content=draw(v)
-    if (content.length>v.remaining) return null
-    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+
-      '" viewBox="'+[left,top,width,height].join(' ')+'"><defs>'+v.defs.join('')+'</defs>'+content+'</svg>'
-    const bytes=new Uint8Array(10+svg.length), view=new DataView(bytes.buffer)
-    ;[65534,height,left,top,width].forEach((n,i)=>view.setInt16(2*i,n))
-    new TextEncoder().encodeInto(svg,bytes.subarray(10))
-    return bytes
-  } catch (error) {
-    if (error!==fallback) throw error
-    return null
-  }
+  const content=draw(v)
+  if (content.length>v.remaining) limit()
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+
+    '" viewBox="'+[left,top,width,height].join(' ')+'"><defs>'+v.defs.join('')+'</defs>'+content+'</svg>'
+  const bytes=new Uint8Array(10+svg.length), view=new DataView(bytes.buffer)
+  ;[65534,height,left,top,width].forEach((n,i)=>view.setInt16(2*i,n))
+  new TextEncoder().encodeInto(svg,bytes.subarray(10))
+  return bytes
 }
