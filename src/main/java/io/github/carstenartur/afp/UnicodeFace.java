@@ -48,6 +48,10 @@ final class UnicodeFace implements FocaFace {
         var member=select(code);
         var font=member.font();
         var vector=font.createGlyphVector(CONTEXT,Character.toChars(code));
+        if (angle==90 || angle==270) {
+            int id=member.metrics().verticalGlyph(vector.getGlyphCode(0));
+            vector=font.createGlyphVector(CONTEXT,new int[]{id});
+        }
         var outline=vector.getOutline();
         double width=vector.getGlyphPosition(vector.getNumGlyphs()).getX();
         double advance=width;

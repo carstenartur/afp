@@ -107,10 +107,77 @@ class UnicodeFontTest {
         assertEquals(2,text.resolvedMarks().size());
     }
 
+    @Test void externalFontsAndVerticalAlternates() throws IOException {
+        Assumptions.assumeTrue(Files.isRegularFile(TTC) && Files.isRegularFile(TTF));
+        var library=FontLibrary.load(List.of(TTC,TTF),DocumentLimits.DEFAULT);
+        var sc=library.find(CJK);
+        assertEquals(CJK,sc.font().getFontName(Locale.ENGLISH));
+        int normal=sc.font().createGlyphVector(new java.awt.font.FontRenderContext(null,true,true),"、").getGlyphCode(0);
+        int vertical=sc.metrics().verticalGlyph(normal);
+        assertNotEquals(normal,vertical);
+        var fonts=new DataObjectFonts(DocumentLimits.DEFAULT.newBudget(),library);
+        embed(fonts,TTF,LATIN,CJK);
+        assertEquals(map(fonts,CJK,0).resolve('漢',null),map(fonts,LATIN,0).resolve('漢',null));
+        var glyph=map(fonts,CJK,270).resolve('、',null);
+        assertEquals(12,glyph.advance(),1e-6);
+        assertNotNull(glyph.mask());
+        assertThrows(IOException.class,()->FontLibrary.load(List.of(TTF),new DocumentLimits(1,100)));
+        assertThrows(IOException.class,()->FontLibrary.load(List.of(TTF,TTF),DocumentLimits.DEFAULT));
+        assertNull(library.find("../unknown.ttf"));
+    }
+
+    @Test void verticalExtensionLookupUsesRangeCoverageAndRejectsBadOffsets() throws IOException {
+        // GSUB 1.0, DFLT, default language, vert, extension -> single format 1.
+        var table=ByteBuffer.wrap(hex("00010000000a001e002c"
+                +"000144464c540008000400000000ffff00010000"
+                +"0001766572740008000000010000"
+                +"000100040007000000010008"
+                +"0001000100000008"
+                +"00010006000200020001000300050000"));
+        var lookup=new VerticalSubstitution(table);
+        assertEquals(6,lookup.apply(4,10));
+        assertEquals(9,lookup.apply(9,10));
+        assertThrows(IOException.class,()->lookup.apply(4,6));
+        table.putInt(60,Integer.MAX_VALUE);
+        assertThrows(IOException.class,()->lookup.apply(4,10));
+    }
+
+    @Test void localizedFullNamesUseUnicodeRecords() throws IOException {
+        var localized=utf("書体見本");
+        var table=ByteBuffer.wrap(join(hex("00000002001e000300010411000400080000000300010409000100080008"),
+                localized,utf("Test")));
+        assertEquals(Set.of("書体見本"),VerticalMetrics.fullNames(table));
+        assertEquals(FontLibrary.key("é"),FontLibrary.key("e\u0301"));
+    }
+
+    @Test void combinesOnlyCompatibleRuns() throws IOException {
+        var budget=DocumentLimits.DEFAULT.newBudget();
+        var fonts=new DataObjectFonts(budget);
+        embed(fonts,TTF,LATIN,null);
+        var face=map(fonts,LATIN,0);
+        var text=new PtocaTextInterpreter(null,1,1);
+        text.nativeFonts(Map.of(1,face),budget);
+        text.selectFont(1);
+        text.absoluteInline(10);
+        text.absoluteBaseline(16);
+        var runs=new PtocaReader.Runs();
+        PtocaReader.read(uct("سل",0,5),text,runs);
+        PtocaReader.read(join(uct("ام",0,5),hex("2bd304c60050"),uct("A",0,4)),text,runs);
+        runs.flush(text);
+        var result=text.resolvedMarks();
+        assertEquals(2,result.size());
+        var first=assertInstanceOf(PageModel.Positioned.class,result.getFirst());
+        assertEquals(face.shape(utf("سلام"),0,5,null).glyph().mask(),first.mark());
+        assertEquals(80,assertInstanceOf(PageModel.Positioned.class,result.getLast()).state().transform().e());
+        assertThrows(IOException.class,()->PtocaReader.read(join(Arrays.copyOf(uct("x",0,4),18),hex("d800")),text,runs));
+    }
+
     @Test void readsComplexTextThroughAfpPageReader() throws IOException {
         var dir=System.getProperty("afp.sfnt");
         Assumptions.assumeTrue(dir!=null);
         var out=new ByteArrayOutputStream();
+        var external=new ByteArrayOutputStream();
+        boolean document=false;
         try (var in=Files.newInputStream(Path.of(dir,"tt.afp"))) {
             StructuredField field;
             while ((field=StructuredField.read(in))!=null) {
@@ -119,11 +186,24 @@ class UnicodeFontTest {
                     field=new StructuredField(0xd3ee9b,0,0,join(prefix,uct("سلام",0,5),uct(" A",0,4)));
                 }
                 field.write(out);
+                if (field.identifier()==0xd3a8a8) document=true;
+                if (document) {
+                    if (field.identifier()==0xd3ee9b) {
+                        new StructuredField(0xd3ee9b,0,0,join(hex("2bd304d300c804c7006403f001"),uct("سل",0,5))).write(external);
+                        new StructuredField(0xd3ee9b,0,0,join(uct("ام",0,5),uct(" A",0,4))).write(external);
+                    } else field.write(external);
+                }
             }
         }
         var pages=new ArrayList<PageModel>();
         new AfpPageReader().read(new ByteArrayInputStream(out.toByteArray()),pages::add);
         var page=pages.getFirst();
+        assertThrows(UnresolvedFontException.class,()->new AfpPageReader().read(
+                new ByteArrayInputStream(external.toByteArray()),p->fail()));
+        var library=FontLibrary.load(List.of(TTF),DocumentLimits.DEFAULT);
+        var resolved=new ArrayList<PageModel>();
+        new AfpPageReader().withFontLibrary(library).read(new ByteArrayInputStream(external.toByteArray()),resolved::add);
+        assertEquals(pages,resolved);
         assertEquals(2,page.marks().size());
         var first=assertInstanceOf(PageModel.Positioned.class,page.marks().getFirst());
         var second=assertInstanceOf(PageModel.Positioned.class,page.marks().getLast());

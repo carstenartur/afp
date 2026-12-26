@@ -45,6 +45,39 @@ public final class PtocaReader {
 
     /** Decodes a self-contained PTX payload, including chained control sequences. */
     public static void read(byte[] payload, Listener listener) throws IOException {
+        read(payload,listener,null);
+    }
+
+    /** One pending horizontal run per presentation text object, including across PTX fields. */
+    static final class Runs {
+        private final java.io.ByteArrayOutputStream text=new java.io.ByteArrayOutputStream();
+        private int flags,bidi;
+
+        void accept(Listener listener,int control,int direction,int glyphs,int alternate,byte[] data)
+                throws IOException {
+            if (data.length==0 || glyphs!=1 || (control&0x78)!=0 || direction!=4 && direction!=5 && direction!=2 && direction!=0x12) {
+                flush(listener);
+                listener.complexText(control,direction,glyphs,alternate,data);
+                return;
+            }
+            if (flags!=control || bidi!=direction) flush(listener);
+            // Do not repair malformed UTF-16 by combining bytes from unrelated sequences.
+            java.nio.charset.StandardCharsets.UTF_16BE.newDecoder().decode(java.nio.ByteBuffer.wrap(data));
+            if (data.length>65536-text.size()) throw new IOException("Complex text run exceeds 64 KiB");
+            flags=control;
+            bidi=direction;
+            text.writeBytes(data);
+        }
+
+        void flush(Listener listener) throws IOException {
+            if (text.size()!=0) {
+                listener.complexText(flags,bidi,1,0,text.toByteArray());
+                text.reset();
+            }
+        }
+    }
+
+    static void read(byte[] payload,Listener listener,Runs runs) throws IOException {
         Objects.requireNonNull(payload);
         Objects.requireNonNull(listener);
         int offset = 0;
@@ -65,6 +98,7 @@ public final class PtocaReader {
             }
             int parameterOffset = offset + 2;
             int parameterLength = length - 2;
+            if (runs!=null && function!=0x6a) runs.flush(listener);
             switch (function & 0xfe) {
                 case 0xc0 -> listener.inlineMargin(coordinate(payload, parameterOffset, parameterLength));
                 case 0xc4 -> listener.variableSpaceIncrement(coordinate(payload, parameterOffset, parameterLength));
@@ -96,11 +130,13 @@ public final class PtocaReader {
                     if (size>32767 || size>payload.length-offset-length)
                         throw new IOException("Invalid UCT text length");
                     int start=offset+length;
-                    listener.complexText(Byte.toUnsignedInt(payload[parameterOffset+4]),
-                            Byte.toUnsignedInt(payload[parameterOffset+6]),
-                            Byte.toUnsignedInt(payload[parameterOffset+7]),
-                            (short)coordinate(payload,parameterOffset+12,2),
-                            Arrays.copyOfRange(payload,start,start+size));
+                    int flags=Byte.toUnsignedInt(payload[parameterOffset+4]);
+                    int bidi=Byte.toUnsignedInt(payload[parameterOffset+6]);
+                    int glyphs=Byte.toUnsignedInt(payload[parameterOffset+7]);
+                    int alternate=(short)coordinate(payload,parameterOffset+12,2);
+                    var data=Arrays.copyOfRange(payload,start,start+size);
+                    if (runs==null) listener.complexText(flags,bidi,glyphs,alternate,data);
+                    else runs.accept(listener,flags,bidi,glyphs,alternate,data);
                     offset+=size;
                 }
                 case 0xda -> listener.transparentData(Arrays.copyOfRange(payload, parameterOffset, offset + length));

@@ -1,7 +1,6 @@
 package io.github.carstenartur.afp;
 
 import java.awt.Font;
-import java.awt.FontFormatException;
 import java.io.*;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -15,11 +14,17 @@ final class DataObjectFonts {
     record Member(Font font,VerticalMetrics metrics,List<String> links) {}
     private final Map<String,Member> fonts=new HashMap<>();
     private final DocumentBudget budget;
+    private final FontLibrary library;
     private Reference resource;
     private String container;
     private ByteArrayOutputStream bytes;
 
-    DataObjectFonts(DocumentBudget budget) { this.budget=budget; }
+    DataObjectFonts(DocumentBudget budget) { this(budget,FontLibrary.EMPTY); }
+    DataObjectFonts(DocumentBudget budget,FontLibrary library) { this.budget=budget; this.library=library; }
+    private Member resolve(String name) {
+        var inline=fonts.get(FontLibrary.key(name));
+        return inline==null ? library.find(name) : inline;
+    }
 
     private static int u16(byte[] b,int offset) {
         return Short.toUnsignedInt(ByteBuffer.wrap(b).getShort(offset));
@@ -123,29 +128,18 @@ final class DataObjectFonts {
             throw new IOException("Invalid or duplicate font container");
         byte[] data=bytes.toByteArray();
         bytes=null;
-        int tag=ByteBuffer.wrap(data).getInt();
-        if (resource.collection()) {
-            int count=ByteBuffer.wrap(data).getInt(8);
-            if (tag!=0x74746366 || count<1 || count>256 || count>(data.length-12)/4
-                    || resource.links().size()>count)
-                throw new IOException("Invalid font collection");
-        } else if (tag!=0x00010000 && tag!=0x4f54544f) throw new IOException("Expected TrueType or OpenType");
-        try {
-            var members=Font.createFonts(new ByteArrayInputStream(data));
-            for (var entry:resource.links().entrySet()) {
-                String name=entry.getKey();
-                int index=0;
-                if (resource.collection()) {
-                    while (index<members.length && !name.equals(members[index].getFontName(Locale.ENGLISH))) index++;
-                    if (index==members.length) throw new UnresolvedFontException(name);
-                }
-                var member=new Member(members[index],VerticalMetrics.read(data,index),List.copyOf(entry.getValue()));
-                if (fonts.putIfAbsent(name,member)!=null) throw new IOException("Duplicate font: "+name);
-            }
-            resource=null;
-        } catch (FontFormatException | IllegalArgumentException e) {
-            throw new IOException("Invalid sfnt font",e);
+        if ((ByteBuffer.wrap(data).getInt()==0x74746366)!=resource.collection())
+            throw new IOException("Font classification and data disagree");
+        var decoded=FontLibrary.decode(data);
+        for (var entry:resource.links().entrySet()) {
+            String name=entry.getKey();
+            var source=resource.collection() ? decoded.find(name) : decoded.single();
+            if (source==null) throw new UnresolvedFontException(name);
+            var member=new Member(source.font(),source.metrics(),List.copyOf(entry.getValue()));
+            if (fonts.putIfAbsent(FontLibrary.key(name),member)!=null)
+                throw new IOException("Duplicate font: "+name);
         }
+        resource=null;
     }
 
     void map(byte[] body,Map<Integer,FocaFace> selected,Set<Integer> local) throws IOException {
@@ -155,13 +149,13 @@ final class DataObjectFonts {
             int n=u16(body,p);
             if (n<2 || n>body.length-p) throw new IOException("Invalid MDR length");
             var ref=parse(body,p+2,p+n,0xde);
-            var font=fonts.get(ref.name());
+            var font=resolve(ref.name());
             if (font==null) throw new UnresolvedFontException(ref.name());
             if (local.contains(ref.id()) || selected.containsKey(ref.id())) throw new IOException("Duplicate font ID");
             List<Member> chain=new ArrayList<>();
             chain.add(font);
             for (String link:font.links()) {
-                var linked=fonts.get(link);
+                var linked=resolve(link);
                 if (linked==null) throw new UnresolvedFontException(link);
                 chain.add(linked);
             }
