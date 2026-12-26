@@ -181,3 +181,40 @@ python3 tools/teavm/check_external_overlays.py "$REF/org.afplib.samples/testdata
 The check verifies both SHA-256 digests, reads local files in Chromium,
 and compares the decoded symbols with the input. It never adds AFP files,
 embedded fonts or rendered pages to the release.
+
+## Independent overlay comparison
+
+Use the same packaged browser build and Python environment as above, with
+segno installed and a separate checkout of https://github.com/bone1966/readAFP
+at 22938322e4b8bee340d63a8e0a707532c914de53.
+
+```sh
+PYTHONPATH="$READAFP/src" python3 tools/teavm/check_external_overlays.py \
+  "$REF/org.afplib.samples/testdata" --compare-readafp
+```
+
+The two AFP interpreters independently generate SVG. Chromium rasterizes
+both at four pixels per point. For both pages the page dimensions and
+eight labels agree. The largest displacement along either axis was 0.240 pt
+for label origins and 0.300 pt for the edges of the four rules. The check
+allows 0.25 and 0.31 pt respectively to accommodate rounding.
+
+| Sample | Raw ink intersection / union | Size-adjusted diagnostic |
+| --- | ---: | ---: |
+| start.afp | 6.884% | 14.324% |
+| ende.afp | 8.420% | 38.096% |
+
+Ink means grayscale below 140. These ratios measure pixel overlap across
+the entire page and depend on the available fonts. They cannot establish
+accuracy. The raw comparison preserves readAFP's SVG content. In a separate
+diagnostic pass we scale only its text sizes by 300/1440. The overlays use
+300 units per inch. MO:DCA Reference AFPC-0004-10, Data Object Font
+Descriptor triplet X'8B', specifies vertical font size in 1/1440 inch.
+Values 480 and 960 therefore yield 24 and 48 pt, as in our output.
+readAFP produces 115.2 and 230.4 pt and omits the Data Matrix in both
+samples. Residual raster differences remain unresolved. Keep the independent
+barcode decode and treat pixel overlap as informational.
+
+A second local trial with https://github.com/lumpchen/xafp at
+01c50f7c074a3fe5d99b8c6c0ffefc6adf8c6826 failed on both files in
+MapDataResource with unknown triplet X'50' before rasterization.

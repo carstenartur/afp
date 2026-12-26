@@ -41,6 +41,9 @@ def check(page, folder, name, digest):
     codes = zxingcpp.read_barcodes(Image.open(BytesIO(pixels)))
     assert len(codes) == 1 and codes[0].format == zxingcpp.BarcodeFormat.DataMatrix
     assert codes[0].bytes == data[data.rindex(bytes.fromhex('d3eeeb')) + 21:][:34]
+    if '--compare-readafp' in sys.argv[2:]:
+        from compare_readafp import compare
+        compare(page, data, name, pixels)
     page.evaluate('handle.close()')
     print(name, 'page geometry, 4 rules, 8 text runs and Data Matrix payload passed')
 
