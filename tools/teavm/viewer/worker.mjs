@@ -1,5 +1,26 @@
 import {openDocument, renderPage} from './preview.mjs'
+import directions from './direction.mjs'
 import cp500 from './cp500.mjs'
+
+// UAX #9 P2/P3. Ignore characters inside directional isolates.
+function rtl(text) {
+  let depth = 0
+  for (const char of text) {
+    const cp = char.codePointAt(0)
+    if (cp >= 0x2066 && cp <= 0x2068) { depth++; continue }
+    if (cp === 0x2069 && depth) { depth--; continue }
+    if (depth) continue
+    let low = 0, high = directions.length
+    while (high - low > 1) {
+      const mid = (low + high) >>> 1
+      if ((directions[mid] >>> 2) <= cp) low = mid
+      else high = mid
+    }
+    const strong = directions[low] & 3
+    if (strong) return strong === 2
+  }
+  return false
+}
 
 // A conservative preview policy. Never export fonts or accept bitmap-only embedding.
 function checkFont(bytes) {
@@ -20,30 +41,76 @@ function checkFont(bytes) {
     throw new Error('Font embedding permissions unavailable or restricted')
 }
 
+// Inspect the frame before the browser allocates a decoded bitmap.
+function checkFrame(bytes, width, height) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  let p = 2
+  while (p < bytes.length && bytes[p++] === 255) {
+    while (bytes[p] === 255) p++
+    const marker = bytes[p++]
+    const length = view.getUint16(p)
+    if (length < 2 || p + length > bytes.length || marker === 0xda) break
+    if ([0xc0, 0xc1, 0xc2].includes(marker)) {
+      if (length < 8 || view.getUint16(p + 3) !== height || view.getUint16(p + 5) !== width) break
+      return
+    }
+    p += length
+  }
+  throw new Error('Unsupported JPEG frame or dimensions')
+}
+
+async function jpeg(bytes, width, height, done) {
+  let bitmap, result = null
+  try {
+    checkFrame(bytes, width, height)
+    bitmap = await createImageBitmap(new Blob([bytes], {type:'image/jpeg'}))
+    if (bitmap.width !== width || bitmap.height !== height) throw new Error('Unexpected image dimensions')
+    const ctx = new OffscreenCanvas(width, height).getContext('2d')
+    ctx.drawImage(bitmap, 0, 0)
+    result = new Uint8Array(ctx.getImageData(0, 0, width, height).data.buffer)
+  } catch {
+    // The Java codec reports the error through the same channel as other IOCA failures.
+  } finally {
+    bitmap?.close()
+    queueMicrotask(() => done(result))
+  }
+}
+
+function call(fn, ...args) {
+  return new Promise((resolve, reject) => fn(...args,
+    (error, value) => error ? reject(new Error(error)) : resolve(value)))
+}
+
 async function open(file) {
   if (!(file instanceof Blob) || file.size > 0x7fffffff) throw new Error('Expected a file smaller than 2 GiB')
   const reader = new FileReaderSync()
   const ctx = new OffscreenCanvas(1, 1).getContext('2d')
   const fonts = []
-  const count = openDocument(
+  const count = Number(await call(openDocument,
     (start, length) => new Uint8Array(reader.readAsArrayBuffer(file.slice(start, start + length))),
     (alias, bytes) => {
-      checkFont(bytes)
       fonts.push({alias, bytes})
     },
     (alias, size, text) => {
       ctx.font = size + 'px ' + alias
       return ctx.measureText(text).width
-    })
-  for (const {alias, bytes} of fonts) self.fonts.add(await new FontFace(alias, bytes).load())
+    }, jpeg, rtl))
+  for (const {alias, bytes} of fonts) {
+    checkFont(bytes)
+    self.fonts.add(await new FontFace(alias, bytes).load())
+  }
   self.postMessage({count, fonts}, fonts.map(font => font.bytes.buffer))
 }
 
-self.onmessage = async ({data}) => {
+async function request(data) {
   try {
     if (data.file) await open(data.file)
-    else self.postMessage({id: data.id, svg: renderPage(data.number, cp500)})
+    else self.postMessage({id: data.id, svg: await call(renderPage, data.number, cp500)})
   } catch (error) {
     self.postMessage({id: data.id, error: error.message || 'Invalid AFP document'})
   }
 }
+
+// A JPEG can suspend a TeaVM call. Process subsequent requests after it resumes.
+let queue = Promise.resolve()
+self.onmessage = ({data}) => { queue = queue.then(() => request(data)) }

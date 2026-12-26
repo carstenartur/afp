@@ -5,14 +5,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
-import java.nio.charset.Charset;
 import java.util.HashMap;
 import java.util.Map;
 import io.github.carstenartur.afp.render.PageModel;
 
 /** AFPC-0007-06, fixed-metric single-byte raster fonts with up to four orthogonal strikes. */
 public final class FocaRasterFont implements FocaFace {
-    private static final Charset NAMES = Charset.forName("IBM500");
     private final String key;
     private final FocaCodePageResource page;
     private record Strike(Map<String,Glyph> glyphs,double space) {}
@@ -94,7 +92,7 @@ public final class FocaRasterFont implements FocaFace {
             byte[] part = next(characterSet,0xd3ee89);
             if (part.length==0 || part.length>32759 || part.length>count-data.size())
                 throw new IOException("Invalid font pattern length");
-            data.writeBytes(part);
+            data.write(part,0,part.length);
         }
         if (!name.equals(name(next(characterSet,0xd3a989),0)) || characterSet.read()!=-1)
             throw new IOException("Mismatched or trailing font data");
@@ -171,7 +169,7 @@ public final class FocaRasterFont implements FocaFace {
     private static int u16(byte[] b,int i) { return Byte.toUnsignedInt(b[i])*256+Byte.toUnsignedInt(b[i+1]); }
     static String name(byte[] b,int i) throws IOException {
         if (b.length<i+8) throw new IOException("Truncated FOCA name");
-        String value=new String(b,i,8,NAMES).stripTrailing();
+        String value=FocaNames.decode(b,i,8);
         if (value.isBlank() || value.codePoints().anyMatch(Character::isISOControl))
             throw new IOException("Invalid FOCA name");
         return value;

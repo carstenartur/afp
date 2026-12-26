@@ -31,6 +31,7 @@ public record PreviewReader(String codePage, double size, double advance) implem
             private final List<PageModel.Mark> marks=new ArrayList<>();
             private PreviewText text;
             private final HashMap<Integer,PreviewIndex.Font> selected=new HashMap<>();
+            private final HashMap<Integer,FocaFace> raster=new HashMap<>();
             private ImageObjectReader image;
             private DocumentBudget budget;
             private PtxStream stream;
@@ -45,6 +46,7 @@ public record PreviewReader(String codePage, double size, double advance) implem
                 marks.clear();
                 controls=0;
                 selected.clear();
+                raster.clear();
                 budget=new DocumentBudget(4_000_000,12_000_000);
             }
             @Override public void field(StructuredField field) {
@@ -58,7 +60,7 @@ public record PreviewReader(String codePage, double size, double advance) implem
                         case 0xd3a9c9 -> environment.endEnvironment();
                         case 0xd3a89b -> {
                             if (!environment.ready()) throw new IOException("Missing preview page geometry");
-                            text=new PreviewText(environment.textGeometry(),index,selected);
+                            text=new PreviewText(environment.textGeometry(),index,selected,raster,budget);
                             stream=new PtxStream(text);
                         }
                         case 0xd3ee9b -> {
@@ -73,11 +75,15 @@ public record PreviewReader(String codePage, double size, double advance) implem
                             stream=null;
                             text=null;
                         }
+                        case 0xd3ab8a -> {
+                            if (index!=null) index.mapRaster(field.body(),raster,selected);
+                        }
                         case 0xd3abc3 -> {
                             if (index==null) throw new IOException("Missing resource index");
                             index.map(field.body(),selected);
+                            for (int id:raster.keySet()) if (selected.containsKey(id)) throw new IOException("Duplicate font ID");
                         }
-                        case 0xd3a8fb -> image=PreviewIndex.image(budget);
+                        case 0xd3a8fb -> image=index==null?PreviewIndex.image(budget,null):index.image(budget);
                         case 0xd3a9fb -> {
                             marks.add(image.finish());
                             image=null;
@@ -88,7 +94,7 @@ public record PreviewReader(String codePage, double size, double advance) implem
                             if (index==null || !environment.ready()) throw new IOException("Missing image context");
                             marks.add(index.include(field.body(),environment.geometry(),budget));
                         }
-                        case 0xd3a8a8,0xd3a9a8,0xd3a8ad,0xd3a9ad,0xd3a8af,0xd3a9af,0xd3ab8a -> { }
+                        case 0xd3a8a8,0xd3a9a8,0xd3a8ad,0xd3a9ad,0xd3a8af,0xd3a9af -> { }
                         default -> throw new IOException("Unsupported preview field "+Integer.toHexString(field.identifier()));
                     }
                 } catch (IOException e) { throw new UncheckedIOException(e); }
@@ -109,42 +115,84 @@ public record PreviewReader(String codePage, double size, double advance) implem
         private final PreviewIndex index;
         private final java.util.Map<Integer,PreviewIndex.Font> selected;
         private PreviewIndex.Font active;
-        PreviewText(PageGeometry geometry,PreviewIndex index,java.util.Map<Integer,PreviewIndex.Font> selected) {
+        private final java.util.Map<Integer,FocaFace> raster;
+        private FocaFace strike;
+        private final DocumentBudget budget;
+        PreviewText(PageGeometry geometry,PreviewIndex index,java.util.Map<Integer,PreviewIndex.Font> selected,
+                java.util.Map<Integer,FocaFace> raster,DocumentBudget budget) {
             super(geometry.inlineScale(),geometry.baselineScale());
             this.index=index;
             this.selected=selected;
+            this.raster=raster;
+            this.budget=budget;
             dimensions(geometry.width(),geometry.height());
         }
 
         @Override public void selectFont(int id) throws IOException {
             active=selected.get(id);
-            if (active==null && !selected.isEmpty()) throw new IOException("Unresolved Unicode font ID");
+            strike=raster.get(id);
+            if (active==null && !raster.containsKey(id) && (!selected.isEmpty() || !raster.isEmpty())) throw new IOException("Unresolved Unicode font ID");
         }
+
+        private Boolean paragraphRtl;
 
         @Override public void complexText(int flags,int bidi,int glyphs,int alternate,byte[] data) throws IOException {
+            if (data.length==0) {
+                if ((flags&8)!=0) paragraphRtl=null;
+                return;
+            }
             if (bidi==32 && glyphs==32) { transparentData(data); return; }
-            if (glyphs!=1 || (flags&0x60)!=0 || bidi!=2 && bidi!=4 && bidi!=5)
-                throw new IOException("Unsupported preview UCT control");
-            var original=inline;
-            if (data.length!=0) unicode(data,bidi);
-            if ((flags&16)!=0) inline=original;
+            if (glyphs!=1 || strike!=null || index==null) throw new IOException("UCT requires indexed Unicode text");
+            unicode(data,flags,bidi,alternate);
         }
 
-        private void unicode(byte[] data,int bidi) throws IOException {
+        private void unicode(byte[] data,int flags,int bidi,int alternate) throws IOException {
             if (inline==null || baseline==null) throw new IOException("Missing Unicode position");
             String run=StandardCharsets.UTF_16BE.newDecoder().decode(ByteBuffer.wrap(data)).toString();
-            String family=active==null?"sans-serif":active.alias();
-            double points=active==null?size:active.size();
-            if (bidi==5) run="\u202b"+run+"\u202c";
-            if (bidi==4) run="\u202a"+run+"\u202c";
-            logicalText(run,family,points,value->OptionalDouble.of(index==null?
-                    value.codePointCount(0,value.length())*advance:
-                    index.measure(new PreviewIndex.Font(family,points),value)));
+            if ((flags&128)==0) run=index.normalize(run);
+            boolean rtl=switch (bidi) {
+                case 2 -> index.rtl(run);
+                case 0x12 -> paragraphRtl!=null?paragraphRtl:index.rtl(run);
+                case 4 -> false;
+                case 5 -> true;
+                default -> throw new IOException("Unsupported UCT paragraph direction");
+            };
+            var font=active==null?new PreviewIndex.Font("sans-serif",size,0):active;
+            // Keep the entire run intact for native bidi resolution, substitutions and mark placement.
+            String isolated=(rtl?"\u2067":"\u2066")+run+"\u2069";
+            double width=index.measure(font,isolated);
+            if (!Double.isFinite(width) || width<0) throw new IOException("Invalid browser advance");
+            boolean useAlternate=rtl && (flags&64)!=0;
+            if (useAlternate && (flags&32)==0 && alternate<0) throw new IOException("Invalid absolute UCT position");
+            double target=useAlternate?alternate*inlineScale+((flags&32)!=0?inline:0):inline;
+            double x=useAlternate?target-width:target;
+            var mark=new PageModel.Text(x,baseline,isolated,font.alias(),font.size(),0xff000000);
+            if (font.rotation()==0) addMark(mark);
+            else {
+                var rotation=io.github.carstenartur.afp.model.Transform.rotation(font.rotation(),x,baseline);
+                var state=io.github.carstenartur.afp.model.GraphicsState.INITIAL.concatenate(glyphTransform(baseline).compose(rotation));
+                resolved.add(new PageModel.Positioned(mark,state));
+            }
+            if ((flags&16)==0) inline=useAlternate?target:target+width;
+            paragraphRtl=rtl;
         }
 
         @Override public void transparentData(byte[] data) throws IOException {
             if (inline==null || baseline==null) throw new IOException("Missing preview text position");
-            if (active!=null) { unicode(data,2); return; }
+            if (strike!=null) {
+                for (int code:strike.codes(data)) {
+                    var glyph=strike.resolve(code,spaceSet?variableSpaceIncrement:null);
+                    if (glyph.mask() instanceof PageModel.Image image) {
+                        budget.reserveRaster(image.pixelWidth(),image.pixelHeight());
+                        var move=new io.github.carstenartur.afp.model.Transform(1,0,0,1,inline,baseline);
+                        resolved.add(new PageModel.Positioned(image,io.github.carstenartur.afp.model.GraphicsState.INITIAL
+                                .concatenate(glyphTransform(baseline).compose(move))));
+                    }
+                    inline+=glyph.advance();
+                }
+                return;
+            }
+            if (active!=null) { unicode(data,0,2,0); return; }
             var value=new StringBuilder(data.length);
             for (byte b:data) value.append(codePage.charAt(b&255));
             logicalText(value.toString(),"monospace",size,run->OptionalDouble.of(run.length()*advance));

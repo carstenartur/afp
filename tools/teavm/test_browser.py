@@ -27,7 +27,58 @@ def illustrated():
     return field('d3a8a8') + page('RGB').replace(field('d3a9af'), image*2 + field('d3a9af')) + field('d3a9a8')
 
 
-def unicode_file(restricted=False):
+def foca():
+    def name(s):
+        return s.encode('cp500')
+
+    def resource(label, kind, fields):
+        return (field('d3a8ce', name(label) + bytes.fromhex('00000a21') + bytes([kind]) + bytes(7))
+                + fields + field('d3a9ce', name(label)))
+
+    glyph = name('GLYPH001')
+    cp = resource('TESTPAGE', 0x41,
+                  field('d3a887', name('TESTPAGE')) + field('d3a687', bytes(32)+bytes.fromhex('00080000000100000000'))
+                  + field('d3a787', glyph + bytes.fromhex('800a004088')) + field('d38c87', glyph + b'\x00A')
+                  + field('d3a987', name('TESTPAGE')))
+    strike = resource('TESTFONT', 0x40,
+                      field('d3a889', name('TESTFONT')) + field('d3a689', bytes(80))
+                      + field('d3a789', bytes.fromhex('01050000000009600960000700031a1c000000041608'))
+                      + field('d3a289', bytes.fromhex('0007000300000000')) + field('d3ae89', bytes(26))
+                      + field('d3ac89', bytes(22)) + field('d38c89', glyph+b'\x00\x0a'+bytes(16)+b'\x00\x04')
+                      + field('d3ee89', bytes.fromhex('808080ff')) + field('d3a989', name('TESTFONT')))
+    alias = resource('TESTNAME', 0x42,
+                     field('d3a88a', name('TESTNAME')) + field('d3a78a', bytes([25, 1]))
+                     + field('d38c8a', name('TESTFONTTESTPAGE')+bytes(9)) + field('d3a98a', name('TESTNAME')))
+    mapping = field('d3ab8a', bytes.fromhex('00120c028400')+name('TESTNAME')+bytes.fromhex('04240502'))
+    start = page('A').split(field('d3a89b'))[0].replace(field('d3a9c9'), mapping+field('d3a9c9'))
+    return (field('d3a8c6', name('RESGROUP')) + cp + alias + strike + field('d3a9c6', name('RESGROUP'))
+            + field('d3a8a8') + start + field('d3a89b') + field('d3ee9b', bytes.fromhex('2bd304c7006404d300c803f10204da4141'))
+            + field('d3a99b') + field('d3a9af') + field('d3a9a8'))
+
+
+def compressed(bad=False):
+    from PIL import Image
+    from io import BytesIO
+
+    def image(kind, payload, width=8):
+        data = (bytes.fromhex('70009101ff94090002d002d0') + width.to_bytes(2, 'big') + bytes.fromhex('00029502')
+                + bytes([kind, 1]) + (bytes.fromhex('960118') if kind == 131 else b'')
+                + bytes.fromhex('fe92') + len(payload).to_bytes(2, 'big') + payload + bytes.fromhex('93007100'))
+        return field('d3a8fb') + field('d3eefb', data[:26]) + field('d3eefb', data[26:]) + field('d3a9fb')
+
+    encoded = BytesIO()
+    Image.new('RGB', (8, 2), (224, 40, 100)).save(encoded, 'JPEG')
+    pictures = image(131, encoded.getvalue(), 7 if bad else 8)
+    for mode in [128, 129, 130]:
+        # Four white and four black pixels, repeated on the second row.
+        eol = '0'*11 + '1'
+        bits = {128:(eol+'1011011')*2, 129:eol+'11011011'+eol+'011', 130:'001101101111'}[mode]
+        bits += '0' * (-len(bits) % 8)
+        pictures += image(mode, int(bits, 2).to_bytes(len(bits)//8, 'big'))
+    return field('d3a8a8') + page('JPEG').replace(field('d3a9af'), pictures+field('d3a9af')) + field('d3a9a8')
+
+
+def unicode_file(restricted=False, collection=False):
     # Installed test font only. No font files are copied into the package.
     font = bytearray(Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf').read_bytes())
     if restricted:
@@ -35,19 +86,40 @@ def unicode_file(restricted=False):
         font = bytes.fromhex('0001000000010000000000004f532f32000000000000001c0000000a') + bytes(8) + b'\0\2'
     oid = bytes.fromhex('181000410000000006072b120004010133') + bytes(7)
     name = 'Test'.encode('utf-16be')
+    def identifier(kind, value):
+        return bytes([len(value)+4, 2, kind, 0]) + value
+    members = identifier(1, name)
+    if collection:
+        from fontTools.ttLib import TTCollection, TTFont
+        from io import BytesIO
+        fonts = TTCollection()
+        fonts.fonts = [TTFont('/usr/share/fonts/truetype/dejavu/DejaVu'+family+'.ttf') for family in ['Serif', 'Sans']]
+        output = BytesIO()
+        fonts.save(output)
+        font = output.getvalue()
+        oid = oid.replace(b'\x33', b'\x35')
+        name = 'DejaVu Sans'.encode('utf-16be')
+        other = 'DejaVu Serif'.encode('utf-16be')
+        members = identifier(0x6e, name) + identifier(0x7e, other) + identifier(0x6e, other)
     encoding = bytes.fromhex('0601000004b0')
     resource = b'FONT0001'
-    body = resource + bytes.fromhex('00000a2192') + bytes(7) + oid + encoding + bytes.fromhex('0c020100') + name
+    body = resource + bytes.fromhex('00000a2192') + bytes(7) + oid + encoding + members
     fields = field('d3a8c6', resource) + field('d3a8ce', body) + field('d3a892', resource+oid)
     fields += b''.join(field('d3ee92', font[p:p+8192]) for p in range(0,len(font),8192))
     fields += field('d3a992', resource) + field('d3a9ce', resource) + field('d3a9c6', resource)
-    mdr = encoding + bytes.fromhex('0c02de00') + name + bytes.fromhex('0502be0001') + oid
+    mdr = encoding + identifier(0xde, name) + bytes.fromhex('0502be0001') + oid
     mdr += bytes.fromhex('108b0020016800000000000300010000')
     mdr = field('d3abc3', (len(mdr)+2).to_bytes(2,'big') + mdr)
     def uct(text):
         data = text.encode('utf-16be')
         return bytes.fromhex('2bd3106a0100') + len(data).to_bytes(2,'big') + bytes.fromhex('00000501') + bytes(6) + data
     text = field('d3ee9b', bytes.fromhex('2bd304c7009604d3012c03f001') + uct('سل')) + field('d3ee9b', uct('ام'))
+    if collection:
+        extra = bytearray(uct('e\u0301'))
+        extra[8] = 0x40
+        extra[10] = 0x12
+        extra[16:18] = (900).to_bytes(2, 'big')
+        text += field('d3ee9b', extra)
     geometry = field('d3a6af', bytes.fromhex('00000bb80bb80009f6000ce4000000'))
     return (fields + field('d3a8a8') + field('d3a8af') + field('d3a8c9') + mdr + geometry + field('d3a9c9')
             + field('d3a89b') + text + field('d3a99b') + field('d3a9af') + field('d3a9a8'))
@@ -60,7 +132,7 @@ cp = 'target/preview-classes:' + Path('target/preview.cp').read_text().strip()
 reference = subprocess.check_output(['java', '--limit-modules', 'java.base,jdk.charsets', '-cp', cp, 'Reference', str(fixture)], text=True)
 assert 'AFP &amp; &lt;1&gt;' in reference and '<line ' in reference and 'Second' in reference
 
-with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, directory='target/viewer')) as server:
+with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, directory='target/consumer')) as server:
     Thread(target=server.serve_forever, daemon=True).start()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv('CHROME_BIN') or shutil.which('google-chrome'))
@@ -131,7 +203,49 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
         }""")
         tab.locator('#cancel').click()
         assert tab.evaluate('document.fonts.size') == 0
+        load(unicode_file(collection=True), 'Page 1 of 1')
+        expect(tab.locator('text')).to_have_count(2)
+        expect(tab.locator('text').last).to_contain_text('é')
+        assert tab.evaluate('''() => {
+            const [arabic, continued] = document.querySelectorAll('text')
+            const families = arabic.getAttribute('font-family').split(',')
+            const ctx = document.createElement('canvas').getContext('2d')
+            ctx.font = '18px ' + families.join(',')
+            const joined = ctx.measureText('سلام').width
+            const separate = Array.from('سلام', char => ctx.measureText(char).width).reduce((a,b) => a+b)
+            return families.length === 2 && families.every(name => [...document.fonts].some(f => f.family === name))
+                && Math.abs(joined - arabic.getComputedTextLength()) < 1 && Math.abs(joined - separate) > 1
+                && Math.abs(Number(continued.getAttribute('x')) + continued.getComputedTextLength() - 216) < 1
+        }''')
         load(unicode_file(True), 'restricted')
+        load(foca(), 'Page 1 of 1')
+        expect(tab.locator('image')).to_have_count(2)
+        assert tab.evaluate('''async () => {
+            const img = new Image()
+            img.src = document.querySelector('image').getAttribute('href')
+            await img.decode()
+            const ctx = document.createElement('canvas').getContext('2d')
+            ctx.drawImage(img, 0, 0)
+            return ctx.getImageData(0,0,2,1).data.join(',') === '0,0,0,255,0,0,0,0'
+        }''')
+        load(compressed(True), 'Invalid JPEG')
+        load(compressed(), 'Page 1 of 1')
+        expect(tab.locator('image')).to_have_count(4)
+        assert tab.evaluate('''async () => {
+            const ctx = document.createElement('canvas').getContext('2d')
+            for (const [i, node] of [...document.querySelectorAll('image')].entries()) {
+                const img = new Image()
+                img.src = node.getAttribute('href')
+                await img.decode()
+                ctx.drawImage(img, 0, 0)
+                const pixels = ctx.getImageData(0,0,8,2).data
+                if (i === 0) {
+                    if (Math.abs(pixels[0]-224)>3 || Math.abs(pixels[1]-40)>3) return false
+                } else for (let j=0;j<16;j++) if (pixels[4*j] !== (j%8 < 4 ? 255 : 0)) return false
+            }
+            return true
+        }''')
+        tab.locator('#cancel').click()
         expect(tab.locator('svg')).to_have_count(0)
         assert not requests
         browser.close()

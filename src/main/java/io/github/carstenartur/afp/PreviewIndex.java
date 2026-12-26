@@ -9,23 +9,41 @@ import java.util.*;
 public final class PreviewIndex {
     public interface Fonts {
         void register(String alias,byte[] sfnt) throws IOException;
+        default boolean rtl(String text) {
+            return !new java.text.Bidi(text,java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT).baseIsLeftToRight();
+        }
+        default String normalize(String text) { return java.text.Normalizer.normalize(text,java.text.Normalizer.Form.NFC); }
         double measure(String alias,double size,String text);
     }
     public record Range(int start,int length) {}
-    record Font(String alias,double size) {}
+    record Font(String alias,double size,int rotation) {}
     private final Fonts fonts;
+    private final DocumentBudget resources=new DocumentBudget(8_000_000,32_000_000);
+    private final InlineFonts inline=new InlineFonts(resources,(in,cp,budget)->{
+        throw new IOException("FOCA Type 1 outlines require the JVM renderer");
+    });
+    private final Map<String,List<String>> links=new HashMap<>();
     private final Map<String,String> aliases=new HashMap<>();
     private final Map<String,PageModel.Image> images=new HashMap<>();
     private final List<Range> pages=new ArrayList<>();
 
-    private PreviewIndex(Fonts fonts) { this.fonts=fonts; }
+    private final RasterCodec jpeg;
+    private PreviewIndex(Fonts fonts,RasterCodec jpeg) { this.fonts=fonts; this.jpeg=jpeg; }
     public int count() { return pages.size(); }
     public Range page(int index) { return pages.get(index); }
 
-    static ImageObjectReader image(DocumentBudget budget) {
+    static ImageObjectReader image(DocumentBudget budget,RasterCodec jpeg) {
+        var codecs=new HashMap<IocaImageEncoding,RasterCodec>();
+        codecs.put(new IocaImageEncoding(3,1),BilevelRaster.codec(true));
+        codecs.put(new IocaImageEncoding(0x80,1),new FaxDecoder(FaxDecoder.Mode.GROUP3));
+        codecs.put(new IocaImageEncoding(0x81,1),new FaxDecoder(FaxDecoder.Mode.MIXED));
+        codecs.put(new IocaImageEncoding(0x82,1),new FaxDecoder(FaxDecoder.Mode.GROUP4));
+        if (jpeg!=null) codecs.put(new IocaImageEncoding(0x83,1),jpeg);
         return new ImageObjectReader(budget,new IocaDecoder(new RasterLimits(12_000_000,4_000_000),
-                new RasterCodecRegistry<>(Map.of(new IocaImageEncoding(3,1),BilevelRaster.codec(true)))));
+                new RasterCodecRegistry<>(codecs)));
     }
+
+    ImageObjectReader image(DocumentBudget budget) { return image(budget,jpeg); }
 
     private static String key(byte[] b) throws IOException {
         if (b.length<8) throw new IOException("Missing resource name");
@@ -42,6 +60,22 @@ public final class PreviewIndex {
         return include.place(source);
     }
 
+    void mapRaster(byte[] body,Map<Integer,FocaFace> raster,Map<Integer,Font> unicode) throws IOException {
+        for (var entry:CodedFontMapping.parse(body,null).entrySet()) {
+            var ref=entry.getValue();
+            String key=switch (ref) {
+                case CodedFontMapping.CodedFontReference coded -> coded.name();
+                case CodedFontMapping.CharacterSetReference pair -> pair.characterSet()+"/"+pair.codePage();
+            };
+            var face=inline.resolve(key);
+            int angle=ref.rotation()==null?0:ref.rotation();
+            if (unicode.containsKey(entry.getKey()) || raster.containsKey(entry.getKey()))
+                throw new IOException("Duplicate font identifier");
+            if (face==null && angle!=0) throw new IOException("Missing rotated raster font");
+            raster.put(entry.getKey(),face==null?null:face.atRotation(angle));
+        }
+    }
+
     void map(byte[] body,Map<Integer,Font> selected) throws IOException {
         if (body.length==0) throw new IOException("Empty MDR");
         for (int p=0;p<body.length;) {
@@ -50,27 +84,47 @@ public final class PreviewIndex {
             if (n<2 || n>body.length-p) throw new IOException("Invalid MDR length");
             var ref=FontTriplets.parse(body,p+2,p+n,0xde);
             var alias=aliases.get(ref.name());
-            if (alias==null || ref.rotation()!=0 || ref.collection())
+            if (alias==null)
                 throw new IOException("Unresolved or unsupported browser font");
-            if (selected.putIfAbsent(ref.id(),new Font(alias,ref.size()/20.0))!=null)
+            var families=new LinkedHashSet<String>();
+            expand(ref.name(),families,new HashSet<>());
+            alias=String.join(",",families);
+            if (selected.putIfAbsent(ref.id(),new Font(alias,ref.size()/20.0,ref.rotation()))!=null)
                 throw new IOException("Duplicate font ID");
             p+=n;
         }
     }
 
+    private void expand(String name,Set<String> families,Set<String> visiting) throws IOException {
+        String alias=aliases.get(name);
+        if (alias==null || !visiting.add(name)) throw new IOException("Missing or cyclic font link");
+        if (families.add(alias))
+            for (String link:links.get(name)) expand(link,families,visiting);
+        visiting.remove(name);
+    }
+
+    boolean rtl(String run) { return fonts.rtl(run); }
+    String normalize(String run) { return fonts.normalize(run); }
     double measure(Font font,String run) { return fonts.measure(font.alias(),font.size(),run); }
 
     public static PreviewIndex read(InputStream input,Fonts fonts) throws IOException {
-        var result=new PreviewIndex(fonts);
+        return read(input,fonts,null);
+    }
+
+    public static PreviewIndex read(InputStream input,Fonts fonts,RasterCodec jpeg) throws IOException {
+        var result=new PreviewIndex(fonts,jpeg);
         new AfpParser().parse(input,result.new Scanner());
         if (result.count()==0) throw new IOException("No pages in input");
         return result;
     }
 
     private final class Scanner implements AfpListener {
-        private final DocumentBudget budget=new DocumentBudget(8_000_000,32_000_000);
+        private final DocumentBudget budget=resources;
+        private boolean foca;
         private int offset,start,depth,fields;
-        private String resource,base,container,group;
+        private String resource,container,group;
+        private FontTriplets.Reference font;
+        private int remaining=32_000_000;
         private ImageObjectReader reader;
         private ByteArrayOutputStream data;
 
@@ -96,6 +150,10 @@ public final class PreviewIndex {
 
         private void resourceField(StructuredField field) throws IOException {
             byte[] b=field.body();
+            if (foca && field.identifier()!=0xd3a9ce) {
+                inline.append(field);
+                return;
+            }
             switch (field.identifier()) {
                 case 0xd3a8c6 -> group=key(b);
                 case 0xd3a9c6 -> {
@@ -108,14 +166,16 @@ public final class PreviewIndex {
                         throw new IOException("Invalid resource type");
                     if (b[12]==(byte)0x92) {
                         var ref=FontTriplets.parse(b,20,b.length,1);
-                        if (ref.collection() || !ref.links().get(ref.name()).isEmpty() || aliases.size()>=64)
-                            throw new IOException("Unsupported collection, linked font or font count");
-                        base=ref.name();
-                    } else if (b[12]!=6) throw new IOException("Unsupported resource type");
+                        if (ref.links().size()>64-aliases.size()) throw new IOException("Too many embedded fonts");
+                        font=ref;
+                    } else if (b[12]!=6) {
+                        inline.begin(b[12]&255,FocaRasterFont.name(b,0));
+                        foca=true;
+                    }
                 }
                 case 0xd3a892 -> {
-                    if (base==null || FontTriplets.parse(b,8,b.length,0).collection())
-                        throw new IOException("Expected a single embedded font");
+                    if (font==null || FontTriplets.parse(b,8,b.length,0).collection()!=font.collection())
+                        throw new IOException("Mismatched embedded font class");
                     container=key(b);
                     data=new ByteArrayOutputStream();
                 }
@@ -125,14 +185,21 @@ public final class PreviewIndex {
                 }
                 case 0xd3a992 -> {
                     if (!key(b).equals(container) || data.size()<12) throw new IOException("Invalid font container");
-                    String alias="AFPEmbedded"+aliases.size();
-                    if (aliases.putIfAbsent(base,alias)!=null) throw new IOException("Duplicate font");
-                    fonts.register(alias,data.toByteArray());
+                    var source=data.toByteArray();
+                    var collection=font.collection()?new CollectionFaces(source):null;
+                    for (var entry:font.links().entrySet()) {
+                        String name=entry.getKey(),alias="AFPEmbedded"+aliases.size();
+                        if (aliases.putIfAbsent(name,alias)!=null) throw new IOException("Duplicate font");
+                        byte[] face=collection==null?source:collection.extract(name,remaining);
+                        if ((remaining-=face.length)<0) throw new IOException("Font expansion limit");
+                        links.put(name,entry.getValue());
+                        fonts.register(alias,face);
+                    }
                     data=null;
-                    base=null;
+                    font=null;
                 }
                 case 0xd3a8fb -> {
-                    if (base!=null) throw new IOException("Incorrect image type");
+                    if (font!=null) throw new IOException("Incorrect image type");
                     container=key(b);
                     reader=image(budget);
                 }
@@ -143,6 +210,7 @@ public final class PreviewIndex {
                 }
                 case 0xd3a9ce -> {
                     if (!key(b).equals(resource)) throw new IOException("Resource mismatch");
+                    if (foca) { inline.end(); foca=false; }
                     resource=null;
                 }
                 default -> {
