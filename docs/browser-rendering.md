@@ -10,6 +10,14 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory target/viewer
 
 Open [the viewer](http://127.0.0.1:8080/) and select a file. The server delivers static assets only. The worker reads a local Blob in 256 KiB windows and validates the whole field sequence with the ANTLR grammar. The first page appears after indexing. Previous, Next and Go load a single page from its byte range. Closing or replacing a document terminates the worker and releases the font faces.
 
+## AFP gallery
+
+Open [the German demo](http://127.0.0.1:8080/demo.html) after starting the server above. Alternatively, download the **afp-demo** artifact from a successful [Browser preview run](https://github.com/carstenartur/afp/actions/workflows/browser.yml), extract it to a new directory and run `python3 start_demo.py` there. This launcher serves the extracted directory on loopback and opens the browser. Stop it with Ctrl+C. Direct file URLs cannot run the module worker.
+
+The gallery opens a two-page ticket. Try the programme for a one-page layout or enter 1000 and press Enter in the measurement series. Zoom, switch to full screen where available, download the original sample, or save the current page with the [print API](#print-compatibility). The sample generator creates original RGB panoramas, IBM500 text and rules at build time. The PNG thumbnails are only for selection. All displayed pages come from parsing the AFP streams.
+
+Your own files open through the picker or drag and drop. The demo reads them locally and requests only static assets and bundled examples. Close the document to release the worker. Use the regular viewer for mixed EBCDIC settings. Neither the gallery nor its sample documents ship in the npm package.
+
 ## Supported preview profile
 
 | Input | Browser behavior |
