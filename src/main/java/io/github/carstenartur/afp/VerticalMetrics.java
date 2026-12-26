@@ -63,6 +63,8 @@ final class VerticalMetrics {
     private static int u16(ByteBuffer b,int pos) { return Short.toUnsignedInt(b.getShort(pos)); }
 
     private final byte[] sfnt;
+    private final boolean colorLayers;
+    boolean colorLayers() { return colorLayers; }
     private final int faceIndex;
     byte[] sfnt() { return sfnt; }
     int faceIndex() { return faceIndex; }
@@ -70,6 +72,7 @@ final class VerticalMetrics {
     private VerticalMetrics(Map<String,ByteBuffer> tables,byte[] data,int member) throws IOException {
         sfnt=data;
         faceIndex=member;
+        colorLayers=tables.containsKey("COLR") && tables.containsKey("CPAL");
         if (!tables.containsKey("head") || !tables.containsKey("maxp")) throw new IOException("Missing font header");
         units=u16(tables.get("head"),18);
         glyphs=u16(tables.get("maxp"),4);

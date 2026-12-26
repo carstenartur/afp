@@ -165,8 +165,11 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
         if (oid==null) throw new IOException("GLC without initial font identifier");
         var physical=unicode.explicitFont(oid,name);
         var pending=new ArrayList<PageModel.Mark>();
+        var ids=chain.placements().stream().mapToInt(GlyphChain.Placement::glyph).toArray();
+        var glyphs=unicode.explicitGlyphs(physical,ids);
+        int index=0;
         for (var p:chain.placements()) {
-            var glyph=unicode.explicitGlyph(physical,p.glyph());
+            var glyph=glyphs[index++];
             place(glyph,inline+p.inline()*inlineScale,baseline-p.offset()*baselineScale,pending);
         }
         resolved.addAll(pending);
@@ -205,10 +208,12 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
                 budget.reserveRaster(image.pixelWidth(),image.pixelHeight());
             else if (mask instanceof PageModel.Path path)
                 budget.reserveOutlineSegments(path.segments().size());
+            for (var layer:glyph.overlays()) budget.reserveOutlineSegments(layer.segments().size());
             var translation=new io.github.carstenartur.afp.model.Transform(1,0,0,1,x,y);
             var state=io.github.carstenartur.afp.model.GraphicsState.INITIAL
                     .concatenate(glyphTransform(y).compose(translation));
             output.add(new PageModel.Positioned(mask,state));
+            for (var layer:glyph.overlays()) output.add(new PageModel.Positioned(layer,state));
         }
     }
 

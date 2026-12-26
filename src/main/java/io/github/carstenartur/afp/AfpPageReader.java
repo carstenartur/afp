@@ -81,7 +81,8 @@ public final class AfpPageReader implements DocumentReader {
     /** Use OpenType script and language tags, for example "hani" and "JAN". */
     public AfpPageReader withOpenTypeLanguage(String script,String langSys) {
         return new AfpPageReader(this,library,new OpenTypeLanguage(
-                OpenTypeLanguage.tag(script),OpenTypeLanguage.tag(langSys),language.harfBuzz(),language.features()));
+                OpenTypeLanguage.tag(script),OpenTypeLanguage.tag(langSys),language.harfBuzz(),language.features(),
+                language.variations(),language.palette()));
     }
 
     /**
@@ -94,7 +95,21 @@ public final class AfpPageReader implements DocumentReader {
 
     /** Set global UCT feature values by four-character OpenType tag. Zero disables a feature. */
     public AfpPageReader withHarfBuzz(java.util.Map<String,Integer> features) {
-        return new AfpPageReader(this,library,new OpenTypeLanguage(language.script(),language.language(),true,features));
+        return new AfpPageReader(this,library,new OpenTypeLanguage(language.script(),language.language(),true,features,
+                language.variations(),language.palette()));
+    }
+
+    /** Enable HarfBuzz and set OpenType design coordinates, for example Map.of("wght", 650.0). */
+    public AfpPageReader withFontVariations(java.util.Map<String,Double> axes) {
+        return new AfpPageReader(this,library,new OpenTypeLanguage(language.script(),language.language(),true,
+                language.features(),axes,language.palette()));
+    }
+
+    /** Enable HarfBuzz and select a zero-based CPAL palette for COLR layers. */
+    public AfpPageReader withColorPalette(int index) {
+        if (index<0) throw new IllegalArgumentException("Negative palette");
+        return new AfpPageReader(this,library,new OpenTypeLanguage(language.script(),language.language(),true,
+                language.features(),language.variations(),index));
     }
 
     private AfpPageReader(AfpPageReader source,FontLibrary external,OpenTypeLanguage language) {

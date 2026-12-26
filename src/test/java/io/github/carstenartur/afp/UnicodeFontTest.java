@@ -406,4 +406,61 @@ class UnicodeFontTest {
         }
         assertEquals(2,variants.size());
     }
+    @Test void variableOutlinesAndColorLayers() throws IOException {
+        Assumptions.assumeTrue(Boolean.getBoolean("afp.test.harfBuzz"));
+        var library=FontLibrary.load(List.of(Path.of("target/boxes.ttf")),DocumentLimits.DEFAULT);
+        var normal=boxes(library,100,0);
+        var wide=boxes(library,200,1);
+        var a=normal.shape(utf("A"),0,4,null).glyph();
+        var b=wide.shape(utf("A"),0,4,null).glyph();
+        assertEquals(6,a.advance(),0.001);
+        assertEquals(10.8,b.advance(),0.001);
+        assertEquals(8.4,boxes(library,150,0).shape(utf("A"),0,4,null).glyph().advance(),0.001);
+        assertEquals(0xffff0000,assertInstanceOf(PageModel.Path.class,a.mask()).fillArgb().intValue());
+        assertEquals(0x800000ff,a.overlays().getFirst().fillArgb().intValue());
+        assertEquals(0xff00ff00,assertInstanceOf(PageModel.Path.class,b.mask()).fillArgb().intValue());
+        assertNotEquals(((PageModel.Path)a.mask()).segments(),((PageModel.Path)b.mask()).segments());
+        assertThrows(IOException.class,()->boxes(library,100,2).shape(utf("A"),0,4,null));
+        assertThrows(IllegalArgumentException.class,()->new AfpPageReader().withColorPalette(-1));
+        assertThrows(IllegalArgumentException.class,()->new AfpPageReader().withFontVariations(Map.of("wdth",Double.NaN)));
+        var text=new PtocaTextInterpreter(null,1,1);
+        text.nativeFonts(Map.of(1,normal),DocumentLimits.DEFAULT.newBudget());
+        text.selectFont(1);
+        text.absoluteInline(1);
+        text.absoluteBaseline(10);
+        PtocaReader.read(uct("AB",0,4),text);
+        var page=new PageModel(20,12,text.resolvedMarks());
+        assertEquals(3,page.marks().size());
+        var svg=new StringWriter();
+        new io.github.carstenartur.afp.render.SvgRenderer(svg).render(page);
+        assertTrue(svg.toString().contains("#ff0000"));
+        assertTrue(svg.toString().contains("#0000ff"));
+        var image=new java.awt.image.BufferedImage(20,12,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        var graphics=image.createGraphics();
+        try { new io.github.carstenartur.afp.render.Java2DRenderer(graphics).render(page); }
+        finally { graphics.dispose(); }
+        assertEquals(0xffff0000,image.getRGB(4,5));
+        assertEquals(0xff7f0080,image.getRGB(2,5));
+        assertEquals(0xff000000,image.getRGB(8,5));
+        assertEquals(b,wide.resolve('A',null));
+        var trn=wide.resolveRun(new int[]{'A','B','A'},null);
+        assertEquals(b,trn[2]);
+        var oid=library.single().oid();
+        text.glyphChain(new GlyphChain(24,oid,null,List.of(new GlyphChain.Placement(1,2,0)),null));
+        assertEquals(5,text.resolvedMarks().size());
+        var firstLayer=assertInstanceOf(PageModel.Positioned.class,text.resolvedMarks().get(3));
+        assertEquals(a.mask(),firstLayer.mark());
+        assertEquals(15,firstLayer.state().transform().e(),0.001);
+        assertEquals(a.overlays().getFirst(),assertInstanceOf(PageModel.Positioned.class,
+                text.resolvedMarks().get(4)).mark());
+        var options=new OpenTypeLanguage(0,0,true,Map.of(),Map.of("wdth",150.0),0);
+        var vertical=map(new DataObjectFonts(DocumentLimits.DEFAULT.newBudget(),library,options),"AFP Boxes Regular",270);
+        assertEquals(1,vertical.resolve('A',null).overlays().size());
+        assertEquals(vertical.resolve('A',null),vertical.shape(utf("A"),0,4,null).glyph());
+    }
+
+    private static UnicodeFace boxes(FontLibrary library,double width,int palette) throws IOException {
+        var options=new OpenTypeLanguage(0,0,true,Map.of(),Map.of("wdth",width),palette);
+        return map(new DataObjectFonts(DocumentLimits.DEFAULT.newBudget(),library,options),"AFP Boxes Regular",0);
+    }
 }

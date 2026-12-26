@@ -217,12 +217,22 @@ Reference 03, pp. 59–66.
 
 1. Decode and normalize according to UCT flags. Resolve the paragraph direction and obtain embedding levels from Java Bidi.
 2. Keep extended grapheme clusters together. Choose the first linked font covering each cluster. Group by physical member, embedding level and Unicode script. Common and inherited characters use adjacent context where possible.
-3. Reorder spans visually. Supply each span with the surrounding UTF-16 context, direction, script, matching language and feature settings. HarfBuzz selects the substitutions and positions. The font comes from the same sfnt bytes and collection index as Java's outline source.
+3. Reorder spans visually. Supply each span with the surrounding UTF-16 context, direction, script, matching language and feature settings. HarfBuzz selects the substitutions and positions. HarfBuzz uses the same sfnt bytes and collection index as Java's font mapping.
 4. Read offsets and advances at 65,536 units per point. Invert the font Y axis for page geometry. Apply MDR orientation to the resulting outline. Angles 90 and 270 use top-to-bottom shaping with vertical metrics, including HarfBuzz defaults if a font omits vertical tables. Angle 180 rotates the horizontal result.
 5. Release buffers, fonts and private native copies before returning the resolved mark. No global font registration occurs.
 
 The 64 KiB UCT input limit still applies. A layout accepts at most 64 feature settings, 4,096 spans and 65,536 output glyphs. Fallback work and outline complexity are bounded. Native decoding also consumes memory outside the Java heap. Isolate untrusted input and keep the system library patched.
 
-The adapter targets monochrome outlines at the default variation instance. It does not expose variable axes, color layers, per-range features or application-specific line breaking. Script itemization is heuristic for ambiguous punctuation and mixed-script clusters. No claim is made for every OpenType feature in every font.
+The adapter does not expose per-range features or application-specific line breaking. Script itemization is heuristic for ambiguous punctuation and mixed-script clusters. No claim is made for every OpenType feature in every font.
 
 References include the [HarfBuzz buffer interface](https://harfbuzz.github.io/harfbuzz-hb-buffer.html), [shaping functions](https://harfbuzz.github.io/harfbuzz-hb-shape.html) and [OpenType layout common tables](https://learn.microsoft.com/en-us/typography/opentype/spec/chapter2).
+
+## Variable instances and color layers
+
+[Configure axes and palettes](user-guide.md#select-variable-axes-and-color-palettes) with the immutable reader. HarfBuzzLayout sets up to 64 design coordinates on each physical font before shaping. HarfBuzzPaint draws outlines from that same font through move, line, quadratic, cubic and close callbacks. This keeps interpolation and advances synchronized. A native layout owns the callbacks and releases them before releasing its fonts.
+
+COLR v0 layer records map glyph IDs to CPAL entries in paint order. The foreground sentinel uses opaque black. The source alpha is preserved. Each color layer becomes a separate nonzero-winding path with the same placement. The interpreter accounts for every layer and advances the cursor once. For unshaped TRN and GLC, missing IDs are batched and cached per Unicode face. Explicit GIR IDs bypass GSUB.
+
+Limits are 4,096 layers per glyph, 65,536 layers and one million outline commands per native batch, plus the document outline budget. COLR v1 paint graphs, gradients, embedded SVG documents and bitmap strikes are unsupported. Base outlines may be empty in color-only fonts.
+
+See the HarfBuzz [variation API](https://harfbuzz.github.io/harfbuzz-hb-ot-var.html), [drawing callbacks](https://harfbuzz.github.io/harfbuzz-hb-draw.html) and [color layer API](https://harfbuzz.github.io/harfbuzz-hb-ot-color.html).

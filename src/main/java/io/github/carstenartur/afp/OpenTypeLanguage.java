@@ -1,8 +1,21 @@
 package io.github.carstenartur.afp;
 
 /** Explicit OpenType Script and LangSys tags for Unicode text. */
-record OpenTypeLanguage(int script,int language,boolean harfBuzz,java.util.Map<String,Integer> features) {
+record OpenTypeLanguage(int script,int language,boolean harfBuzz,java.util.Map<String,Integer> features,
+        java.util.Map<String,Double> variations,int palette) {
+    OpenTypeLanguage(int script,int language,boolean enabled,java.util.Map<String,Integer> features) {
+        this(script,language,enabled,features,java.util.Map.of(),-1);
+    }
+    boolean customPaint() { return !variations.isEmpty() || palette>=0; }
     OpenTypeLanguage {
+        variations=java.util.Map.copyOf(variations);
+        if (variations.size()>64 || palette< -1 || palette>65535)
+            throw new IllegalArgumentException("Invalid font instance");
+        variations.forEach((key,value)->{
+            if (key.length()!=4 || !Double.isFinite(value) || value< -32768 || value>=32768)
+                throw new IllegalArgumentException("Expected a four-byte axis tag and finite design coordinate");
+            tag(key);
+        });
         features=java.util.Map.copyOf(features);
         if (features.size()>64) throw new IllegalArgumentException("Too many OpenType features");
         features.forEach((key,value)->{

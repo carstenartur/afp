@@ -82,7 +82,7 @@ Provide only approved files. Embedded mappings take precedence. The external ind
 
 ### Shape complex Unicode text with HarfBuzz
 
-Use this mode when a UCT run needs language-aware substitutions, mark positioning, ligatures or vertical layout. The default reader uses the Java desktop text engine. Native shaping is opt-in. It requires a system HarfBuzz library and a direct dependency in the consuming application.
+Use this mode when a UCT run needs language-aware substitutions, mark positioning, ligatures or vertical layout. The default reader uses the Java desktop text engine. Native shaping is opt-in. It requires a system HarfBuzz library (7 or newer) and a direct dependency in the consuming application.
 
 ```xml
 <dependency>
@@ -109,7 +109,30 @@ class ComplexText {
 
 Use `withHarfBuzz()` for standard feature defaults. To reproduce text from a producer that disables kerning, pass `Map.of("kern", 0)`. Tags are four printable ASCII characters. Each setting applies to the whole shaped run. Results depend on the features in the actual font. An unavailable native engine causes an IOException on the first shaped run. If one grapheme needs multiple linked fonts, supply a font covering the complete grapheme.
 
-Only UCT with glyph processing uses this option. Explicit GLC glyphs keep the positions supplied by the producer. TRN retains its AFP placement and spacing rules. For reproducible output record the HarfBuzz, font and JDK versions alongside the reader configuration.
+Only UCT with glyph processing uses the feature map. Explicit GLC glyphs keep the positions supplied by the producer. TRN retains its AFP placement and spacing rules. For reproducible output record the HarfBuzz, font and JDK versions alongside the reader configuration.
+
+### Select variable axes and color palettes
+
+Use the native setup above with HarfBuzz 7 or later. These settings apply to Unicode fonts, including collection members and linked fonts. Either method enables native rendering. For example, choose a heavier, narrower instance and the first color palette.
+
+```java
+import io.github.carstenartur.afp.AfpPageReader;
+import java.util.Map;
+
+class FontInstance {
+    static AfpPageReader reader() {
+        return new AfpPageReader()
+                .withFontVariations(Map.of("wght", 650.0, "wdth", 90.0))
+                .withColorPalette(0);
+    }
+}
+```
+
+Axis values use the font's design units. For example, `wght` controls weight, `wdth` controls width and `opsz` selects an optical size when present. HarfBuzz ignores axes absent from a font and clamps coordinates to its supported range. Omitting an axis retains its default. Each call replaces the axis map on the returned reader. The original reader remains unchanged.
+
+Palettes are numbered from zero. Native shaping uses palette zero by default. Choose another only when all affected color fonts provide it. Missing palette entries fail during rendering. Solid COLR layers retain order and alpha in SVG and Java2D. A font without layers uses its base outline. COLR v1 paint graphs, embedded SVG and bitmap-only glyphs are outside this profile.
+
+For UCT, the same instance supplies substitutions, offsets, advances and outlines. TRN uses instance advances while retaining AFP spacing. GLC uses the requested glyph IDs and AFP placement even if the selected instance changes the glyph width.
 
 ### Render or transform
 
@@ -122,7 +145,7 @@ The [complete example](../examples/RenderAfp.java) shows stream ownership and on
 | MO:DCA | Framing, structural events, page groups, selected environments and print-file resources | No blanket interchange-set conformance |
 | PTOCA | Positioning, rules, orthogonal axes, selected TRN, UCT and GLC controls | No arbitrary printer control emulation |
 | FOCA | Single-byte code pages, raster strikes, selected Type 1 outlines | No general double-byte FOCA support |
-| TrueType and OpenType | Embedded or supplied fonts, collections, direct links, vertical metrics, selected Java GSUB features and optional HarfBuzz UCT shaping | Font-specific features vary. See [details](foca-resource-architecture.md) |
+| TrueType and OpenType | Embedded or supplied fonts, collections, direct links, vertical metrics, selected Java GSUB features and optional HarfBuzz UCT shaping, variable axes and COLR/CPAL layers | Font-specific features vary. See [details](foca-resource-architecture.md) |
 | Images | Selected IOCA objects and image resources | Unsupported compression and placement can fail |
 | Output | SVG, Java2D and page inspection | Glyph outlines and raster masks are not selectable text. No PDF writer |
 

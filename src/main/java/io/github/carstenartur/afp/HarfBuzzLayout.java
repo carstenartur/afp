@@ -5,9 +5,6 @@ import com.sun.jna.Memory;
 import com.sun.jna.Native;
 import com.sun.jna.Pointer;
 import io.github.carstenartur.afp.model.DocumentBudget;
-import java.awt.font.FontRenderContext;
-import java.awt.geom.AffineTransform;
-import java.awt.geom.Path2D;
 import java.io.IOException;
 import java.text.Bidi;
 import java.util.ArrayList;
@@ -18,7 +15,6 @@ import java.util.regex.Pattern;
 /** Optional native UCT shaper. All pointers and buffers are scoped to one layout. */
 final class HarfBuzzLayout implements AutoCloseable {
     private static final Pattern CLUSTER=Pattern.compile("\\X");
-    private static final FontRenderContext CONTEXT=new FontRenderContext(null,true,true);
     private static final int LTR=4,RTL=5,TTB=6,COMMON=0x5a797979,INHERITED=0x5a696e68;
     // hb_glyph_info_t and hb_glyph_position_t each contain five 32-bit words.
     private static final int STRIDE=20;
@@ -32,6 +28,9 @@ final class HarfBuzzLayout implements AutoCloseable {
         void hb_font_destroy(Pointer font);
         void hb_ot_font_set_funcs(Pointer font);
         void hb_font_set_scale(Pointer font,int x,int y);
+        int hb_font_get_glyph_h_advance(Pointer font,int glyph);
+        int hb_font_get_glyph_v_advance(Pointer font,int glyph);
+        int hb_font_get_glyph_v_origin(Pointer font,int glyph,Pointer x,Pointer y);
         Pointer hb_buffer_create();
         void hb_buffer_destroy(Pointer buffer);
         int hb_buffer_allocation_successful(Pointer buffer);
@@ -52,18 +51,18 @@ final class HarfBuzzLayout implements AutoCloseable {
     private record Span(int start,int end,int level,int script,DataObjectFonts.Member member) {}
     private final HashMap<VerticalMetrics,Pointer> fonts=new HashMap<>();
     private final HashMap<byte[],Memory> copies=new HashMap<>();
-    private final Path2D.Double path=new Path2D.Double();
+    private final HarfBuzzPaint paint;
     private double advance;
     private int remaining=65536;
     private final int angle;
     private final boolean vertical;
     private final OpenTypeLanguage language;
-    private int segments=1_000_000;
 
     private HarfBuzzLayout(int angle,OpenTypeLanguage language) {
         this.angle=angle;
         vertical=angle==90 || angle==270;
         this.language=language;
+        paint=new HarfBuzzPaint(language.palette());
 
     }
 
@@ -83,11 +82,30 @@ final class HarfBuzzLayout implements AutoCloseable {
             }
             for (int i=0;i<text.length();i++) input.setShort(2L*i,(short)text.charAt(i));
             for (var span:spans(text,rtl,chain)) layout.append(span,input,text.length(),features);
-            var tx=new AffineTransform();
-            if (angle==90 || angle==180) tx.translate(layout.advance,0);
-            tx.quadrantRotate(angle/90);
-            return new FocaFace.Glyph(GlyphOutline.path(layout.path.getPathIterator(tx),budget),layout.advance);
+            return layout.paint.finish(layout.advance,angle,budget);
         }
+    }
+
+    /** Paint final TRN/GLC IDs without invoking a second shaping pass. */
+    static List<FocaFace.Glyph> renderIds(DataObjectFonts.Member member,List<Integer> ids,
+            OpenTypeLanguage language,int angle,DocumentBudget budget) throws IOException {
+        var result=new ArrayList<FocaFace.Glyph>(ids.size());
+        try (var layout=new HarfBuzzLayout(angle,language);var origin=new Memory(8)) {
+            var font=layout.font(member);
+            for (int id:ids) {
+                double x=0,y=0,advance;
+                if (layout.vertical) {
+                    if (HB.hb_font_get_glyph_v_origin(font,id,origin,origin.share(4))==0)
+                        throw new IOException("Missing vertical origin");
+                    x=-origin.getInt(0)/65536.0;
+                    y=origin.getInt(4)/65536.0;
+                    advance=-HB.hb_font_get_glyph_v_advance(font,id)/65536.0;
+                } else advance=HB.hb_font_get_glyph_h_advance(font,id)/65536.0;
+                layout.paint.append(font,id,x,y,member.font().getNumGlyphs());
+                result.add(layout.paint.finish(advance,angle,budget));
+            }
+        }
+        return result;
     }
 
     private static boolean ignorable(int cp) {
@@ -161,6 +179,7 @@ final class HarfBuzzLayout implements AutoCloseable {
                 HB.hb_ot_font_set_funcs(font);
                 int scale=Math.round(member.font().getSize2D()*65536);
                 HB.hb_font_set_scale(font,scale,scale);
+                HarfBuzzPaint.configure(font,language);
                 return font;
             } finally { HB.hb_face_destroy(face); }
         } finally { HB.hb_blob_destroy(blob); }
@@ -188,12 +207,8 @@ final class HarfBuzzLayout implements AutoCloseable {
                 long p=(long)i*STRIDE;
                 int id=info.getInt(p);
                 if (id<=0 || id>=physical.getNumGlyphs()) throw new IOException("Missing shaped glyph");
-                var glyph=physical.createGlyphVector(CONTEXT,new int[]{id});
-                var outline=glyph.getOutline((float)(x+positions.getInt(p+8)/65536.0),
-                        (float)(y-positions.getInt(p+12)/65536.0));
-                for (var it=outline.getPathIterator(null);!it.isDone();it.next())
-                    if (--segments<0) throw new IOException("UCT outline limit exceeded");
-                path.append(outline,false);
+                paint.append(font,id,x+positions.getInt(p+8)/65536.0,
+                        y-positions.getInt(p+12)/65536.0,physical.getNumGlyphs());
                 x+=positions.getInt(p)/65536.0;
                 y-=positions.getInt(p+4)/65536.0;
             }
@@ -202,6 +217,7 @@ final class HarfBuzzLayout implements AutoCloseable {
     }
 
     @Override public void close() {
+        paint.close();
         fonts.values().forEach(HB::hb_font_destroy);
         copies.values().forEach(Memory::close);
     }

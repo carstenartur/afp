@@ -45,15 +45,30 @@ final class UnicodeFace implements FocaFace {
     }
 
     Glyph explicitGlyph(DataObjectFonts.Member member,int id) throws IOException {
-        if (id<0 || id>=member.font().getNumGlyphs()) throw new IOException("Invalid GLC glyph");
-        // GIR already supplies final glyph IDs. Never apply locl or vertical GSUB a second time.
-        int key=chain.indexOf(member)*65536+id;
-        var glyph=cache.get(key);
-        if (glyph==null) {
-            glyph=render(member,id);
-            cache.put(key,glyph);
+        return explicitGlyphs(member,new int[]{id})[0];
+    }
+
+    Glyph[] explicitGlyphs(DataObjectFonts.Member member,int[] ids) throws IOException {
+        int base=chain.indexOf(member)*65536;
+        var missing=new java.util.LinkedHashSet<Integer>();
+        for (int id:ids) {
+            if (id<0 || id>=member.font().getNumGlyphs()) throw new IOException("Invalid glyph ID");
+            if (!cache.containsKey(base+id)) missing.add(id);
         }
-        return glyph;
+        if (!missing.isEmpty() && language.harfBuzz() && (language.customPaint() || member.metrics().colorLayers())) {
+            try {
+                var painted=HarfBuzzLayout.renderIds(member,List.copyOf(missing),language,angle,budget);
+                int i=0;
+                for (int id:missing) cache.put(base+id,painted.get(i++));
+            } catch (LinkageError e) {
+                throw new IOException("Font instances require JNA and HarfBuzz 7 or later",e);
+            }
+        } else {
+            for (int id:missing) cache.put(base+id,render(member,id));
+        }
+        var result=new Glyph[ids.length];
+        for (int i=0;i<ids.length;i++) result[i]=cache.get(base+ids[i]);
+        return result;
     }
 
     private DataObjectFonts.Member select(int code) throws IOException {
@@ -89,7 +104,7 @@ final class UnicodeFace implements FocaFace {
             for (int i=start;i<end;i++)
                 ids[i-start]=font.createGlyphVector(CONTEXT,Character.toChars(codes[i])).getGlyphCode(0);
             ids=member.metrics().substitute(ids,language,angle==90 || angle==270);
-            for (int id:ids) result.add(explicitGlyph(member,id));
+            java.util.Collections.addAll(result,explicitGlyphs(member,ids));
             start=end;
         }
         return result.toArray(Glyph[]::new);
@@ -162,7 +177,7 @@ final class UnicodeFace implements FocaFace {
             try {
                 return new Run(HarfBuzzLayout.shape(text,rtl,chain,language,angle,budget),rtl);
             } catch (LinkageError e) {
-                throw new IOException("HarfBuzz UCT requires JNA and the system HarfBuzz library",e);
+                throw new IOException("HarfBuzz UCT requires JNA and HarfBuzz 7 or later",e);
             }
         }
         if (angle!=0) throw new IOException("Rotated UCT requires withHarfBuzz()");
