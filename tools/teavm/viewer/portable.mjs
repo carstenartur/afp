@@ -58,7 +58,9 @@ export function portableImage(draw,left,top,width,height,charge,leaves) {
   let work=0, stage="allocate"
   function surface() {
     requireValue((work+=width*height)<=8000000)
-    return new OffscreenCanvas(width,height).getContext('2d')
+    const canvas=typeof document==='undefined' ? new OffscreenCanvas(width,height) :
+      Object.assign(document.createElement('canvas'),{width,height})
+    return canvas.getContext('2d',{willReadFrequently:true})
   }
   charge(width*height,leaves)
   const ctx=surface()
@@ -132,6 +134,7 @@ export function portableImage(draw,left,top,width,height,charge,leaves) {
     stage="readback"
     rgba=ctx.getImageData(0,0,width,height).data
   } catch (error) {
+    if (error.name==='InvalidStateError') throw error
     throw new Error('Portable paint '+stage+' '+error.message)
   }
   const bytes=new Uint8Array(8+rgba.length)

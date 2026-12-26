@@ -1,6 +1,9 @@
+import {compose} from './colr.mjs'
+import {vectorImage} from './vector.mjs'
+
 // Some engines parse conic-gradient but suppress foreignObject in SVG images.
 // Probe an actual isolated image once per realm, without reading document data.
-let supported
+let portableMode
 async function probe() {
   try {
     const img = new Image()
@@ -13,8 +16,23 @@ async function probe() {
     const ctx = document.createElement('canvas').getContext('2d')
     ctx.drawImage(img,0,0)
     const [r,g,b,a] = ctx.getImageData(2,2,1,1).data
-    return r===255 && !g && b===255 && a===255
-  } catch { return false }
+    if (r!==255 || g || b!==255 || a!==255) return true
+    // Nested SVG masks can accumulate significant alpha errors even when
+    // the blend keyword works. Keep independent gradients vector in that case.
+    const clip=(width,paint)=>v=>v.clip(['M',0,0,'L',width,0,'L',width,50,'L',0,50,'Z'],paint)
+    let layer=clip(29,v=>v.solid(0xffff0000))
+    const source=clip(14,v=>v.solid(0x800000ff))
+    for (let i=0;i<6;i++) {
+      const back=layer
+      layer=v=>v.composite('xor',back,source)
+    }
+    const bytes=vectorImage(layer,0,0,29,51)
+    img.src='data:image/svg+xml;base64,'+btoa(new TextDecoder().decode(bytes.subarray(10)))
+    await img.decode()
+    ctx.clearRect(0,0,29,51)
+    ctx.drawImage(img,0,0)
+    return Math.abs(ctx.getImageData(5,25,1,1).data[3]-128)>4 ? 'composites' : false
+  } catch { return true }
 }
 
 function serializePrint(svg) {
@@ -102,6 +120,13 @@ export function openAfp(file, {signal, variations = {}, palette = 0, mixedFonts 
     worker.onerror = () => close(new Error('Cannot run AFP worker'))
     worker.onmessage = async ({data}) => {
       if (closed) return
+      if (data.paint) {
+        try {
+          const bytes=compose(data.words,data.pixels,()=>{},true)
+          worker.postMessage({paint:true,bytes},[bytes.buffer])
+        } catch { worker.postMessage({paint:true,bytes:null}) }
+        return
+      }
       if (data.vertical) {
         const svg = document.createElementNS('http://www.w3.org/2000/svg','svg')
         const run = document.createElementNS(svg.namespaceURI,'text')
@@ -157,7 +182,7 @@ export function openAfp(file, {signal, variations = {}, palette = 0, mixedFonts 
           pageCount: data.count,
           close: abort,
           async page(number) {
-            return render(number, !await (supported ??= probe()))
+            return render(number, await (portableMode ??= probe()))
           },
           async printSvg(number) {
             return serializePrint(await render(number,true))

@@ -1,7 +1,7 @@
 import {compose, solidLayers} from './colr.mjs'
 
 // Memory-only WASI reactor. No filesystem, network or process capabilities.
-export async function engine(axes, palette) {
+export async function engine(axes, palette, retry) {
   const response = await fetch(new URL('./fonts.wasm', import.meta.url))
   if (!response.ok) throw new Error('Missing font engine')
   const deny = () => 8 // WASI EBADF
@@ -41,7 +41,17 @@ export async function engine(axes, palette) {
     return [6,body.length,...body].map(n => n.toString(16).padStart(2,'0')).join('')
   }
 
-  function paint(alias, id, label, pixels, vertical) {
+  function charge(count,leaves) {
+    if (leaves) {
+      if ((remaining-=count)<0 || (work-=count*leaves)<0) throw new Error('Color raster budget')
+    } else if ((vectorBytes-=count)<0) throw new Error('Color vector budget')
+  }
+
+  function paint(alias,id,label,pixels,vertical,done) {
+    Promise.resolve(glyph(alias,id,label,pixels,vertical)).then(done,()=>done(null))
+  }
+
+  function glyph(alias, id, label, pixels, vertical) {
     if (failed) return null
     try {
       const key = alias + ':' + pixels
@@ -70,15 +80,16 @@ export async function engine(axes, palette) {
         result[0]=result[1]=255
         return result
       }
-      if (words[4]!==-2) return compose(words,pixels,(bytes,leaves)=>{
-        if (portable) {
-          if ((remaining-=bytes)<0 || (work-=bytes*leaves)<0) throw new Error('Color raster budget')
-          return
+      if (words[4]!==-2) {
+        try { return compose(words,pixels,charge,portable) }
+        catch (error) {
+          if (error.name!=='InvalidStateError' || !portable) throw error
+          // The worker has validated and charged this paint. Safari may
+          // disallow reading an OffscreenCanvas in a dedicated worker.
+          return retry(words.slice(),pixels)
         }
-        if ((vectorBytes-=bytes)<0) throw new Error('Color vector budget')
-      },portable)
+      }
       const p = ft.render(id, vertical)
-      if (!p) return null
       const [width,height,x,y,start,pitch,color] = new Int32Array(ft.memory.buffer,p,7)
       if ((remaining -= width*height) < 0) return null
       const result = new Uint8Array(8+4*width*height)

@@ -60,7 +60,7 @@ class Affine {
 }
 
 export function compose(words, pixels, charge, portable) {
-  let index = 4, expanded = 0, leaves = 0
+  let index = 4, expanded = 0, leaves = 0, composite = false
   const take = () => {
     requireValue(index<words.length)
     return words[index++]
@@ -121,6 +121,7 @@ export function compose(words, pixels, charge, portable) {
       return childAt(next.translate(-x,-y))
     }
     requireValue(kind===32)
+    composite = true
     const mode=modes[take()]
     requireValue(mode)
     const factor=mode==='xor' || mode.endsWith('-atop') ? 2 : 1
@@ -133,8 +134,8 @@ export function compose(words, pixels, charge, portable) {
   const width=Math.ceil(maxX)-left, height=Math.ceil(maxY)-top
   requireValue(index===words.length && width>0 && height>0 && width<=4096 && height<=4096
     && Math.abs(left)<32768 && Math.abs(top)<32768)
-  if (portable) return portableImage(draw,left,top,width,height,charge,leaves)
+  if (portable===true || portable==='composites' && composite) return portableImage(draw,left,top,width,height,charge,leaves)
   const vector=vectorImage(draw,left,top,width,height)
-  charge(vector.length)
+  charge(vector.length,0)
   return vector
 }

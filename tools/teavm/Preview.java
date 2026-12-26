@@ -19,7 +19,11 @@ public class Preview {
     @JSFunctor public interface Register extends JSObject { String add(String alias,Uint8Array data); }
     @JSFunctor public interface Measure extends JSObject { double width(String alias,double size,String text); }
 
-    @JSFunctor public interface Glyph extends JSObject { Uint8Array paint(String alias,int id,String label,int pixels,boolean vertical); }
+    @JSFunctor public interface Glyph extends JSObject { void paint(String alias,int id,String label,int pixels,boolean vertical,Pixels result); }
+    @Async private static native Uint8Array paint(Glyph painter,String alias,int id,String label,int pixels,boolean vertical);
+    private static void paint(Glyph painter,String alias,int id,String label,int pixels,boolean vertical,AsyncCallback<Uint8Array> reply) {
+        painter.paint(alias,id,label,pixels,vertical,reply::complete);
+    }
     @JSFunctor public interface Width extends JSObject { void done(double width); }
     @JSFunctor public interface Vertical extends JSObject { void measure(String alias,double size,String text,Width reply); }
     private static Vertical layout;
@@ -116,7 +120,7 @@ public class Preview {
                     double size,boolean vertical,io.github.carstenartur.afp.model.DocumentBudget budget) throws IOException {
                 int pixels=Math.min(1024,(int)Math.ceil(size*4));
                 double scale=size/pixels;
-                var data=painter.paint(alias,id,label,pixels,vertical);
+                var data=paint(painter,alias,id,label,pixels,vertical);
                 if (data==null || data.getLength()<8) throw new IOException("Invalid or restricted glyph");
                 int w=data.get(0)*256+data.get(1),h=data.get(2)*256+data.get(3);
                 if (w==65535) return outlines(data,size,budget);
