@@ -15,6 +15,8 @@ The review covered the default branches and repository settings of four related 
 
 Use evidence-backed badges only. Add a release number or DOI to CITATION.cff when one exists.
 
+See the [dated inspection results](publication-review.md) for the history, artifact inventory and limits of the checks.
+
 ## Administrator setup
 
 With an authenticated GitHub CLI and repository administration rights, run `bash tools/configure-github.sh` from the repository root. Check the printed description, topics, automatic branch deletion and unchanged visibility. Keep issues enabled for the two issue forms. Use the versioned documentation as the single source of instructions.

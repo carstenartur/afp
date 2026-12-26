@@ -81,7 +81,20 @@ public final class AfpPageReader implements DocumentReader {
     /** Use OpenType script and language tags, for example "hani" and "JAN". */
     public AfpPageReader withOpenTypeLanguage(String script,String langSys) {
         return new AfpPageReader(this,library,new OpenTypeLanguage(
-                OpenTypeLanguage.tag(script),OpenTypeLanguage.tag(langSys)));
+                OpenTypeLanguage.tag(script),OpenTypeLanguage.tag(langSys),language.harfBuzz(),language.features()));
+    }
+
+    /**
+     * Shape UCT with the system HarfBuzz library through optional JNA.
+     * Missing native support fails at the first shaped run. TRN and explicit GLC IDs are unchanged.
+     */
+    public AfpPageReader withHarfBuzz() {
+        return withHarfBuzz(java.util.Map.of());
+    }
+
+    /** Set global UCT feature values by four-character OpenType tag. Zero disables a feature. */
+    public AfpPageReader withHarfBuzz(java.util.Map<String,Integer> features) {
+        return new AfpPageReader(this,library,new OpenTypeLanguage(language.script(),language.language(),true,features));
     }
 
     private AfpPageReader(AfpPageReader source,FontLibrary external,OpenTypeLanguage language) {

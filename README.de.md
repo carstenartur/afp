@@ -15,6 +15,10 @@ java -cp "target/classes:$(cat target/classpath.txt)" examples/RenderAfp.java
 
 Öffne im ausgegebenen Verzeichnis die Datei `page-1.svg`. Das Beispiel zeichnet „Hello, AFP!“ auf eine Seite. Als zusätzliches Argument kannst du den Pfad zu einer eigenen AFP-Datei übergeben. Schriften für das Beispiel werden nur im Demo-Modus vorgegeben. Bei eigenen Dokumenten meldet der Leser fehlende Ressourcen.
 
+## Komplexer Text
+
+Mit der optionalen [HarfBuzz-Anbindung](docs/user-guide.md#shape-complex-unicode-text-with-harfbuzz) unterstützt UCT sprachabhängige Glyphen, Ligaturen, Kerning, kombinierende Zeichen und vertikale Schrift. Der Standardmodus verwendet die Textverarbeitung des JDK.
+
 ## Entstehung
 
 AFP ist eine eigenständige **Clean-Room-Implementierung, die mit KI-Unterstützung anhand der öffentlich zugänglichen Formatdokumentation entstanden ist**. Das Verhalten wurde mit Ausgabedateien anderer Software zur AFP-Erzeugung, insbesondere Apache FOP, sowie mit selbst erstellten Testdateien abgeglichen. Der [Herkunftsnachweis](docs/provenance.md) beschreibt die Prüfungen und ihre Grenzen.

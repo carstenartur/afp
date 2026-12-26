@@ -80,6 +80,37 @@ class Readers {
 
 Provide only approved files. Embedded mappings take precedence. The external index matches full names, including Unicode localized names, and never opens a path supplied by a document. Use `ZHS` for simplified Chinese forms when the font supports them. These tags select font variants. They do not translate text. FOCA raster character sets require matching code pages. See the [font examples](foca-resource-architecture.md).
 
+### Shape complex Unicode text with HarfBuzz
+
+Use this mode when a UCT run needs language-aware substitutions, mark positioning, ligatures or vertical layout. The default reader uses the Java desktop text engine. Native shaping is opt-in. It requires a system HarfBuzz library and a direct dependency in the consuming application.
+
+```xml
+<dependency>
+  <groupId>net.java.dev.jna</groupId>
+  <artifactId>jna</artifactId>
+  <version>5.17.0</version>
+</dependency>
+```
+
+On Ubuntu install `libharfbuzz0b`. Use a trusted library matching the JVM architecture. On Java 25 with a classpath application, authorize native access with `--enable-native-access=ALL-UNNAMED` only if you trust every component on that classpath. The library never downloads native dependencies from document-supplied locations.
+
+```java
+import io.github.carstenartur.afp.AfpPageReader;
+import java.util.Map;
+
+class ComplexText {
+    static AfpPageReader japanese() {
+        return new AfpPageReader()
+                .withOpenTypeLanguage("hani", "JAN")
+                .withHarfBuzz(Map.of("kern", 1, "liga", 1));
+    }
+}
+```
+
+Use `withHarfBuzz()` for standard feature defaults. To reproduce text from a producer that disables kerning, pass `Map.of("kern", 0)`. Tags are four printable ASCII characters. Each setting applies to the whole shaped run. Results depend on the features in the actual font. An unavailable native engine causes an IOException on the first shaped run. If one grapheme needs multiple linked fonts, supply a font covering the complete grapheme.
+
+Only UCT with glyph processing uses this option. Explicit GLC glyphs keep the positions supplied by the producer. TRN retains its AFP placement and spacing rules. For reproducible output record the HarfBuzz, font and JDK versions alongside the reader configuration.
+
 ### Render or transform
 
 The [complete example](../examples/RenderAfp.java) shows stream ownership and one writer per SVG. For Java2D, pass a `Java2DRenderer` constructed with your graphics context. One point is 1/72 inch. Scale by `dpi / 72.0` for raster output and dispose your graphics context. Rotate resolved content with `page.rotated(degrees, pivotX, pivotY)`. Positive angles are clockwise and the viewport stays fixed.
@@ -91,7 +122,7 @@ The [complete example](../examples/RenderAfp.java) shows stream ownership and on
 | MO:DCA | Framing, structural events, page groups, selected environments and print-file resources | No blanket interchange-set conformance |
 | PTOCA | Positioning, rules, orthogonal axes, selected TRN, UCT and GLC controls | No arbitrary printer control emulation |
 | FOCA | Single-byte code pages, raster strikes, selected Type 1 outlines | No general double-byte FOCA support |
-| TrueType and OpenType | Embedded or supplied fonts, collections, direct links, vertical metrics and selected GSUB features | Font-specific features vary. See [details](foca-resource-architecture.md) |
+| TrueType and OpenType | Embedded or supplied fonts, collections, direct links, vertical metrics, selected Java GSUB features and optional HarfBuzz UCT shaping | Font-specific features vary. See [details](foca-resource-architecture.md) |
 | Images | Selected IOCA objects and image resources | Unsupported compression and placement can fail |
 | Output | SVG, Java2D and page inspection | Glyph outlines and raster masks are not selectable text. No PDF writer |
 

@@ -57,8 +57,8 @@ jobs:
         if: always()
         with:
           name: streaming-jfr
+          retention-days: 7
           path: |
-            target/streaming.jfr
             target/jfr-summary.txt
             target/jfr-samples.txt
             target/jfr-hotspots.txt

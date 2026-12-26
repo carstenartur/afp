@@ -57,3 +57,15 @@ Path filters select the applicable workflows. A green run demonstrates behavior 
 ## Before opening a pull request
 
 Run `git diff --check`, inspect staged files and update behavior, limits and examples together. The public API should explain ownership of streams, mutability, units and failure behavior. Keep the underlying representation independent of renderers. For release preparation see [publication](publication.md).
+
+## Exercise native shaping
+
+On Ubuntu install `libharfbuzz0b` in addition to the test fonts. Run the native suite explicitly.
+
+```sh
+mvn -B -Dafp.test.harfBuzz=true -Dtest=UnicodeFontTest test
+```
+
+Java CI sets the property and requires the native fixtures. The FOP job compares AFP with an embedded font and one UCT payload against an equivalent external mapping and two PTX fields. The test injects the UCT controls. The FOP generator supplies the document envelope and embedded sfnt.
+
+When changing HarfBuzzLayout, check ABI widths, ownership of every pointer, glyph IDs, font collection indices, baseline signs and total advances. Run the ordinary Java configuration without JNA as well. See the [native layout contract](foca-resource-architecture.md#harfbuzz-uct-engine).
