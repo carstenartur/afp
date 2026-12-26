@@ -122,8 +122,13 @@ public final class AfpPageReader implements DocumentReader {
     }
 
     @Override public void read(InputStream input, PageRenderer receiver) throws IOException {
+        read(input, receiver, AfpResourceLibrary.EMPTY);
+    }
+
+    /** Resolve explicit resource files before scanning the document. */
+    public void read(InputStream input, PageRenderer receiver, AfpResourceLibrary external) throws IOException {
         try {
-            new AfpParser().parse(input, new AfpListener() {
+            var listener = new AfpListener() {
                 private final io.github.carstenartur.afp.model.DocumentBudget budget = limits.newBudget();
                 private final ExternalImageResources resources = new ExternalImageResources(budget,library,language);
                 private final FormResources forms=new FormResources(budget);
@@ -195,7 +200,9 @@ public final class AfpPageReader implements DocumentReader {
                     catch (IOException e) { throw new UncheckedIOException(e); }
                     page = null;
                 }
-            });
+            };
+            external.apply(listener);
+            new AfpParser().parse(input, listener);
         } catch (UncheckedIOException e) { throw e.getCause(); }
     }
     private static void fail(String message) { throw new UncheckedIOException(new IOException(message)); }

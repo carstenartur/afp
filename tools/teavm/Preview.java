@@ -3,6 +3,7 @@ import java.util.ArrayList;
 import java.util.List;
 import io.github.carstenartur.afp.PreviewReader;
 import io.github.carstenartur.afp.PreviewIndex;
+import io.github.carstenartur.afp.AfpResourceLibrary;
 import io.github.carstenartur.afp.render.SvgWriter;
 import io.github.carstenartur.afp.model.RasterPixels;
 import java.io.*;
@@ -15,6 +16,7 @@ import org.teavm.jso.typedarrays.Uint8Array;
 
 /** One indexed file per dedicated worker. */
 public class Preview {
+    @JSFunctor public interface ResourceSlice extends JSObject { Uint8Array read(int index,int start,int length); }
     @JSFunctor public interface Slice extends JSObject { Uint8Array read(int start,int length); }
     @JSFunctor public interface Register extends JSObject { String add(String alias,Uint8Array data); }
     @JSFunctor public interface Measure extends JSObject { double width(String alias,double size,String text); }
@@ -58,11 +60,11 @@ public class Preview {
         return new RasterPixels(width,height,rgb);
     }
 
-    @JSExport public static void openDocument(Slice source,Register register,Measure measure,Jpeg jpeg,Direction direction,Glyph painter,Vertical vertical,Reply callback) {
+    @JSExport public static void openDocument(Slice source,int count,ResourceSlice resources,Register register,Measure measure,Jpeg jpeg,Direction direction,Glyph painter,Vertical vertical,Reply callback) {
         layout=vertical;
         decoder=jpeg;
         new Thread(()->{
-            try { callback.done(null,Integer.toString(open(source,register,measure,direction,painter))); }
+            try { callback.done(null,Integer.toString(open(source,count,resources,register,measure,direction,painter))); }
             catch (Exception e) { callback.done(message(e),null); }
         }).start();
     }
@@ -102,9 +104,16 @@ public class Preview {
         }
     }
 
-    private static int open(Slice source,Register register,Measure measure,Direction direction,Glyph painter) throws IOException {
+    private static int open(Slice source,int count,ResourceSlice resources,Register register,Measure measure,Direction direction,Glyph painter) throws IOException {
         index=null;
         file=source;
+        if (count<0 || count>64) throw new IOException("Resource file count limit");
+        var streams=new InputStream[count];
+        for (int i=0;i<count;i++) {
+            int id=i;
+            streams[i]=new Window((start,length)->resources.read(id,start,length));
+        }
+        var library=AfpResourceLibrary.read(streams);
         index=PreviewIndex.read(new Window(source),new PreviewIndex.Fonts() {
             @Override public String normalize(String text) { return nfc(text); }
             @Override public boolean rtl(String text) { return direction.rtl(text); }
@@ -146,7 +155,7 @@ public class Preview {
             @Override public double measure(String alias,double size,String run) {
                 return alias.startsWith("Vertical")?vertical(alias.substring(8),size,run):measure.width(alias,size,run);
             }
-        },Preview::jpeg);
+        },Preview::jpeg,library);
         return index.count();
     }
 

@@ -46,7 +46,7 @@ public final class SvgWriter implements PageRenderer {
                         + escape(text.value()) + "</text>\n");
                 case PageModel.Path path -> {
                     var d = pathData(path.segments());
-                    output.write("<path d=\"" + d + "\"" + paint("fill", path.fillArgb())
+                    output.write("<path d=\"" + d + "\"" + (path.evenOdd() ? " fill-rule=\"evenodd\"" : "") + paint("fill", path.fillArgb())
                             + paint("stroke", path.strokeArgb()) + " stroke-width=\""
                             + path.strokeWidth() + "\"/>\n");
                 }

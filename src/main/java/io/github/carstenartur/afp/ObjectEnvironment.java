@@ -34,6 +34,8 @@ final class ObjectEnvironment {
             throw new IOException("Unexpected image data descriptor");
         imageDescriptor=IocaImageSize.read(java.util.Arrays.copyOf(body,9));
         // F7 is the Image Function Set self-defining field; support FS10/11/45.
+        if (body.length==15 && java.util.Arrays.equals(body,9,15,
+                new byte[]{(byte)0xf6,4,0,0,0,8},0,6)) return; // Explicit black foreground
         if(body.length!=9 && (body.length!=13 || body[9]!=(byte)0xf7 || body[10]!=2
                 || body[11]!=1 || (body[12]!=10 && body[12]!=11 && body[12]!=45)))
             throw new IOException("Unsupported image data descriptor extension");

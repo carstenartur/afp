@@ -5,7 +5,7 @@ import java.io.IOException;
 /** Geometry in points, decoded from the supported page descriptor subset. */
 record PageGeometry(double width, double height, double inlineScale, double baselineScale) {
     static PageGeometry read(byte[] body) throws IOException {
-        if (body.length != 15 || body[0] != 0 || body[1] != 0)
+        if ((body.length != 15 && body.length != 12) || body[0] != 0 || body[1] != 0)
             throw new IOException("Unsupported page descriptor");
         int xu = number(body, 2, 2), yu = number(body, 4, 2);
         int x = number(body, 6, 3), y = number(body, 9, 3);

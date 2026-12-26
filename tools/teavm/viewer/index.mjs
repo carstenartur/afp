@@ -59,8 +59,18 @@ function upright(node) {
 function pageElement(svg, prefix, variationSettings, palette) {
   const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement
   if (root.localName !== 'svg') throw new Error('Invalid preview output')
+  const clipPrefix = prefix + crypto.randomUUID().replaceAll('-', '')
   for (const node of root.querySelectorAll('*')) {
-    if (!['line', 'text', 'image', 'g', 'path'].includes(node.localName)) throw new Error('Unexpected page element')
+    if (!['line', 'text', 'image', 'g', 'path', 'defs', 'clipPath'].includes(node.localName)) throw new Error('Unexpected page element')
+    if (node.localName === 'clipPath') {
+      if (!/^clip[0-9]+$/.test(node.id)) throw new Error('Invalid clip identifier')
+      node.id = clipPrefix + node.id
+    }
+    if (node.hasAttribute('clip-path')) {
+      const match = /^url\(#(clip[0-9]+)\)$/.exec(node.getAttribute('clip-path'))
+      if (!match) throw new Error('Invalid clip reference')
+      node.setAttribute('clip-path', 'url(#' + clipPrefix + match[1] + ')')
+    }
     if (node.localName === 'image' && !/^data:image\/(?:png|svg\+xml);base64,/.test(node.getAttribute('href')))
       throw new Error('Expected isolated image')
     let family = node.getAttribute('font-family')
@@ -80,7 +90,10 @@ function pageElement(svg, prefix, variationSettings, palette) {
 }
 
 /** Index a Blob without uploading it. Keep the handle alive while displaying its pages. */
-export function openAfp(file, {signal, variations = {}, palette = 0, mixedFonts = []} = {}) {
+export function openAfp(file, {signal, resources = [], variations = {}, palette = 0, mixedFonts = []} = {}) {
+  if (!Array.isArray(resources) || resources.length > 64 || resources.some(r => !(r instanceof Blob))
+      || resources.reduce((size,r) => size + r.size, 0) > 32000000)
+    return Promise.reject(new TypeError('Expected at most 64 local AFP resource files totaling 32 MB'))
   const partners = new Uint8Array(256)
   const valid = id => Number.isInteger(id) && id>0 && id<=253
   if (!Array.isArray(mixedFonts) || mixedFonts.length>253) return Promise.reject(new TypeError('Invalid mixed fonts'))
@@ -190,6 +203,6 @@ export function openAfp(file, {signal, variations = {}, palette = 0, mixedFonts 
         })
       } catch (error) { close(error) }
     }
-    try { worker.postMessage({file,axes,palette,variationSettings}) } catch (error) { close(error) }
+    try { worker.postMessage({file,resources,axes,palette,variationSettings}) } catch (error) { close(error) }
   })
 }

@@ -38,8 +38,10 @@ class FormResourcesTest {
         for (String end:List.of("","0102030405060708")) {
             var forms=new FormResources(DocumentLimits.DEFAULT.newBudget());
             forms.route(field(0xd3a8ce,"c1c2c3c4c5c6c7c800000a21fe00000000000000"));
+            forms.route(field(0xd3a8cd,""));
             forms.route(field(0xd3a8cc,"0102030405060708"));
             forms.route(field(0xd3a9cc,end));
+            forms.route(field(0xd3a9cd,""));
             forms.route(field(0xd3a9ce,""));
             assertNull(forms.route(field(0xd3abcc,"0102030405060708")));
             assertThrows(IOException.class,()->forms.route(field(0xd3abcc,"1102030405060708")));

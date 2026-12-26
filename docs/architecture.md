@@ -64,3 +64,31 @@ explicit module width. ZXing Core 3.5.3 performs codeword encoding, error
 correction and placement. Both backends receive the same filled vector path.
 The implementation follows [BCOCA AFPC-0005-10](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/bcoca-reference-10.pdf)
 and [PTOCA AFPC-0009-04](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/ptoca-reference-04.pdf).
+
+## External resources, page segments and graphics
+
+AfpResourceLibrary parses each resource stream through a separate grammar entry point.
+The collector bounds field count and encoded size. It encloses standalone named
+resources in a temporary group. Both readers apply the immutable fields before
+the document and use the same resource budgets as for inline resources.
+PreviewIndex resets only the source offset after loading the external fields.
+The browser passes file slices through the worker and keeps page offsets relative
+to the original document.
+
+FormResources retains BPS/EPS sequences by eight-byte name. MPS validates
+optional hard mappings. IPS also permits unmapped soft segments. PageInterpreter
+replays each object in the including environment. OBP reference system 0 selects
+the IPS point and 1 selects the page or overlay origin. Segment object offsets
+must be zero. Nested overlay transforms also move existing clip paths.
+See MO:DCA Reference AFPC-0004-10, figure 30 and pages 224, 296 and 302–304.
+
+GocaReader implements a bounded subset of AFP GOCA Reference AFPC-0008-03.
+It joins fragmented GADs, reads 16-bit GPS coordinates, flips the Y axis and
+clips at the object window. GSAP maps circular arcs to ellipses. Cubic pieces
+span at most 45 degrees. The normal stroke width is one GPS unit. Fill rules
+carry through PageModel to Java2D and SVG. Supported orders include current
+position, RGB, black-only CMYK, integral and fractional widths, line strings,
+square boxes, simple filled areas, cubic Bézier curves, full and partial arcs.
+Unsupported orders fail explicitly. The implementation accepts compact
+readAFP fixture descriptors and the legacy F7 subset marker from Apache FOP.
+Each graphics object has a 4 MB encoded limit and shares the outline budget.

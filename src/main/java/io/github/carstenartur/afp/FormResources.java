@@ -11,7 +11,8 @@ final class FormResources {
     private final Set<String> media=new HashSet<>();
     private final DocumentBudget budget;
     private String current,medium;
-    private boolean form;
+    private final Map<String,List<StructuredField>> segments = new HashMap<>();
+    private boolean form, segment, standalone, checkBegin;
     private List<StructuredField> content;
     private byte[] resource;
 
@@ -27,9 +28,19 @@ final class FormResources {
     // Normalize only the envelope for existing readers. Source offsets stay unchanged.
     StructuredField route(StructuredField field) throws IOException {
         int id=field.identifier();
+        if (checkBegin) {
+            if (id != (form ? 0xd3a8cd : segment ? 0xd3a85f : 0xd3a8df))
+                throw new IOException("Wrong resource object type");
+            checkBegin = false;
+        }
         if (id==0xd3abcc) {
             if (!media.contains(key(field.body(),0))) throw new IOException("Unknown medium map");
             return null;
+        }
+        if (current == null && (id == 0xd3a85f || id == 0xd3a8df)) {
+            if (resource != null) throw new IOException("Incorrect resource wrapper");
+            start(key(field.body(),0), id == 0xd3a85f ? 0xfb : 0xfc);
+            standalone = true;
         }
         if (id==0xd3a8ce) {
             byte[] b=field.body();
@@ -41,7 +52,7 @@ final class FormResources {
                 if (b[p+1]==0x21) {
                     if (type>=0 || n!=10) throw new IOException("Invalid resource type");
                     type=b[p+2]&255;
-                    if (type==0xfe || type==0xfc || type==0x92)
+                    if (type==0xfe || type==0xfc || type==0xfb || type==0x92)
                         for (int i=p+3;i<p+n;i++) if (b[i]!=0) throw new IOException("Unsupported resource attributes");
                     if (p!=10 && type==0x92) {
                         System.arraycopy(b,10,b,20,p-10);
@@ -52,12 +63,10 @@ final class FormResources {
                 }
                 p+=n;
             }
-            if (type==0xfe || type==0xfc) {
-                if (overlays.size()+media.size()>=4096) throw new IOException("Form resource limit");
+            if (type==0xfe || type==0xfc || type==0xfb) {
                 if (b.length!=20 || b[8]!=0 || b[9]!=0) throw new IOException("Unsupported form attributes");
-                current=key(b,0);
-                form=type==0xfe;
-                content=new ArrayList<>();
+                start(key(b,0), type);
+                checkBegin = true;
             }
         }
         if (id==0xd3a9ce && resource!=null) {
@@ -69,13 +78,20 @@ final class FormResources {
         if (current==null) return field;
         budget.reserveEncodedBytes(field.encodedLength());
         if (id==0xd3a9ce) {
-            if (!form && (content.isEmpty() || overlays.putIfAbsent(current,List.copyOf(content))!=null))
-                throw new IOException("Duplicate overlay");
-            current=null;
-            content=null;
+            finish();
         } else if (id!=0xd3a8ce) {
             byte[] b=field.body();
-            if (form) {
+            if (segment) {
+                if (id == 0xd3a85f || id == 0xd3a95f) {
+                    boolean any = id == 0xd3a95f && (b.length == 0 ||
+                            (b.length == 2 && b[0] == -1 && b[1] == -1));
+                    if (!any && !current.equals(key(b,0))) throw new IOException("Page segment name mismatch");
+                    if (standalone && id == 0xd3a95f) finish();
+                } else if (id != 0xd3eeee) {
+                    if (content.size() >= 4096) throw new IOException("Page segment field limit");
+                    content.add(field);
+                }
+            } else if (form) {
                 switch (id) {
                     case 0xd3a8cd,0xd3a9cd,0xd3a8c4,0xd3a9c4,0xd3a688,0xd3a288,0xd3a788 -> { }
                     case 0xd3b1af -> {
@@ -93,6 +109,7 @@ final class FormResources {
                 }
             } else if (id==0xd3a8df || id==0xd3a9df) {
                 if ((id==0xd3a8df || b.length!=0) && !current.equals(key(b,0))) throw new IOException("Overlay name mismatch");
+                if (standalone && id==0xd3a9df) finish();
             } else {
                 if (content.isEmpty() && id!=0xd3a8c9) throw new IOException("Expected overlay environment");
                 if (content.size()>=4096) throw new IOException("Overlay field limit");
@@ -102,12 +119,29 @@ final class FormResources {
         return null;
     }
 
+    private void start(String name, int type) throws IOException {
+        if (overlays.size()+segments.size()+media.size()>=4096) throw new IOException("Form resource limit");
+        current = name;
+        segment = type == 0xfb;
+        form = type == 0xfe;
+        content = new ArrayList<>();
+    }
+
+    private void finish() throws IOException {
+        var table = segment ? segments : overlays;
+        if (!form && (content.isEmpty() || table.putIfAbsent(current,List.copyOf(content))!=null))
+            throw new IOException("Empty or duplicate form resource");
+        current = null;
+        content = null;
+        standalone = false;
+    }
+
     record Inclusion(List<StructuredField> fields, Transform placement) {}
 
     private static int offset(byte[] data, int p) throws IOException {
         int value = (data[p] << 16) | FontTriplets.u16(data, p + 1);
         if (value < -32768 || value > 32767 || value == -1)
-            throw new IOException("Invalid overlay origin");
+            throw new IOException("Invalid resource origin");
         return value;
     }
 
@@ -132,6 +166,21 @@ final class FormResources {
             }
         }
 
+        void mapSegments(byte[] b) throws IOException {
+            if (b.length < 4 || b.length > 4+127*12 || (b.length-4)%12 != 0 || b[0] != 12)
+                throw new IOException("Invalid page segment mapping");
+            for (int p=4; p<b.length; p+=12)
+                if (!segments.containsKey(key(b,p+4))) throw new IOException("Unknown mapped page segment");
+        }
+
+        Inclusion segment(byte[] b, PageGeometry page) throws IOException {
+            if (b.length != 14) throw new IOException("Unsupported page segment include");
+            var fields = segments.get(key(b,0));
+            if (fields == null) throw new IOException("Unknown page segment");
+            return expand(fields, new Transform(1,0,0,1,
+                    offset(b,8)*page.inlineScale(), offset(b,11)*page.baselineScale()));
+        }
+
         Inclusion include(byte[] b, PageGeometry page) throws IOException {
             String name = key(b, 0);
             if ((b.length != 14 && b.length != 16) || !mapped.containsValue(name))
@@ -144,9 +193,12 @@ final class FormResources {
             var placement = new Transform(1, 0, 0, 1, x, y);
             if (orientation != 0)
                 placement = placement.compose(Transform.rotation(90 * (orientation / 0x2d00), 0, 0));
-            var fields = overlays.get(name);
+            return expand(overlays.get(name), placement);
+        }
+
+        private Inclusion expand(List<StructuredField> fields, Transform placement) throws IOException {
             for (var field : fields) if ((remaining -= field.encodedLength()) < 0)
-                throw new IOException("Overlay expansion limit");
+                throw new IOException("Resource expansion limit");
             return new Inclusion(fields, placement);
         }
     }

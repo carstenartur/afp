@@ -28,7 +28,12 @@
     <label>Single-byte ID <input id="single" inputmode="numeric" size="3" maxlength="3"></label>
     <label>Double-byte ID <input id="double" inputmode="numeric" size="3" maxlength="3"></label>
   </details>
-  <input type="file" accept=".afp" aria-label="Open AFP file">
+  <details>
+    <summary>External AFP resources</summary>
+    <p>Select resource files before opening the document. They apply to the next file only.</p>
+    <label>Resource groups, overlays or page segments <input type="file" multiple id="resources"></label>
+  </details>
+  <input type="file" id="document" accept=".afp" aria-label="Open AFP file">
   <button id="cancel" disabled>Close</button>
   <form hidden><button type="button" id="previous">Previous</button> <label>Page <input type="number" min="1" value="1" required></label> <button>Go</button> <button type="button" id="next">Next</button></form>
   <output aria-live="polite">Choose an AFP file.</output>

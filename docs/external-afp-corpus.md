@@ -266,3 +266,51 @@ grid (300 to 240 units/in). This also explains the right rule ending at
 The final diagnostic shares the font and browser rasterizer. It isolates
 the text differences and cannot certify a printer raster. The unmodified
 readAFP scores above remain the baseline.
+
+## Graphics and external page segments
+
+The opt-in probe uses six more digest-pinned files from the same
+[readAFP revision](https://github.com/bone1966/readAFP/tree/22938322e4b8bee340d63a8e0a707532c914de53/testdata).
+Two are complete GOCA examples. The other four are Apache FOP resource
+fixtures under github-samples/fop. The script constructs an including page
+locally. It also checks two existing afplib documents with their first
+resource group moved into a separate file. External data stays outside Git.
+
+After the Java build, browser package check and Python environment setup
+above, install PyMuPDF and use Apache FOP 2.11 on the classpath FOP_CP.
+AFP_CP must contain the compiled Java classes and their runtime dependencies.
+The POSIX example assumes the classpath from the README quick start.
+
+```sh
+export AFP_CP="target/classes:$(cat target/classpath.txt)"
+fixtures=src/test/resources/interoperability
+java -cp "$FOP_CP" org.apache.fop.cli.Main -c "$fixtures/fop-color.xconf" \
+  -fo "$fixtures/fop-goca.fo" -afp target/graphics.afp
+java -cp "$FOP_CP" org.apache.fop.cli.Main -fo "$fixtures/fop-goca.fo" -pdf target/graphics.pdf
+PYTHONPATH="$READAFP/src" python3 tools/teavm/check_external_graphics.py \
+  "$READAFP/testdata" target/graphics "$REF/org.afplib.samples/testdata"
+```
+
+Local results on Java 25 and Chromium, 26 December 2026
+
+- Three valid segment fixtures each matched all 121,600 pixels from
+  independently unpacked 608 × 200 MSB-first image data in both SVG outputs.
+  Both readers rejected the fourth fixture's mismatched EPS name.
+- START and ENDE matched the original inline SVG in each reader after
+  externalization. The comparison normalizes browser font handle UUIDs.
+- All eleven graphics had identical Java and browser vector bounds. Against
+  readAFP the first four differed by at most 0.20 pt. readAFP filled the
+  full ellipse. Our output strokes it because it is outside an area.
+- On the seven partial arcs, readAFP's largest bounds difference was 4.1641 pt.
+  Its semicircle SVG rounds the radius from 1555 to 1560 and the right
+  endpoint from 3715 to 3720. The resulting SVG arc has a different center.
+  Sampling the source arc matrices at 4097 angles per arc gave a maximum
+  bounds difference below 0.001 pt against our paths. This compares geometry
+  before page clipping. The last arc extends beyond the sheet. Label font
+  fidelity is outside this check. The Java probe supplies an IBM500 fallback.
+- Apache FOP generated AFP and PDF from identical FO. All three RGB colors
+  agreed. Maximum geometric edge differences were 0.15 pt for the rectangle,
+  0.25 pt for the polyline and 0.35 pt for the ellipse. The PDF stroke is
+  2 pt. The AFP order specifies a multiplier of five. Our one-unit normal
+  width at 240 units/in gives 1.5 pt. These are geometry checks, with no
+  claim of pixel equality or printer certification.

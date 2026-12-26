@@ -32,3 +32,20 @@ Original AFP sources are MIT licensed. Retain LICENSE, NOTICE and licenses/ with
 Call `const xml = await preview.printSvg(1)` before closing the handle. Save the string as UTF-8 SVG, for example with `new Blob([xml], {type:'image/svg+xml'})`. Paths and lines stay vector. Complex COLR glyphs are embedded as PNG at four samples per point, capped at 1024 pixels per em. This avoids browser-specific SVG features when printing through Inkscape or librsvg.
 
 The export rejects pages with live embedded text because their private FontFace resources are unavailable to external programs. Generic text still depends on the destination fonts. Check the printed proof before production use.
+
+## External AFP resources
+
+In the local preview, expand **External AFP resources** before selecting the document. The picker applies to one open operation. Select the files again for the next job.
+
+```js
+const preview = await openAfp(documentFile, {resources: [groupFile, segmentFile]})
+try {
+  container.replaceChildren(await preview.page(1))
+  await waitForClose()
+} finally {
+  container.replaceChildren()
+  preview.close()
+}
+```
+
+The worker reads up to 64 local Blobs totaling 32 MB. Each must contain complete resource groups, named AFP resources, overlays or page segments. The document and resources are indexed separately. The worker never fetches a resource by name. GOCA paths retain their vector geometry and use page-specific clipping identifiers.

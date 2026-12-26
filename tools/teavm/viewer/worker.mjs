@@ -95,7 +95,7 @@ function vertical(alias,size,text,done) {
   self.postMessage({vertical:true,alias,size,text})
 }
 
-async function open({file,axes,palette,variationSettings}) {
+async function open({file,resources,axes,palette,variationSettings}) {
   renderer = await engine(axes,palette,retry)
   if (!(file instanceof Blob) || file.size > 0x7fffffff) throw new Error('Expected a file smaller than 2 GiB')
   const reader = new FileReaderSync()
@@ -103,6 +103,8 @@ async function open({file,axes,palette,variationSettings}) {
   const fonts = []
   const count = Number(await call(openDocument,
     (start, length) => new Uint8Array(reader.readAsArrayBuffer(file.slice(start, start + length))),
+    resources.length,
+    (id, start, length) => new Uint8Array(reader.readAsArrayBuffer(resources[id].slice(start, start + length))),
     (alias, bytes) => {
       if (alias?.startsWith('AFPEmbedded')) fonts.push({alias,bytes})
       return renderer.register(alias,bytes)

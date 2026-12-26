@@ -84,3 +84,20 @@ Run `python3 tools/teavm/check_pack.py` after building. It executes npm pack loc
 2. Download `tested-archive` within three days. Verify `sha256sum --check SHA256SUMS` and compare the digest against the build log. Use this exact tarball without repacking. Review the [notices](provenance.md#browser-distribution).
 3. Confirm npm account access to `@carstenhammer`, that `@carstenhammer/afp@0.1.0-alpha.1` is available and the intended public tag is `alpha`. The dry run cannot validate publishing rights.
 4. Only after release approval, authenticate for the intended scope and publish the checked tarball with public access and the alpha tag. Verify the registry integrity against npm pack output. For automated publishing configure trusted publishing and provenance separately. This workflow has read-only repository access and never publishes.
+
+## External AFP resources
+
+In the local preview, expand **External AFP resources** before selecting the document. The picker applies to one open operation. Select the files again for the next job.
+
+```js
+const preview = await openAfp(documentFile, {resources: [groupFile, segmentFile]})
+try {
+  container.replaceChildren(await preview.page(1))
+  await waitForClose()
+} finally {
+  container.replaceChildren()
+  preview.close()
+}
+```
+
+The worker reads up to 64 local Blobs totaling 32 MB. Each must contain complete resource groups, named AFP resources, overlays or page segments. The document and resources are indexed separately. The worker never fetches a resource by name. GOCA paths retain their vector geometry and use page-specific clipping identifiers.

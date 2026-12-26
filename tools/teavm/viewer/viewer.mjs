@@ -1,6 +1,6 @@
 import {openAfp} from './index.mjs'
 
-const input = document.querySelector('[type=file]')
+const input = document.querySelector('#document')
 const status = document.querySelector('output')
 const pages = document.querySelector('main')
 const nav = document.querySelector('form')
@@ -55,6 +55,9 @@ input.onchange = async () => {
   const file = input.files[0]
   if (!file) return
   input.value = ''
+  const picker = document.querySelector('#resources')
+  const resources = Array.from(picker.files)
+  picker.value = ''
   stop('Indexing document…')
   const active = controller = new AbortController()
   cancel.disabled = false
@@ -62,7 +65,7 @@ input.onchange = async () => {
     const single = document.querySelector('#single').value.trim()
     const double = document.querySelector('#double').value.trim()
     const mixedFonts = single || double ? [{singleByte:Number(single), doubleByte:Number(double)}] : []
-    const doc = await openAfp(file, {signal:active.signal, mixedFonts})
+    const doc = await openAfp(file, {signal:active.signal, resources, mixedFonts})
     if (active.signal.aborted) return
     handle = doc
     number.max = doc.pageCount

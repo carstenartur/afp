@@ -142,8 +142,17 @@ public final class PreviewIndex {
     }
 
     public static PreviewIndex read(InputStream input,Fonts fonts,RasterCodec jpeg) throws IOException {
+        return read(input, fonts, jpeg, AfpResourceLibrary.EMPTY);
+    }
+
+    public static PreviewIndex read(InputStream input, Fonts fonts, RasterCodec jpeg,
+                                    AfpResourceLibrary external) throws IOException {
         var result=new PreviewIndex(fonts,jpeg);
-        new AfpParser().parse(input,result.new Scanner());
+        // Keep document seek offsets independent of external resource byte counts.
+        var scanner=result.new Scanner();
+        external.apply(scanner);
+        scanner.offset=0;
+        new AfpParser().parse(input,scanner);
         if (result.count()==0) throw new IOException("No pages in input");
         return result;
     }

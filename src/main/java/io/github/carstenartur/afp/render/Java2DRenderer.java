@@ -28,6 +28,7 @@ public final class Java2DRenderer implements PageRenderer {
                     }
                     case PageModel.Path path -> {
                         var shape = shape(path.segments());
+                        if (path.evenOdd()) shape.setWindingRule(java.awt.geom.Path2D.WIND_EVEN_ODD);
                         if (path.fillArgb() != null) {
                             graphics.setColor(new Color(path.fillArgb(), true));
                             graphics.fill(shape);

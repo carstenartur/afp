@@ -161,6 +161,33 @@ Keep native libraries current and process unfamiliar fonts in an isolated worker
 
 The [complete example](../examples/RenderAfp.java) shows stream ownership and one writer per SVG. For Java2D, pass a `Java2DRenderer` constructed with your graphics context. One point is 1/72 inch. Scale by `dpi / 72.0` for raster output and dispose your graphics context. Rotate resolved content with `page.rotated(degrees, pivotX, pivotY)`. Positive angles are clockwise and the viewport stays fixed.
 
+## Supply an AFP resource library
+
+Select resource files explicitly. The library stores immutable fields and can be reused with several jobs. Each reader resolves the resources in a fresh document context. Close the input streams after loading. A resource name never triggers a file or network lookup.
+
+```java
+import io.github.carstenartur.afp.AfpPageReader;
+import io.github.carstenartur.afp.AfpResourceLibrary;
+import io.github.carstenartur.afp.render.PageRenderer;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+class ExternalResources {
+    static void render(Path job, Path group, Path segment, PageRenderer output) throws IOException {
+        AfpResourceLibrary library;
+        try (var first = Files.newInputStream(group); var second = Files.newInputStream(segment)) {
+            library = AfpResourceLibrary.read(first, second);
+        }
+        try (var input = Files.newInputStream(job)) {
+            new AfpPageReader().read(input, output, library);
+        }
+    }
+}
+```
+
+Supply complete MO:DCA resource groups, named resource envelopes, standalone overlays or page segments. Use FontLibrary for raw font files. Resource streams cannot contain document pages. The library accepts at most 64 streams, 100,000 fields and 32,000,000 encoded bytes including synthesized group envelopes. Structural parsing occurs at load time. Duplicate names, unresolved references and unsupported content can fail when the reader indexes or renders the job.
+
 ## Compatibility
 
 | Input | Supported behavior | Boundary |
@@ -170,6 +197,8 @@ The [complete example](../examples/RenderAfp.java) shows stream ownership and on
 | FOCA | Single-byte code pages, raster strikes, selected Type 1 outlines | No general double-byte FOCA support |
 | TrueType and OpenType | Embedded or supplied fonts, collections, direct links, vertical metrics, selected Java GSUB features and optional HarfBuzz UCT shaping, variable axes and COLR/CPAL layers | Font-specific features vary. See [details](foca-resource-architecture.md) |
 | Images | Selected IOCA objects and image resources | Unsupported compression and placement can fail |
+| Page segments | Inline and external BPS/EPS, optional MPS, signed IPS offsets on pages and overlays | Zero object offsets, no IPS triplets or IOB page segments |
+| GOCA | Clipped vector lines, square boxes, areas, cubic Béziers, ellipses and arcs | Absolute 1:1 windows, selected colors and orders. No GOCA text, patterns or gradients |
 | Output | SVG, Java2D and page inspection | Glyph outlines and raster masks are not selectable text. No PDF writer |
 
 ## Troubleshooting

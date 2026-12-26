@@ -72,8 +72,12 @@ public record PageModel(double width, double height, List<Mark> marks) {
         public Cubic { finite(cx1,cy1,cx2,cy2,x,y); }
     }
     public record Close() implements Segment {}
-    /** Nonzero winding; null paint means no fill or stroke. */
-    public record Path(List<Segment> segments, Integer fillArgb, Integer strokeArgb, double strokeWidth) implements Mark {
+    /** Null paint omits fill or stroke. The default winding rule is nonzero. */
+    public record Path(List<Segment> segments, Integer fillArgb, Integer strokeArgb, double strokeWidth,
+                       boolean evenOdd) implements Mark {
+        public Path(List<Segment> segments, Integer fillArgb, Integer strokeArgb, double strokeWidth) {
+            this(segments,fillArgb,strokeArgb,strokeWidth,false);
+        }
         public Path {
             segments = List.copyOf(segments);
             if (segments.isEmpty() || !(segments.getFirst() instanceof Move)) {
