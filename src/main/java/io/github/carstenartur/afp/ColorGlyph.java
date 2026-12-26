@@ -8,9 +8,7 @@ import io.github.carstenartur.afp.model.DocumentBudget;
 import io.github.carstenartur.afp.render.PageModel;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Rectangle2D;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import javax.imageio.ImageIO;
 
 /** Resolve color sources at the glyph origin, before applying the AFP text orientation. */
 final class ColorGlyph {
@@ -40,16 +38,23 @@ final class ColorGlyph {
     }
 
     static PageModel.Image render(Pointer font,int id,double x,double y,int palette,
-            HarfBuzzPaint painter,DocumentBudget budget) throws IOException {
+            HarfBuzzPaint painter,DocumentBudget budget,BitmapStrikes strikes) throws IOException {
         var face=HB.hb_font_get_face(font);
         boolean colr=HB.hb_ot_color_glyph_has_paint(face,id)!=0;
         byte[] svg=colr?null:read(HB.hb_ot_color_glyph_reference_svg(face,id),budget);
-        byte[] png=colr || svg!=null?null:read(HB.hb_ot_color_glyph_reference_png(font,id),budget);
-        if (!colr && svg==null && png==null) return null;
+
         try (var box=new Memory(16)) {
             if (svg!=null) {
                 HB.hb_font_get_scale(font,box,box.share(4));
-                return SvgGlyph.render(svg,id,x,y,box.getInt(0)/65536.0,HB.hb_face_get_upem(face),budget);
+                return SvgGlyph.render(svg,face,palette,id,x,y,box.getInt(0)/65536.0,HB.hb_face_get_upem(face),budget);
+            }
+            byte[] png=null;
+            if (!colr) {
+                HB.hb_font_get_scale(font,box,box.share(4));
+                var bitmap=strikes.read(id,x,y,box.getInt(0)/65536.0,budget);
+                if (bitmap!=null) return bitmap;
+                png=read(HB.hb_ot_color_glyph_reference_png(font,id),budget);
+                if (png==null) return null;
             }
             if (HB.hb_font_get_glyph_extents(font,id,box)==0) throw new IOException("Missing color glyph bounds");
             double left=box.getInt(0)/65536.0,top=-box.getInt(4)/65536.0;
@@ -58,22 +63,14 @@ final class ColorGlyph {
             if (colr) {
                 try (var canvas=new GlyphCanvas(width,height,budget)) {
                     canvas.transform(-left,-top,1/65536.0,-1/65536.0);
-                    new ColrPaint(canvas,painter).render(font,id,palette);
-                    return canvas.image(x+left,y+top,width,height);
+                    var vector=new ColrPaint(canvas,painter).render(font,id,palette);
+                    return GlyphVectorOutput.attach(canvas.image(x+left,y+top,width,height),vector,budget);
                 }
             }
             if (png.length<33 || java.nio.ByteBuffer.wrap(png).getLong()!=0x89504e470d0a1a0aL)
                 throw new IOException("Expected a PNG color strike");
-            try (var stream=new javax.imageio.stream.MemoryCacheImageInputStream(new ByteArrayInputStream(png))) {
-                var decoder=ImageIO.getImageReadersByFormatName("png").next();
-                try {
-                    decoder.setInput(stream,true,true);
-                    int w=decoder.getWidth(0),h=decoder.getHeight(0);
-                    GlyphInput.checkSize(w,h,budget);
-                    var image=decoder.read(0);
-                    return new PageModel.Image(x+left,y+top,width,height,w,h,image.getRGB(0,0,w,h,null,0,w));
-                } finally { decoder.dispose(); }
-            }
+            var pixels=BitmapStrikes.decodeImage(png,"PNG",budget);
+            return new PageModel.Image(x+left,y+top,width,height,pixels.w(),pixels.h(),pixels.argb());
         }
     }
 
@@ -93,6 +90,7 @@ final class ColorGlyph {
             pixels[target]=src[y*w+x];
         }
         return new PageModel.Image(bounds.getX(),bounds.getY(),bounds.getWidth(),bounds.getHeight(),
-                angle==180?w:h,angle==180?h:w,pixels);
+                angle==180?w:h,angle==180?h:w,pixels,image.vector()==null?null:
+                        new PageModel.VectorImage(image.vector().svg(),angle));
     }
 }

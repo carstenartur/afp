@@ -102,7 +102,7 @@ final class HarfBuzzLayout implements AutoCloseable {
                     y=origin.getInt(4)/65536.0;
                     advance=-HB.hb_font_get_glyph_v_advance(font,id)/65536.0;
                 } else advance=HB.hb_font_get_glyph_h_advance(font,id)/65536.0;
-                layout.paint.append(font,id,x,y,member.font().getNumGlyphs(),member.metrics().colorLayers());
+                layout.paint.append(font,id,x,y,member.font().getNumGlyphs(),member.metrics());
                 result.add(layout.paint.finish(advance,angle,budget));
             }
         }
@@ -211,7 +211,7 @@ final class HarfBuzzLayout implements AutoCloseable {
                 int id=info.getInt(p);
                 if (id<=0 || id>=physical.getNumGlyphs()) throw new IOException("Missing shaped glyph");
                 paint.append(font,id,x+positions.getInt(p+8)/65536.0,
-                        y-positions.getInt(p+12)/65536.0,physical.getNumGlyphs(),span.member().metrics().colorLayers());
+                        y-positions.getInt(p+12)/65536.0,physical.getNumGlyphs(),span.member().metrics());
                 x+=positions.getInt(p)/65536.0;
                 y-=positions.getInt(p+4)/65536.0;
             }

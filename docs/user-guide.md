@@ -147,11 +147,15 @@ sudo apt-get install libharfbuzz0b libcairo2 librsvg2-2
 | COLR v0 | Solid vector paths with palette colors and alpha |
 | COLR v1 | Linear, radial and sweep gradients, clipping, transforms and compositing through HarfBuzz and Cairo |
 | OpenType SVG | A selected `glyphN` element in a UTF-8 SVG or gzip-compressed SVG document, through librsvg and Cairo |
-| CBDT/CBLC or sbix | PNG strikes selected by HarfBuzz and decoded with Java ImageIO |
+| sbix | PNG, JPEG, TIFF and duplicate references with independent bearings |
+| CBDT/CBLC | PNG and uncompressed 32-bit premultiplied BGRA |
+| EBDT/EBLC | Uncompressed 1, 2, 4 and 8-bit coverage painted in black |
 
-The reader checks COLR v1, SVG and PNG before layered or monochrome outlines. Advanced vector paints are sampled at six pixels per point (432 dpi). PNG strikes retain their source pixels. Both SVG and Java2D use the resulting RGBA image. Zooming an SVG can reveal raster edges. The output contains no original SVG scripts or external links.
+The reader checks COLR v1, SVG and bitmap strikes before layered or monochrome outlines. SVG output embeds regenerated artwork as isolated SVG images. Linear and radial gradients remain gradients. Sweep gradients use 720 colored sectors. Blend modes need CSS compositing support in the viewer. Unsupported operators and oversized vector output use PNG. Masks, images and filters may introduce raster content inside a vector glyph. Java2D uses a six-pixels-per-point snapshot for advanced paints. Bitmap strikes keep their original pixels before placement.
 
-Keep native libraries current and process unfamiliar fonts in an isolated worker. A missing library, an unsafe SVG element, an invalid image or excessive dimensions can stop rendering. Only PNG bitmap data is supported. See [limits and format details](foca-resource-architecture.md#advanced-color-glyphs).
+The static OpenType SVG profile supports local styles, palette variables such as `var(--color0, red)`, masks, patterns, markers, filter primitives and embedded PNG or JPEG data. Support depends on librsvg. Scripts, external resources, animation, text, foreign objects and embedded SVG images are rejected. CSS imports and escapes are disabled.
+
+Keep native libraries current and process unfamiliar fonts in an isolated worker. A missing library, an unsafe SVG element, an invalid image or excessive dimensions can stop rendering. See [limits and format details](foca-resource-architecture.md#advanced-color-glyphs).
 
 ### Render or transform
 

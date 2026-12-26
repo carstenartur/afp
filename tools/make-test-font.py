@@ -105,3 +105,39 @@ strike = Strike(ppem=10)
 strike.glyphs["A"] = Glyph(glyphName="A", originOffsetY=-1, graphicType="png ", imageData=png)
 font["sbix"].strikes = {10: strike}
 font.save("target/bitmap.ttf")
+
+# Encoded strikes and a duplicate retaining its own bearings.
+from io import BytesIO
+from PIL import Image
+for tag, codec in [("jpg ", "JPEG"), ("tiff", "TIFF")]:
+    encoded = BytesIO()
+    Image.new("RGB", (4, 6), (50, 100, 150)).save(encoded, codec)
+    strike.glyphs["A"] = Glyph(glyphName="A", originOffsetY=-1, graphicType=tag, imageData=encoded.getvalue())
+    strike.glyphs["B"] = Glyph(glyphName="B", originOffsetX=1, graphicType="dupe", referenceGlyphName="A")
+    font.save(f"target/{codec.lower()}.ttf")
+
+# CBDT format 1 small metrics, two BGRA pixels, one CBLC format 1 index.
+from fontTools.ttLib.tables.DefaultTable import DefaultTable
+del font["sbix"]
+def table(tag, content):
+    font[tag] = DefaultTable(tag)
+    font[tag].data = content
+
+pixels = bytes([1, 2, 0, 1, 2, 0, 64, 128, 128, 255, 0, 0, 255])
+table("CBDT", struct.pack(">I", 0x30000) + pixels)
+table("CBLC", struct.pack(">IIIIII", 0x30000, 1, 56, 24, 1, 0) + bytes(24) +
+      struct.pack(">HHBBBBHHIHHIII", 1, 1, 10, 10, 32, 1, 1, 1, 8, 1, 1, 4, 0, len(pixels)))
+font.save("target/raw.ttf")
+
+from base64 import b64encode
+font = TTFont("target/boxes.ttf")
+del font["COLR"]
+font["SVG "] = newTable("SVG ")
+font["SVG "].docList = [('''<svg xmlns="http://www.w3.org/2000/svg" overflow="visible"
+ xmlns:xlink="http://www.w3.org/1999/xlink">
+<style>.accent {fill:var(--color0, yellow)}</style>
+<defs><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="700"><circle cx="200" cy="350" r="180" fill="white"/></mask></defs>
+<g id="glyph1" transform="translate(0,-700)"><rect class="accent" mask="url(#m)" width="400" height="700"/></g>
+<g id="glyph2" transform="translate(0,-600)"><image width="400" height="600" xlink:href="data:image/png;base64,%s"/></g>
+</svg>''' % b64encode(png).decode("ascii"), 1, 2)]
+font.save("target/styled.ttf")

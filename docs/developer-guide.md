@@ -60,7 +60,7 @@ Run `git diff --check`, inspect staged files and update behavior, limits and exa
 
 ## Exercise native shaping
 
-Use HarfBuzz 7+ and Python FontTools. On Ubuntu 24.04 install `libharfbuzz0b`, `libcairo2`, `librsvg2-2`, `fonts-noto-color-emoji` and `python3-fonttools` in addition to the test fonts. Generate the fixture after cleaning and before running the native suite.
+Use HarfBuzz 7+ and Python FontTools. On Ubuntu 24.04 install `libharfbuzz0b`, `libcairo2`, `librsvg2-2`, `fonts-noto-color-emoji` `python3-fonttools` and `python3-pil` in addition to the test fonts. Generate the fixture after cleaning and before running the native suite.
 
 ```sh
 /usr/bin/python3 tools/make-test-font.py
