@@ -8,6 +8,34 @@ import shutil
 import sys
 import re
 
+def check_native(browser):
+    # Safari automation can deny canvas extraction. Capture what the browser
+    # actually displays and independently check the alpha in the print file.
+    from base64 import b64decode
+    from io import BytesIO
+    from xml.etree import ElementTree
+    from PIL import Image
+    results = browser.execute_script('return window.printResults')
+    strip = browser.find_element('css selector','body > div')
+    shot = Image.open(BytesIO(strip.screenshot_as_png)).convert('RGB')
+    print('Safari screenshot',shot.size)
+    for i,(kind,x) in enumerate([('linear',14),('radial',21),('nested',5),('sweep',5)]):
+        image = ElementTree.fromstring(results[kind]).find('.//{http://www.w3.org/2000/svg}image')
+        href = image.attrib['{http://www.w3.org/1999/xlink}href']
+        png = Image.open(BytesIO(b64decode(href.split(',')[1]))).convert('RGBA')
+        rgba = png.getpixel((x,25))
+        print(kind,rgba)
+        if kind=='nested':
+            assert abs(rgba[3]-128)<5,rgba
+        else:
+            assert all(abs(a-b)<12 for a,b in zip(rgba,(51,0,204,159))),rgba
+        expected = tuple(round(255+(c-255)*rgba[3]/255) for c in rgba[:3])
+        for offset in (0,1):
+            px = round((2*i+offset+(x+0.5)/29)*shot.width/8)
+            rgb = shot.getpixel((px,shot.height//2))
+            assert all(abs(a-b)<20 for a,b in zip(rgb,expected)), (kind,offset,rgb,expected)
+
+
 root = Path('target/consumer')
 shutil.copyfile('tools/teavm/compat.mjs',root/'compat.mjs')
 (root/'compat.html').write_text((root/'index.html').read_text().replace('viewer.mjs','compat.mjs'))
@@ -20,9 +48,11 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
         from selenium.webdriver.support.ui import WebDriverWait
         with webdriver.Safari() as browser:
             print(browser.capabilities['browserVersion'])
-            browser.get(url)
+            browser.set_window_size(1180,800)
+            browser.get(url+'?native')
             WebDriverWait(browser,60).until(lambda b:b.title.startswith(('passed','failed')))
             assert browser.title=='passed', browser.title
+            check_native(browser)
     else:
         from playwright.sync_api import sync_playwright, expect
         with sync_playwright() as pw:

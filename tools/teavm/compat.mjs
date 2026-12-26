@@ -3,6 +3,10 @@ import {openAfp} from './index.mjs'
 let stage
 async function verify() {
   const results = {}
+  const native = location.search==='?native'
+  const strip = document.createElement('div')
+  strip.style.cssText='position:fixed;left:0;top:0;display:flex;background:white;z-index:10'
+  if (native) document.body.append(strip)
   for (const kind of ['linear','radial','nested','solid','text','sweep']) {
     stage = kind+' open'
     const handle = await openAfp(await (await fetch(kind+'.afp')).blob())
@@ -33,6 +37,11 @@ async function verify() {
         stage = kind+' decode '+img.src.slice(0,20)
         await img.decode()
         stage = kind+' sample '+img.src.slice(0,20)
+        if (native) {
+          img.style.cssText='width:116px;height:204px;flex:none'
+          strip.append(img)
+          continue
+        }
         const ctx = document.createElement('canvas').getContext('2d')
         ctx.drawImage(img,0,0)
         const x = {linear:14,radial:21,nested:5,sweep:5}[kind]
