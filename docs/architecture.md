@@ -1,11 +1,32 @@
-# AFP architecture
+# Architecture
 
-A standalone MIT-licensed Java library for Advanced Function Presentation.
+AFP is a standalone MIT-licensed Java library. Its three entry points answer different questions about the same input.
 
-The initial layer reads and writes raw MO:DCA structured fields incrementally. Unknown field identifiers and uninterpreted bodies are preserved. Semantic validation, extension and segmentation handling, resource resolution, text and image decoding, rendering and document generation are future layers, not current capabilities.
+```mermaid
+flowchart TD
+    A[InputStream] --> B[StructuredField]
+    B --> C[AfpParser and ANTLR grammar]
+    C --> D[AfpListener events]
+    D --> E[AfpPageReader]
+    F[Caller font library] --> E
+    E --> G[Page environment and resource resolution]
+    G --> H[Text and image interpreters]
+    H --> I[PageModel in points]
+    I --> J[SVG]
+    I --> K[Java2D]
+    I --> L[Application receiver]
+```
 
-Reference: [MO:DCA Reference AFPC-0004-10](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/modca-reference-10.pdf).
+## Framing and structure
 
-Implementation must be independently derived from specifications. Historical GPL sources must not be copied into this repository. Tests should include independently constructed byte fixtures, malformed inputs and later complete synthetic documents.
+StructuredField preserves uninterpreted bodies and header values. Its writer can round-trip complete raw fields. AfpParser translates field identifiers into grammar tokens, disables parse tree construction and dispatches events synchronously. An unknown field can be preserved at the framing layer and still be rejected during semantic interpretation.
 
-Build with Java 25 and Maven: `mvn verify`.
+## Semantic state
+
+AfpPageReader creates a new resource scope and budget per read. Print-file resources outlive pages. Page-local IDs resolve to physical fonts, FOCA resources or explicit application mappings. Each text object owns its cursor, pending PTOCA bytes and paragraph state. At EPT the parser checks for unfinished controls and flushes pending text. Completed pages are delivered synchronously.
+
+A caller can reuse a trusted FontLibrary. Its input byte budget is separate from document limits. Page streaming does not guarantee bounded memory for an arbitrarily large single page or for a receiver that retains every page.
+
+## Output and evolution
+
+The neutral model carries geometry, paint and positioned marks. A renderer consumes resolved data without looking up AFP resources. The architecture test checks package dependencies at the class-file level. See [rendering](rendering.md) for backend contracts and [developer guide](developer-guide.md) for test entry points.

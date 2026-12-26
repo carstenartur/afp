@@ -16,7 +16,7 @@ opt-in, bounded and checksum-verified. Record parser rejection separately from
 rendering differences; never silently skip unsupported content.
 
 Apache FOP generated fixtures complement rather than replace existing public files.
-No external binary has yet been imported or validated.
+The linked candidate binaries above are separate from CI-generated FOP fixtures.
 
 ## Fixture admission policy
 

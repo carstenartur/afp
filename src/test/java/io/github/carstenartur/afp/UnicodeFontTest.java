@@ -229,6 +229,11 @@ class UnicodeFontTest {
                 new OpenTypeLanguage(hani,OpenTypeLanguage.tag("JAN")));
         var cn=new DataObjectFonts(DocumentLimits.DEFAULT.newBudget(),library,
                 new OpenTypeLanguage(hani,OpenTypeLanguage.tag("ZHS")));
+        var jpText=map(jp,CJK,0).shape(utf("骨"),0,4,null);
+        var cnText=map(cn,CJK,0).shape(utf("骨"),0,4,null);
+        assertNotNull(jpText.glyph().mask());
+        assertNotEquals(jpText.glyph().mask(),cnText.glyph().mask());
+        assertEquals(cnText.glyph().advance(),jpText.glyph().advance(),0.01);
         for (int angle:new int[]{0,270}) {
             var japanese=map(jp,CJK,angle).resolve('骨',null);
             var chinese=map(cn,CJK,angle).resolve('骨',null);
@@ -309,5 +314,41 @@ class UnicodeFontTest {
             assertEquals(xy[i][1],mark.state().transform().f());
         }
         assertEquals(face.resolve('A',null).mask(),((PageModel.Positioned)marks.getFirst()).mark());
+    }
+
+    @Test void variableLengthLookupsRespectRunBoundaries() throws IOException {
+        var multiple=contextual(2,"0001000e00010008000200060007000100010004");
+        assertArrayEquals(new int[]{3,6,7,6,7,5},multiple.apply(new int[]{3,4,4,5},10));
+        assertThrows(IOException.class,()->multiple.apply(new int[]{4},7));
+        var ligature=contextual(4,"000100120001000800010004000800020005000100010004");
+        assertArrayEquals(new int[]{8,8,4},ligature.apply(new int[]{4,5,4,5,4},10));
+        assertThrows(IOException.class,()->contextual(2,"0001000a000100080000000100010004")
+                .apply(new int[]{4},10));
+    }
+
+    @Test void acceptsEverySplitOfOneGlyphChainAndRejectsTruncation() throws IOException {
+        byte[] prefix=glc(hex("060b2b12000401050101000000"),12);
+        var metadata=uct("A",0,4);
+        byte[] bytes=join(prefix,hex("068b00000024068d00000000068f0000ffff"),
+                Arrays.copyOfRange(metadata,2,metadata.length));
+        var result=new ArrayList<GlyphChain>();
+        var listener=new PtocaReader.Listener() {
+            @Override public void glyphChain(GlyphChain value) { result.add(value); }
+        };
+        PtocaReader.read(bytes,listener);
+        var expected=List.copyOf(result);
+        assertEquals("A",expected.getFirst().metadata());
+        for (int cut=1;cut<bytes.length;cut++) {
+            result.clear();
+            var stream=new PtxStream(listener);
+            stream.accept(Arrays.copyOf(bytes,cut));
+            assertTrue(result.isEmpty());
+            stream.accept(Arrays.copyOfRange(bytes,cut,bytes.length));
+            stream.finish();
+            assertEquals(expected,result);
+            var truncated=new PtxStream(listener);
+            truncated.accept(Arrays.copyOf(bytes,cut));
+            assertThrows(IOException.class,truncated::finish);
+        }
     }
 }

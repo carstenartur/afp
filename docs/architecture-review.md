@@ -1,4 +1,5 @@
 # Architecture review
+Historical design review. See [current architecture](architecture.md) for implemented changes.
 
 ## Current strengths
 

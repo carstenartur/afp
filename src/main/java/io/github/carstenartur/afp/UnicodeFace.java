@@ -4,6 +4,8 @@ import java.awt.Font;
 import java.awt.font.FontRenderContext;
 import java.awt.font.TextAttribute;
 import java.awt.font.TextLayout;
+import java.awt.font.ShapeGraphicAttribute;
+import java.awt.font.GraphicAttribute;
 import java.awt.geom.AffineTransform;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -66,14 +68,17 @@ final class UnicodeFace implements FocaFace {
     @Override public int[] codes(byte[] data) throws IOException { return decode(data).codePoints().toArray(); }
 
     @Override public Glyph resolve(int code,Double variableSpace) throws IOException {
-        return resolveRun(new int[]{code},variableSpace)[0];
+        var result=resolveRun(new int[]{code},variableSpace);
+        if (result.length!=1) throw new IOException("Expected a single glyph");
+        return result[0];
     }
 
     Glyph[] resolveRun(int[] codes,Double variableSpace) throws IOException {
-        var result=new Glyph[codes.length];
+        var result=new java.util.ArrayList<Glyph>(codes.length);
         for (int start=0;start<codes.length;) {
             if (codes[start]==32 && variableSpace!=null) {
-                result[start++]=new Glyph(null,variableSpace);
+                result.add(new Glyph(null,variableSpace));
+                start++;
                 continue;
             }
             var member=select(codes[start]);
@@ -83,13 +88,11 @@ final class UnicodeFace implements FocaFace {
             int[] ids=new int[end-start];
             for (int i=start;i<end;i++)
                 ids[i-start]=font.createGlyphVector(CONTEXT,Character.toChars(codes[i])).getGlyphCode(0);
-            member.metrics().substitute(ids,language,angle==90 || angle==270);
-            for (int i=start;i<end;i++) {
-                result[i]=explicitGlyph(member,ids[i-start]);
-            }
+            ids=member.metrics().substitute(ids,language,angle==90 || angle==270);
+            for (int id:ids) result.add(explicitGlyph(member,id));
             start=end;
         }
-        return result;
+        return result.toArray(Glyph[]::new);
     }
 
     private Glyph render(DataObjectFonts.Member member,int id) throws IOException {
@@ -111,6 +114,35 @@ final class UnicodeFace implements FocaFace {
             transform.quadrantRotate(2);
         }
         return new Glyph(GlyphOutline.path(outline.getPathIterator(transform),budget),advance);
+    }
+
+    /** Preserve TextLayout ordering and spacing while replacing a localized glyph outline. */
+    private void localize(AttributedString attributed,String text) throws IOException {
+        if (language.language()==0) return;
+        for (int i=0;i<text.length();) {
+            int cp=text.codePointAt(i);
+            int next=i+Character.charCount(cp);
+            if (Character.isLetter(cp) && next==i+1) {
+                var member=select(cp);
+                var font=member.font();
+                int original=font.createGlyphVector(CONTEXT,new char[]{(char)cp}).getGlyphCode(0);
+                int[] ids=member.metrics().substitute(new int[]{original},language,false);
+                if (ids.length!=1 || ids[0]!=original) {
+                    var vector=font.createGlyphVector(CONTEXT,ids);
+                    float advance=(float)vector.getGlyphPosition(ids.length).getX();
+                    var shape=new ShapeGraphicAttribute(vector.getOutline(),GraphicAttribute.ROMAN_BASELINE,false);
+                    var graphic=new GraphicAttribute(GraphicAttribute.ROMAN_BASELINE) {
+                        @Override public float getAscent() { return shape.getAscent(); }
+                        @Override public float getDescent() { return shape.getDescent(); }
+                        @Override public java.awt.Shape getOutline(AffineTransform tx) { return shape.getOutline(tx); }
+                        @Override public void draw(java.awt.Graphics2D g,float x,float y) { shape.draw(g,x,y); }
+                        @Override public float getAdvance() { return advance; }
+                    };
+                    attributed.addAttribute(TextAttribute.CHAR_REPLACEMENT,graphic,i,next);
+                }
+            }
+            i=next;
+        }
     }
 
     record Run(Glyph glyph,boolean rtl) {}
@@ -142,6 +174,7 @@ final class UnicodeFace implements FocaFace {
             i+=Character.charCount(cp);
         }
         attributed.addAttribute(TextAttribute.FONT,current,start,text.length());
+        localize(attributed,text);
         var layout=new TextLayout(attributed.getIterator(),CONTEXT);
         var path=GlyphOutline.path(layout.getOutline(null).getPathIterator(null),budget);
         return new Run(new Glyph(path,layout.getAdvance()),rtl);

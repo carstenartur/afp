@@ -1,15 +1,16 @@
-# Rendering architecture
+# Rendering contracts
 
-The binary parser and semantic interpreter must remain independent of output backends.
-The interpreter will resolve AFP resources and coordinate systems into a page display list.
-PageRenderer is the initial synchronous extension interface; callers own backend lifecycle.
-The initial PageModel supports text and lines in points, with a top-left origin and baseline text positioning.
-It is not yet a complete fidelity model: complete font coverage, glyph positioning, images, clipping, transforms, overlays and color management remain open.
-Java2D is the first backend. PDF, SVG and XSL-FO backends can be separate modules later.
-Backend dependencies must not enter the parser core. License compatibility must be assessed for each adapter.
-A backend must explicitly reject unsupported features rather than silently discard them.
-The semantic interpreter connecting AFP events to this model is not implemented yet.
+The AFP adapter emits a PageModel through a synchronous PageRenderer callback. The model uses a top-left origin, points and downward-positive Y. Text coordinates refer to the baseline. Paths use model segments. Image marks carry straight-alpha pixels.
 
-## Input adapters
+## Selecting an adapter
 
-DocumentReader emits resolved pages synchronously to a receiver. DocumentReaderProvider allows independent format adapters to register via Java ServiceLoader. Explicit format selection rejects missing and duplicate providers. Input ownership remains with the caller; partial output is possible on failure. AFP remains the primary implementation goal. Other input formats can be added independently. No production input adapter currently emits resolved pages; the SPI is tested using a synthetic provider.
+Use `new AfpPageReader()` for a strict reader or configure explicit mappings. `DocumentReaders.forFormat("afp")` discovers the registered provider through ServiceLoader. Unknown and duplicate providers fail explicitly. Callers own streams and output contexts.
+
+## Backend behavior
+
+- Create one SvgRenderer per page and writer. Each call creates a standalone SVG. Native glyphs become paths or masks, while explicitly mapped logical text can remain text.
+- Java2DRenderer draws to a caller-supplied Graphics2D. Configure scaling and quality before rendering. Dispose the caller-owned context when finished.
+- RasterRenderSession supports repeated rendering under a pixel limit. See [performance notes](rendering-performance.md) for the measured workloads.
+- PageModel.rotated composes transforms for marks and clips around a page-space pivot. The viewport stays fixed.
+
+A failure can occur after earlier page callbacks. Stage output before publishing a complete job. Glyph paths do not retain searchable source text. Unsupported color, compression, font and positioning features require validation against the intended printer or reference renderer.

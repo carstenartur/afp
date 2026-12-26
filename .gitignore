@@ -1,0 +1,17 @@
+/target/
+/afp-pages-*/
+.classpath
+.project
+.settings/
+.idea/
+*.iml
+.DS_Store
+*.jfr
+.env
+# Keep local inputs and font programs outside version control.
+*.afp
+*.AFP
+*.ttf
+*.otf
+*.ttc
+*.pfb

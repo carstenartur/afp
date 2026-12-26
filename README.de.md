@@ -1,0 +1,22 @@
+# AFP für Java
+
+[English](README.md) · [Nutzerhandbuch](docs/user-guide.md) · [Entwicklerhandbuch](docs/developer-guide.md)
+
+Mit dieser Java-25-Bibliothek kannst du AFP-Druckdaten seitenweise untersuchen und unterstützte Seiten als SVG oder über Java2D ausgeben. Die Bibliothek ist experimentell. Ein strukturell gültiges Dokument kann Schrift- oder Bildressourcen benötigen, die der Leser noch nicht unterstützt.
+
+## Erstes Beispiel
+
+Führe die folgenden Befehle mit JDK 25 und Maven 3.9 oder neuer im Projektverzeichnis aus.
+
+```sh
+mvn -B verify dependency:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+java -cp "target/classes:$(cat target/classpath.txt)" examples/RenderAfp.java
+```
+
+Öffne im ausgegebenen Verzeichnis die Datei `page-1.svg`. Das Beispiel zeichnet „Hello, AFP!“ auf eine Seite. Als zusätzliches Argument kannst du den Pfad zu einer eigenen AFP-Datei übergeben. Schriften für das Beispiel werden nur im Demo-Modus vorgegeben. Bei eigenen Dokumenten meldet der Leser fehlende Ressourcen.
+
+## Entstehung
+
+AFP ist eine eigenständige **Clean-Room-Implementierung, die mit KI-Unterstützung anhand der öffentlich zugänglichen Formatdokumentation entstanden ist**. Das Verhalten wurde mit Ausgabedateien anderer Software zur AFP-Erzeugung, insbesondere Apache FOP, sowie mit selbst erstellten Testdateien abgeglichen. Der [Herkunftsnachweis](docs/provenance.md) beschreibt die Prüfungen und ihre Grenzen.
+
+Der Projektcode steht unter der [MIT-Lizenz](LICENSE). Für Schriften und Eingabedateien gelten eigene Nutzungsrechte. Bitte veröffentliche keine Kundendokumente in Issues oder Pull Requests.
