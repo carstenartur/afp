@@ -111,7 +111,7 @@
     <profile>
       <id>core-binary</id>
       <activation><property><name>document.core.jar</name></property></activation>
-      <dependencies><dependency><groupId>io.github.carstenartur</groupId><artifactId>document-core</artifactId><version>0.1.0-SNAPSHOT</version></dependency></dependencies>
+      <dependencies><dependency><groupId>io.github.carstenartur</groupId><artifactId>document-core</artifactId><version>0.1.0-alpha.1</version></dependency></dependencies>
     </profile>
   </profiles>
 </project>

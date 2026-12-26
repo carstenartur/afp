@@ -157,7 +157,7 @@ final class StrokeOutline implements Page.Pen {
 
     @Override public void close(){
         if(!open)return;
-        if(x!=startX || y!=startY)line(startX,startY);
+        if(!ScanConverter.same(x,startX) || !ScanConverter.same(y,startY))line(startX,startY);
         if(connected && firstPaint){
             corner(x,y,lastX,lastY,firstX,firstY);
             connected=firstPaint=false;

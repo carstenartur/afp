@@ -9,8 +9,8 @@ import io.github.carstenartur.document.raster.ScanConverter;
 
 /** Desktop storage and path adapters for the portable scan converter. */
 public class PolygonRasterizer extends ScanConverter {
-    public PolygonRasterizer(BufferedImage image,double scale,double left,double top){
-        this(image,scale,left,top,new Window());
+    public static PolygonRasterizer forImage(BufferedImage image,double scale,double left,double top){
+        return new PolygonRasterizer(image,scale,left,top,new Window());
     }
 
     protected PolygonRasterizer(BufferedImage image,double scale,double left,double top,Window window){

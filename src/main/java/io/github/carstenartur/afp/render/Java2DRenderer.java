@@ -86,7 +86,7 @@ public final class Java2DRenderer implements PageRenderer {
         var graphics=image.createGraphics();
         try {
             graphics.scale(scale,scale);
-            new Java2DRenderer(graphics).render(page,new PolygonRasterizer(image,scale,0,0));
+            new Java2DRenderer(graphics).render(page,PolygonRasterizer.forImage(image,scale,0,0));
         } finally { graphics.dispose(); }
     }
 

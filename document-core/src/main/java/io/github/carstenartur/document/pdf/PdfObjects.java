@@ -55,12 +55,13 @@ public final class PdfObjects {
         return s.toString();
     }
 
-    private static final class Limited extends OutputStream {
+    /** Byte budget shared by the PDF writer and its caller-owned stream encoders. */
+    public static final class Limited extends OutputStream {
         final OutputStream target;
         final long limit;
         long count;
 
-        Limited(OutputStream target, long limit) {
+        private Limited(OutputStream target, long limit) {
             this.target = Objects.requireNonNull(target);
             this.limit = limit;
         }
@@ -85,7 +86,7 @@ public final class PdfObjects {
             count += len;
         }
 
-        void ascii(String value) throws IOException {
+        public void ascii(String value) throws IOException {
             write(value.getBytes(StandardCharsets.US_ASCII));
         }
 
@@ -148,6 +149,11 @@ public final class PdfObjects {
         end();
         object(size,Long.toString(bytes));
         return id;
+    }
+
+    /** Bound a temporary stream to the bytes still available in this document. */
+    public Limited streamBuffer(ByteArrayOutputStream data) {
+        return new Limited(data, out.limit - out.count);
     }
 
     public long count() { return out.count; }

@@ -28,7 +28,7 @@ public final class VariationStore {
     }
 
     public VariationStore(byte[] bytes, double[] coordinates, boolean metrics) {
-        this.bytes = bytes;
+        this.bytes = bytes.clone();
         if (metrics && unsigned(0,4)!=0x10000) throw invalid();
         store = metrics ? offset(0,4) : 0;
         map = !metrics || unsigned(8,4)==0 ? 0 : offset(0,8);

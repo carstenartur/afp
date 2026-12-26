@@ -27,6 +27,15 @@ cover memory, throughput and pixel comparisons on specific inputs.
 The gallery and npm links above may point to earlier builds. The commands
 below select the source branch described here.
 
+### Standalone or combined Java build
+
+For AFP alone run `mvn -B clean verify` with Java 25. The default artifact
+contains the common rendering classes. To use both interpreters on the
+same classpath, follow the [joint reactor instructions](document-core/README.md#building-the-consumers).
+This builds two thin JARs and one shared core without a registry download.
+The [PostScript comparison](https://github.com/carstenartur/JavaPostScript/pull/217)
+covers PS and EPS. Use the [AFP results](docs/raster-600.md) for AFP inputs.
+
 ## Render your first page
 
 Run the following in a POSIX shell with JDK 25 and Maven on PATH.

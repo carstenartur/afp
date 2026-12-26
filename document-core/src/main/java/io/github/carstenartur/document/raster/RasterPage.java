@@ -15,7 +15,10 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
         int[] decode(byte[] encoded,int width,int height) throws IOException;
     }
     private Jpeg decoder;
-    public record Tile(int x,int y,int width,int height,int[] argb) {}
+    public record Tile(int x,int y,int width,int height,int[] argb) {
+        public Tile { argb=argb.clone(); }
+        @Override public int[] argb(){return argb.clone();}
+    }
     @FunctionalInterface public interface TextPainter {
         Tile draw(String family,String text,double size,int color,double a,double b,double c,double d,
                   double x,double y) throws IOException;
@@ -64,12 +67,20 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
     private long remaining = 128_000_000;
 
     private RasterPage(Page page,int w,int h) {
+        this(w,h,allocate(page,w,h));
+    }
+
+    private static int[] allocate(Page page,int w,int h) {
         if(w<=0 || h<=0 || w>16384 || h>16384 || (long)w*h>4_000_000
                 || !(page.width()>0 && page.height()>0))
             throw new IllegalArgumentException("Invalid raster size");
+        return new int[w*h];
+    }
+
+    private RasterPage(int w,int h,int[] storage) {
         width=w;
         height=h;
-        pixels=new int[w*h];
+        pixels=storage;
         scan=new ScanConverter(pixels,w,h);
     }
 
@@ -120,9 +131,9 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
 
     /** Scale the full page to the requested dimensions on an opaque white background. */
     public static int[] render(Page page,int width,int height) throws IOException {
-        var target=new RasterPage(page,width,height);
-        target.replay(page,height,0,height);
-        return target.pixels;
+        int[] output=allocate(page,width,height);
+        new RasterPage(width,height,output).replay(page,height,0,height);
+        return output;
     }
 
     public static String rgba(Page page,int width,int height) throws IOException {
@@ -305,19 +316,23 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
         trace(shape);
         int n=count;
         if(n>0 && kinds[n-1]==CLOSE)n--;
-        if(n==5 && kinds[4]==LINE && points[24]==points[0] && points[25]==points[1])n--;
+        if(n==5 && kinds[4]==LINE && ScanConverter.same(points[24],points[0]) && ScanConverter.same(points[25],points[1]))n--;
         if(n!=4){maskClip(evenOdd);return;}
         for(int i=0;i<4;i++) {
             int j=i*6,k=(j+6)%24,l=(k+6)%24;
             if(kinds[i]!=(i==0?MOVE:LINE) ||
-                    !(points[j]==points[k] && points[k+1]==points[l+1]
-                      || points[j+1]==points[k+1] && points[k]==points[l]))
+                    !(ScanConverter.same(points[j],points[k]) && ScanConverter.same(points[k+1],points[l+1])
+                      || ScanConverter.same(points[j+1],points[k+1]) && ScanConverter.same(points[k],points[l])))
                 {maskClip(evenOdd);return;}
         }
         int l=Math.max(m.ql,sample(Math.min(points[0],points[12])));
         int r=Math.min(m.qr,sample(Math.max(points[0],points[12])));
         int t=Math.max(m.qt,sample(-Math.max(points[1],points[13])));
         int b=Math.min(m.qb,sample(-Math.min(points[1],points[13])));
+        setClipBounds(l,t,r,b);
+    }
+
+    private void setClipBounds(int l,int t,int r,int b){
         m=new State(m.a,m.b,m.c,m.d,m.e,m.f,l>>2,t>>2,(r+3)>>2,(b+3)>>2,l,t,r,b);
         bounds();
     }
@@ -339,8 +354,7 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
         // rectangular clip cannot reopen an empty mask in another strip.
         int l=Math.max(m.ql,left*4),t=Math.max(m.qt,top*4);
         int r=Math.min(m.qr,right*4),b=Math.min(m.qb,bottom*4);
-        m=new State(m.a,m.b,m.c,m.d,m.e,m.f,l>>2,t>>2,(r+3)>>2,(b+3)>>2,l,t,r,b);
-        bounds();
+        setClipBounds(l,t,r,b);
         if(m.left>=m.right || m.top>=m.bottom)return;
         spend((long)(m.right-m.left)*(m.bottom-m.top)+count);
         if(maskBytes+2L*pixels.length>32_000_000)throw new IllegalArgumentException("Clip memory limit");

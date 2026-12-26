@@ -44,7 +44,13 @@ public final class TrueTypeGrid extends TrueTypeProgram {
         position=new double[][]{original[0].clone(),original[1].clone()};
         touched=new boolean[2][n+4];
     }
-    public record Fitted(double[] x,double[] y){}
+    public record Fitted(double[] x,double[] y){
+        public Fitted { x=x.clone(); y=y.clone(); }
+        @Override public double[] x(){return x.clone();}
+        @Override public double[] y(){return y.clone();}
+        public double x(int index){return x[index];}
+        public double y(int index){return y[index];}
+    }
     public static Fitted fit(byte[] font,int pc,int length,TrueTypeControl.Prepared controls,int size,double scale,
                           int[] x,int[] y,int[] ends,int advance){
         if(controls==null||length==0||length>4096||x.length>2048||size<1||size>256)return null;
@@ -74,8 +80,8 @@ public final class TrueTypeGrid extends TrueTypeProgram {
         int p=point();
         double d=project(original,p)-project(original,r0);
         if(op>=224){
-            if(index<0||index>=controls.values().length)throw new Unsupported();
-            double target=Math.copySign(controls.values()[index]/64.0,d);
+            if(index<0||index>=controls.size())throw new Unsupported();
+            double target=Math.copySign(controls.at(index)/64.0,d);
             if((op&4)==0||Math.abs(target-d)<controls.cutIn()/64.0)d=target;
         }
         if((op&4)!=0)d=Math.copySign(Math.floor(Math.abs(d)+0.5),d);

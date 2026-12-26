@@ -5,6 +5,9 @@ import java.util.Arrays;
 /** Bounded, four-by-four scan conversion for solid straight-edged marks.
  * Complete validation precedes any writes, so unsupported geometry can fall back. */
 public class ScanConverter {
+    // Exact equality for edge topology, with the two signed zeros coincident.
+    static boolean same(double a,double b){return a<=b && a>=b;}
+
     public static class Window {
         protected int top,bottom,left,right;
         public void reset(int width,int height){ top=left=0; bottom=height; right=width; }
@@ -75,13 +78,24 @@ public class ScanConverter {
     private int[] coverage=new int[0];
 
     public ScanConverter(int[] argb,int width,int height) {
-        this(() -> argb,width,height,width,0,1,0,0,false,new Window(),false);
+        this(checkedBuffer(argb,width,height),checkedWidth(width,height,1,0,0),height,width,0,1,0,0,false,new Window(),false);
+    }
+
+    private static int checkedWidth(int width,int height,double scale,double left,double top){
+        if(width<=0 || height<=0 || !(scale>0) || !Double.isFinite(scale)
+                || !Double.isFinite(left) || !Double.isFinite(top))
+            throw new IllegalArgumentException("Invalid viewport");
+        return width;
+    }
+
+    private static java.util.function.Supplier<int[]> checkedBuffer(int[] argb,int width,int height){
         if ((long)width*height!=argb.length) throw new IllegalArgumentException("Invalid raster length");
+        return () -> argb;
     }
 
     protected ScanConverter(java.util.function.Supplier<int[]> buffer,int width,int height,int stride,
             int offset,double scale,double left,double top,boolean rgb,Window window) {
-        this(buffer,width,height,stride,offset,scale,left,top,rgb,window,true);
+        this(buffer,checkedWidth(width,height,scale,left,top),height,stride,offset,scale,left,top,rgb,window,true);
     }
 
     private ScanConverter(java.util.function.Supplier<int[]> buffer,int width,int height,int stride,
@@ -91,9 +105,6 @@ public class ScanConverter {
         x=new double[capacity];y=new double[capacity];cross=new double[capacity];
         direction=new int[capacity];previous=new int[capacity];
         ordered=new int[capacity];active=new int[capacity];
-        if(width<=0 || height<=0 || !(scale>0) || !Double.isFinite(scale)
-                || !Double.isFinite(left) || !Double.isFinite(top))
-            throw new IllegalArgumentException("Invalid viewport");
         this.buffer=buffer;
         this.width=width;
         this.height=height;
@@ -266,7 +277,7 @@ public class ScanConverter {
         int[] events=new int[end-first+1];
         for(int i=0;i<n;i++){
             double a=y[i],b=y[previous[i]];
-            if(a==b)continue;
+            if(same(a,b))continue;
             int lo=Math.max(first,(int)Math.floor(Math.min(a,b)));
             int hi=Math.min(end,(int)Math.ceil(Math.max(a,b)));
             if(lo<hi){

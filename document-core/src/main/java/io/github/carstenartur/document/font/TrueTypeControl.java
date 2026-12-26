@@ -11,7 +11,12 @@ public final class TrueTypeControl extends TrueTypeProgram {
     private final int size;
     private int pc,end,remaining=32768,cutIn=68;
 
-    public record Prepared(int[] values,int cutIn){}
+    public record Prepared(int[] values,int cutIn){
+        public Prepared { values=values.clone(); }
+        @Override public int[] values(){return values.clone();}
+        int size(){return values.length;}
+        int at(int index){return values[index];}
+    }
 
     private TrueTypeControl(byte[] data,int offset,int count,int size,int units){
         super(2048);

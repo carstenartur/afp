@@ -22,6 +22,15 @@ lassen sich [streifenweise ausgeben](docs/browser-rendering.md#raster-output).
 Die [Messungen mit 600 dpi](docs/raster-600.md) dokumentieren Speicherbedarf,
 Laufzeit und Bildvergleiche für die getesteten Dateien.
 
+### AFP allein oder zusammen mit JavaPostScript
+
+Für AFP allein genügt `mvn -B clean verify` mit Java 25. Das JAR enthält
+den gemeinsamen Rendering-Code. Wer beide Interpreter in einer Anwendung
+nutzt, baut sie im [gemeinsamen Maven-Reaktor](document-core/README.md#building-the-consumers).
+So liegt der Kern nur einmal im Klassenpfad. Die Messreihe mit 1.250
+PostScript- und EPS-Dateien gilt ausschließlich für diese Formate.
+Die [AFP-Tests](docs/raster-600.md) nutzen einen eigenen Bestand.
+
 ## Erstes Beispiel
 
 Für einen neuen lokalen Checkout benötigst du Git, JDK 25 und Maven 3.9 oder neuer. Wenn du bereits im Projektverzeichnis dieses Zweigs bist, beginne mit dem Maven-Befehl.

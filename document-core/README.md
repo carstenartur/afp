@@ -1,6 +1,6 @@
 # Document Core
 
-`io.github.carstenartur:document-core:0.1.0-SNAPSHOT` is a standalone MIT Java 21
+`io.github.carstenartur:document-core:0.1.0-alpha.1` is a standalone MIT Java 21
 library with no runtime Maven dependencies. It can be built from this directory
 alone with `mvn verify` or installed locally with `mvn install`. The sources
 originate in AFP and JavaPostScript (including revision ec052966 of the latter).
@@ -15,13 +15,17 @@ run the following from the AFP checkout. The path is relative to integration/pom
 mvn -f integration/pom.xml -Ddocument.core.jar -Dpostscript.dir=../../JavaPostScript verify
 ```
 
-This reactor builds one copy of the core and uses that artifact for both interpreters.
-For separate builds install the core first, then use `mvn -Ddocument.core.jar verify`
-in AFP and `mvn verify` in JavaPostScript. The latter requires the snapshot locally
-until a release is published. AFP's ordinary standalone build compiles the library
-sources directly for existing single-JAR users. Use the binary profile when mixing
-the two interpreters to avoid duplicate classes. The AFP preview compiles the same
-portable sources against java.base. JavaPostScript's TeaVM profile consumes the JAR.
+This reactor builds one copy of the core and uses that artifact for both
+interpreters. For separate thin builds first run `mvn -f document-core/pom.xml install`
+here, then `mvn -Ddocument.core.jar clean verify` in each consumer.
+The coordinate is a release candidate. No package registry is required.
+
+Each standalone build compiles a copy of the core. Use the reactor when
+combining the libraries so only one copy of the shared classes is loaded.
+The source of record is this repository. When synchronizing JavaPostScript,
+compare the Git tree for document-core/src/main/java in both checkouts,
+including its font, raster, desktop and PDF packages. Keep its MIT notice.
+AFP preview and JavaPostScript TeaVM consume only reachable portable code.
 
 ## Ownership and limits
 
