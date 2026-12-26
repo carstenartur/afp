@@ -55,7 +55,7 @@ jobs:
           tar xOf assets/*.tgz package/package.json | jq -e --arg v "$VERSION" '.name=="@carstenhammer/afp" and .version==$v'
           (cd assets && sha256sum * | tee SHA256SUMS)
           echo "digest=$(sha256sum assets/SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-files
           path: assets/
