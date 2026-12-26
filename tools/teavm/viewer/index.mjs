@@ -1,3 +1,36 @@
+// Some engines parse conic-gradient but suppress foreignObject in SVG images.
+// Probe an actual isolated image once per realm, without reading document data.
+let supported
+async function probe() {
+  try {
+    const img = new Image()
+    img.src = 'data:image/svg+xml;base64,'+btoa(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">'+
+      '<foreignObject width="8" height="8"><div xmlns="http://www.w3.org/1999/xhtml" '+
+      'style="width:100%;height:100%;background:conic-gradient(in srgb,red,red)"/></foreignObject>'+
+      '<rect width="8" height="8" fill="blue" style="mix-blend-mode:plus-lighter"/></svg>')
+    await img.decode()
+    const ctx = document.createElement('canvas').getContext('2d')
+    ctx.drawImage(img,0,0)
+    const [r,g,b,a] = ctx.getImageData(2,2,1,1).data
+    return r===255 && !g && b===255 && a===255
+  } catch { return false }
+}
+
+function serializePrint(svg) {
+  for (const text of svg.querySelectorAll('text')) {
+    if (text.getAttribute('font-family')?.includes('AFPEmbedded'))
+      throw new Error('Print SVG requires outlines for embedded text')
+  }
+  for (const image of svg.querySelectorAll('image')) {
+    const href = image.getAttribute('href')
+    if (!href.startsWith('data:image/png;base64,')) throw new Error('Unexpected print image')
+    image.setAttributeNS('http://www.w3.org/1999/xlink','xlink:href',href)
+    image.removeAttribute('href')
+  }
+  return new XMLSerializer().serializeToString(svg)
+}
+
 // Expose only generated SVG primitives. No source XML, CSS or document-provided URLs.
 function upright(node) {
   node.style.writingMode = 'vertical-rl'
@@ -110,18 +143,24 @@ export function openAfp(file, {signal, variations = {}, palette = 0, mixedFonts 
             faces.map(face => face.family).join(',') + ';base-palette:' + palette + '}'
           document.head.append(style)
         }
+        function render(number, portable) {
+          if (closed) return Promise.reject(new Error('Preview closed'))
+          if (!Number.isInteger(number) || number < 1 || number > data.count)
+            return Promise.reject(new RangeError('Page out of range'))
+          return new Promise((resolvePage, rejectPage) => {
+            const id = ++serial
+            pending.set(id, {resolve:resolvePage, reject:rejectPage})
+            worker.postMessage({id, number, partners, portable})
+          })
+        }
         resolve({
           pageCount: data.count,
           close: abort,
-          page(number) {
-            if (closed) return Promise.reject(new Error('Preview closed'))
-            if (!Number.isInteger(number) || number < 1 || number > data.count)
-              return Promise.reject(new RangeError('Page out of range'))
-            return new Promise((resolvePage, rejectPage) => {
-              const id = ++serial
-              pending.set(id, {resolve:resolvePage, reject:rejectPage})
-              worker.postMessage({id, number, partners})
-            })
+          async page(number) {
+            return render(number, !await (supported ??= probe()))
+          },
+          async printSvg(number) {
+            return serializePrint(await render(number,true))
           }
         })
       } catch (error) { close(error) }

@@ -1,3 +1,4 @@
+import {portableImage} from './portable.mjs'
 import {vectorImage} from './vector.mjs'
 
 // FreeType paint numbers and order. The source and backdrop of every composite
@@ -35,8 +36,8 @@ export function solidLayers(words) {
   return p===words.length ? Int32Array.from(output) : null
 }
 
-export function compose(words, pixels, charge) {
-  let index = 4, expanded = 0
+export function compose(words, pixels, charge, portable) {
+  let index = 4, expanded = 0, leaves = 0
   const take = () => {
     requireValue(index<words.length)
     return words[index++]
@@ -56,6 +57,7 @@ export function compose(words, pixels, charge) {
       const layers = Array.from({length:take()},()=>childAt(matrix))
       return ctx => layers.map(layer=>layer(ctx)).join('')
     }
+    if (kind===2 || kind===4 || kind===6 || kind===8) leaves++
     if (kind===2) {
       const c = take()
       return ctx => ctx.solid(c)
@@ -82,7 +84,7 @@ export function compose(words, pixels, charge) {
         commands.push(' MLQC'[op],...coords)
       }
       const child = childAt(matrix)
-      return ctx => ctx.clip(commands,child(ctx))
+      return ctx => ctx.clip(commands,child)
     }
     if (kind===11) return childAt(matrix)
     if (kind===12) return childAt(matrix.multiply(new DOMMatrix(Array.from({length:6},fixed))))
@@ -100,7 +102,7 @@ export function compose(words, pixels, charge) {
     requireValue(mode)
     const factor=mode==='xor' || mode.endsWith('-atop') ? 2 : 1
     const backdrop=parse(matrix,weight*factor), source=parse(matrix,weight*factor)
-    return ctx => ctx.composite(mode,backdrop(ctx),source(ctx))
+    return ctx => ctx.composite(mode,backdrop,source)
   }
 
   const draw=parse(root)
@@ -108,6 +110,7 @@ export function compose(words, pixels, charge) {
   const width=Math.ceil(maxX)-left, height=Math.ceil(maxY)-top
   requireValue(index===words.length && width>0 && height>0 && width<=4096 && height<=4096
     && Math.abs(left)<32768 && Math.abs(top)<32768)
+  if (portable) return portableImage(draw,left,top,width,height,charge,leaves)
   const vector=vectorImage(draw,left,top,width,height)
   charge(vector.length)
   return vector

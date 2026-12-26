@@ -26,11 +26,11 @@ Explicit GLC chains resolve the MO:DCA identifier of the original font container
 
 The worker evaluates [COLR v1](https://learn.microsoft.com/en-us/typography/opentype/spec/colr) paint graphs for explicit glyph IDs. It supports color lines, linear, radial and sweep gradients, nested glyphs, transforms, clips and isolated compositing. Complex paints are serialized as isolated SVG images from numeric geometry, generated fragment IDs and a fixed set of operators. Linear and two-circle radial paints use SVG gradients. When opacity varies, two additive ramps per interval interpolate premultiplied colors. Sweep paints use continuous CSS conic gradients in a transformed SVG foreignObject. The renderer generates the XHTML box itself and accepts no markup from the font. Alpha masks and isolated blend groups combine nested paints without a PNG fallback.
 
-Use a browser supporting SVG 2 radial gradients with a focal radius, CSS conic gradients with sRGB interpolation, plus-lighter blending and foreignObject inside SVG images. Tests run in Chromium. Other SVG viewers and print pipelines may omit sweeps. Bitmap glyphs and raster images remain raster.
+Use a browser supporting SVG 2 radial gradients with a focal radius, CSS conic gradients with sRGB interpolation, plus-lighter blending and foreignObject inside SVG images. The first page request probes an isolated SVG image for conic paint and additive blending. Failed decoding, blocked pixel access or a wrong sample selects portable rendering for complex glyphs. Bitmap glyphs and raster images remain raster.
 
 The worker limits each glyph to 2048 paint nodes, depth 32, 256 stops per gradient, 32,768 expanded paint visits and one million characters of SVG definitions and content. The page budget for encoded vector glyphs is 12 MB. Oversized graphs can fail rendering. Tests sample translucent gradients at native size and 8× zoom, check a sweep on the rendered page and exercise six nested XOR operations. For all 28 composite modes it requires SVG and checks alpha inside and outside the overlap. Exact RGB values are tested for a subset.
 
-Browser shaping and fallback vary across platforms. The returned SVG depends on the loaded fonts until close. It is not a standalone export.
+Browser shaping and fallback vary across platforms. The screen SVG depends on the loaded fonts until close. It is not a standalone export.
 
 Limits are less than 2 GiB per file, four million fields, 100,000 pages, 64 nested groups, 16 MiB per page and 256 KiB of PTX per page. Shared resources allow 64 embedded OpenType faces, 32 million expanded font bytes, 32 million encoded bytes and eight million image pixels. A page allows four million image pixels and 12 million encoded image bytes. OpenType loading requires a readable OS/2 embedding policy permitting preview. Rights flags are a technical check only. Verify permission to use the document and its fonts.
 
@@ -53,6 +53,12 @@ CPI formats 0xFE and 0xFF supply optional Unicode labels. Visible glyph groups u
 JPEG input is checked against the IOCA dimensions before createImageBitmap runs. The worker suspends and resumes the TeaVM codec around this call and queues other requests. FaxDecoder implements the run tables and vertical, horizontal and pass operations from [ITU-T T.4](https://www.itu.int/rec/T-REC-T.4-200307-I/en) and [T.6](https://www.itu.int/rec/T-REC-T.6-198811-I/en). Optional uncompressed fax extensions are rejected.
 
 The first strong Unicode direction is resolved outside directional isolates using the build host's Unicode property data. The browser handles subsequent bidi ordering, substitutions and positioning within each run. Font selection rejects missing and ambiguous collection members, link cycles and unsupported embedding rights. See the [OpenType collection format](https://learn.microsoft.com/en-us/typography/opentype/spec/otff).
+
+## Print compatibility
+
+Use `await preview.printSvg(1)` for a serialized page with SVG 1.1 image references. Ordinary paths and solid layers remain vector. Complex COLR paints use a worker canvas with explicit premultiplied stop interpolation, transformed clip paths and isolated composites. The renderer samples four times per point up to 1024 pixels per em. Limits include four million raster pixels per page, 32 million pixel-by-paint operations per page and eight million temporary surface pixels per glyph. Live embedded text causes an error to avoid silently substituting private fonts. Generic text still depends on installed fonts.
+
+After generating the fixtures, run `python3 tools/teavm/test_compat.py chromium` and `python3 tools/teavm/test_print.py inkscape rsvg-convert`. Poppler checks the resulting PDFs at 288 dpi. The compatibility script also accepts `firefox`, `webkit` (Playwright) and `safari` (macOS, Selenium and enabled SafariDriver). The jobs share synthetic AFP inputs and unpacked npm modules for one day. They check screen and print colors, nested XOR alpha, solid paths and rejection of live embedded text.
 
 ## Test and package
 

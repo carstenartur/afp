@@ -14,7 +14,7 @@ export async function engine(axes, palette) {
   const ft = instance.exports
   ft._initialize()
   const sources = new Map()
-  let current, failed = false, remaining = 4000000, vectorBytes = 12000000
+  let current, portable, work, failed = false, remaining = 4000000, vectorBytes = 12000000
   function copy(bytes) {
     current = null
     const p = ft.allocate(bytes.length)
@@ -70,9 +70,13 @@ export async function engine(axes, palette) {
         result[0]=result[1]=255
         return result
       }
-      if (words[4]!==-2) return compose(words,pixels,bytes=>{
+      if (words[4]!==-2) return compose(words,pixels,(bytes,leaves)=>{
+        if (portable) {
+          if ((remaining-=bytes)<0 || (work-=bytes*leaves)<0) throw new Error('Color raster budget')
+          return
+        }
         if ((vectorBytes-=bytes)<0) throw new Error('Color vector budget')
-      })
+      },portable)
       const p = ft.render(id, vertical)
       if (!p) return null
       const [width,height,x,y,start,pitch,color] = new Int32Array(ft.memory.buffer,p,7)
@@ -96,5 +100,5 @@ export async function engine(axes, palette) {
       return result
     } catch { failed = true; return null }
   }
-  return {register, paint, reset() { remaining = 4000000; vectorBytes = 12000000 }}
+  return {register, paint, reset(flatten) { portable = flatten; work = 32000000; remaining = 4000000; vectorBytes = 12000000 }}
 }

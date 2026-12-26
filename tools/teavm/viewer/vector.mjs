@@ -46,7 +46,7 @@ class Vector {
 
   clip(commands,child) {
     const id = this.define('clipPath','','<path d="'+commands.join(' ')+'"/>')
-    return '<g clip-path="url(#'+id+')">'+child+'</g>'
+    return '<g clip-path="url(#'+id+')">'+child(this)+'</g>'
   }
 
   gradient(kind,values,stops,extend,m) {
@@ -116,7 +116,7 @@ class Vector {
       ramps[0]+=stop(l,lo,lo>>>24)+stop(r,lo,0)
       ramps[1]+=stop(l,hi,0)+stop(r,hi,hi>>>24)
     }
-    return this.composite('lighter',paint(ramps[0]),paint(ramps[1]))
+    return this.blend('lighter',paint(ramps[0]),paint(ramps[1]))
   }
 
   sweep([cx,cy,start,end],stops,extend,m) {
@@ -140,7 +140,11 @@ class Vector {
       '</foreignObject>'
   }
 
-  composite(mode,back,front) {
+  composite(mode,backdrop,source) {
+    return this.blend(mode,backdrop(this),source(this))
+  }
+
+  blend(mode,back,front) {
     if (mode==='clear') return ''
     if (mode==='copy') return front
     if (mode==='dest') return back
@@ -159,9 +163,9 @@ class Vector {
       // The disjoint Porter-Duff contributions add in premultiplied space.
       const ref = body => '<use href="#'+this.define('g','',body)+'"/>'
       const a=ref(back), b=ref(front)
-      const dst=this.composite(mode==='destination-atop'?'destination-in':'destination-out',a,b)
-      const src=this.composite(mode==='source-atop'?'source-in':'source-out',a,b)
-      return this.composite('lighter',dst,src)
+      const dst=this.blend(mode==='destination-atop'?'destination-in':'destination-out',a,b)
+      const src=this.blend(mode==='source-atop'?'source-in':'source-out',a,b)
+      return this.blend('lighter',dst,src)
     }
     const blend=mode==='lighter'?'plus-lighter':mode
     return group(back,'<g style="mix-blend-mode:'+blend+'">'+front+'</g>')

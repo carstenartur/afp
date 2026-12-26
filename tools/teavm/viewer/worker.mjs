@@ -115,7 +115,7 @@ async function request(data) {
   try {
     if (data.file) await open(data)
     else if (renderer) {
-      renderer.reset()
+      renderer.reset(data.portable)
       self.postMessage({id: data.id, svg: await call(renderPage, data.number, cp500, data.partners)})
     } else throw new Error('Missing font engine')
   } catch (error) {
