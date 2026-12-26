@@ -4,7 +4,7 @@ import java.io.IOException;
 import io.github.carstenartur.afp.render.PageModel;
 
 interface FocaFace {
-    record Glyph(PageModel.Mark mask, double advance,java.util.List<PageModel.Path> overlays) {
+    record Glyph(PageModel.Mark mask, double advance,java.util.List<PageModel.Mark> overlays) {
         Glyph(PageModel.Mark mask,double advance) { this(mask,advance,java.util.List.of()); }
         public Glyph { overlays=java.util.List.copyOf(overlays); }
     }

@@ -208,7 +208,10 @@ public final class PtocaTextInterpreter implements PtocaReader.Listener {
                 budget.reserveRaster(image.pixelWidth(),image.pixelHeight());
             else if (mask instanceof PageModel.Path path)
                 budget.reserveOutlineSegments(path.segments().size());
-            for (var layer:glyph.overlays()) budget.reserveOutlineSegments(layer.segments().size());
+            for (var layer:glyph.overlays()) {
+                if (layer instanceof PageModel.Path path) budget.reserveOutlineSegments(path.segments().size());
+                else if (layer instanceof PageModel.Image image) budget.reserveRaster(image.pixelWidth(),image.pixelHeight());
+            }
             var translation=new io.github.carstenartur.afp.model.Transform(1,0,0,1,x,y);
             var state=io.github.carstenartur.afp.model.GraphicsState.INITIAL
                     .concatenate(glyphTransform(y).compose(translation));

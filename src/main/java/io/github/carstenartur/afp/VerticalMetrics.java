@@ -72,7 +72,8 @@ final class VerticalMetrics {
     private VerticalMetrics(Map<String,ByteBuffer> tables,byte[] data,int member) throws IOException {
         sfnt=data;
         faceIndex=member;
-        colorLayers=tables.containsKey("COLR") && tables.containsKey("CPAL");
+        colorLayers=tables.containsKey("COLR") || tables.containsKey("SVG ")
+                || tables.containsKey("sbix") || tables.containsKey("CBDT");
         if (!tables.containsKey("head") || !tables.containsKey("maxp")) throw new IOException("Missing font header");
         units=u16(tables.get("head"),18);
         glyphs=u16(tables.get("maxp"),4);

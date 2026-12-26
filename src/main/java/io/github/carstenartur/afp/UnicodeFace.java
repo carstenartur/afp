@@ -61,7 +61,7 @@ final class UnicodeFace implements FocaFace {
                 int i=0;
                 for (int id:missing) cache.put(base+id,painted.get(i++));
             } catch (LinkageError e) {
-                throw new IOException("Font instances require JNA and HarfBuzz 7 or later",e);
+                throw new IOException("Missing native font support. Check JNA, HarfBuzz, Cairo and librsvg",e);
             }
         } else {
             for (int id:missing) cache.put(base+id,render(member,id));
@@ -177,7 +177,7 @@ final class UnicodeFace implements FocaFace {
             try {
                 return new Run(HarfBuzzLayout.shape(text,rtl,chain,language,angle,budget),rtl);
             } catch (LinkageError e) {
-                throw new IOException("HarfBuzz UCT requires JNA and HarfBuzz 7 or later",e);
+                throw new IOException("Missing native UCT support. Check JNA, HarfBuzz, Cairo and librsvg",e);
             }
         }
         if (angle!=0) throw new IOException("Rotated UCT requires withHarfBuzz()");

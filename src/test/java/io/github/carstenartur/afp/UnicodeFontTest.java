@@ -417,7 +417,7 @@ class UnicodeFontTest {
         assertEquals(10.8,b.advance(),0.001);
         assertEquals(8.4,boxes(library,150,0).shape(utf("A"),0,4,null).glyph().advance(),0.001);
         assertEquals(0xffff0000,assertInstanceOf(PageModel.Path.class,a.mask()).fillArgb().intValue());
-        assertEquals(0x800000ff,a.overlays().getFirst().fillArgb().intValue());
+        assertEquals(0x800000ff,((PageModel.Path)a.overlays().getFirst()).fillArgb().intValue());
         assertEquals(0xff00ff00,assertInstanceOf(PageModel.Path.class,b.mask()).fillArgb().intValue());
         assertNotEquals(((PageModel.Path)a.mask()).segments(),((PageModel.Path)b.mask()).segments());
         assertThrows(IOException.class,()->boxes(library,100,2).shape(utf("A"),0,4,null));

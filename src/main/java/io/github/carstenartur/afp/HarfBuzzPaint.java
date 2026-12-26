@@ -42,7 +42,10 @@ final class HarfBuzzPaint implements AutoCloseable {
         int hb_ot_color_palette_get_colors(Pointer face,int palette,int start,Pointer count,Pointer colors);
     }
     private static final Api API=Native.load("harfbuzz",Api.class);
-    private record Layer(Path2D.Double path,int color) {}
+    private sealed interface Layer permits Outline,Bitmap {}
+    private record Outline(Path2D.Double path,int color) implements Layer {}
+    private record Bitmap(PageModel.Image image) implements Layer {}
+    private final DocumentBudget budget;
     private final ArrayList<Layer> layers=new ArrayList<>();
     private final Pointer funcs;
     private final int palette;
@@ -60,7 +63,8 @@ final class HarfBuzzPaint implements AutoCloseable {
     private final Cubic cubic=(f,p,s,a,b,c,d,e,g,u)->{ if (--remaining>=0) path.curveTo(x(a),y(b),x(c),y(d),x(e),y(g)); };
     private final Close closePath=(f,p,s,u)->{ if (--remaining>=0) path.closePath(); };
 
-    HarfBuzzPaint(int palette) {
+    HarfBuzzPaint(int palette,DocumentBudget budget) {
+        this.budget=budget;
         this.palette=Math.max(0,palette);
         funcs=API.hb_draw_funcs_create();
         API.hb_draw_funcs_set_move_to_func(funcs,move,null,null);
@@ -85,7 +89,7 @@ final class HarfBuzzPaint implements AutoCloseable {
 
     private void save(int color) {
         if (path.getCurrentPoint()!=null) {
-            layers.add(new Layer(path,color));
+            layers.add(new Outline(path,color));
             path=new Path2D.Double();
         }
     }
@@ -95,7 +99,26 @@ final class HarfBuzzPaint implements AutoCloseable {
         if (remaining<0) throw new IOException("Glyph outline limit exceeded");
     }
 
-    void append(Pointer font,int glyph,double x,double y,int glyphCount) throws IOException {
+    Path2D.Double clip(Pointer font,int glyph) throws IOException {
+        var old=path;
+        double ox=originX,oy=originY;
+        try {
+            originX=originY=0;
+            path=new Path2D.Double();
+            draw(font,glyph);
+            return path;
+        } finally { path=old; originX=ox; originY=oy; }
+    }
+
+    void append(Pointer font,int glyph,double x,double y,int glyphCount,boolean colorFont) throws IOException {
+        if (colorFont) {
+            var image=ColorGlyph.render(font,glyph,x,y,palette,this,budget);
+            if (image!=null) {
+                save(0xff000000);
+                layers.add(new Bitmap(image));
+                return;
+            }
+        }
         originX=x;
         originY=y;
         var face=API.hb_font_get_face(font);
@@ -132,8 +155,13 @@ final class HarfBuzzPaint implements AutoCloseable {
         var tx=new AffineTransform();
         if (angle==90 || angle==180) tx.translate(advance,0);
         tx.quadrantRotate(angle/90);
-        var marks=new ArrayList<PageModel.Path>();
-        for (var layer:layers) {
+        var marks=new ArrayList<PageModel.Mark>();
+        for (var item:layers) {
+            if (item instanceof Bitmap bitmap) {
+                marks.add(ColorGlyph.rotate(bitmap.image(),tx,angle));
+                continue;
+            }
+            var layer=(Outline)item;
             var outline=GlyphOutline.path(layer.path().getPathIterator(tx),budget);
             if (outline!=null) marks.add(new PageModel.Path(outline.segments(),layer.color(),null,1));
         }

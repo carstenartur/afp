@@ -29,3 +29,5 @@ The MIT license covers original project code. Dependencies, specification docume
 ## Optional native dependencies
 
 The optional UCT adapter calls the installed [HarfBuzz](https://github.com/harfbuzz/harfbuzz/blob/main/COPYING) library through JNA. The project selects the Apache License 2.0 option offered in JNA 5.17.0's META-INF/LICENSE. HarfBuzz distributes its own copyright and permission notices. The AFP JAR does not bundle JNA, system HarfBuzz, test fonts or reference documents. A distributor assembling a runtime must preserve the notices and check the terms of the exact binaries supplied. The project MIT notice applies to original AFP code.
+
+Advanced color glyphs also use the system [Cairo](https://www.cairographics.org/) and [librsvg](https://gnome.pages.gitlab.gnome.org/librsvg/) libraries through JNA. Neither library is bundled in the project JAR. The synthetic SVG, PNG and COLR test cases are generated from source with FontTools. CI installs Noto Color Emoji separately. Check the notices of the specific system packages before redistributing a runtime image.
