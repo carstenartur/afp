@@ -10,6 +10,40 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory target/viewer
 
 Open [the viewer](http://127.0.0.1:8080/) and select a file. The server delivers static assets only. The worker reads a local Blob in 256 KiB windows and validates the whole field sequence with the ANTLR grammar. The first page appears after indexing. Previous, Next and Go load a single page from its byte range. Closing or replacing a document terminates the worker and releases the font faces.
 
+## Raster output
+
+Use the modules from the same local build. The default `runtime: "auto"`
+tries Wasm GC first and falls back to JavaScript on initialization failure.
+Choose `"js"` or `"wasm"` to require one engine. The handle exposes
+the actual engine as `runtime`. Page numbers start at one.
+
+This example takes a File and an asynchronous consumer. It assumes
+US Letter media at 600 dpi. Derive the dimensions from the page size
+for other inputs. Consume each strip before requesting the next one.
+
+```js
+import {openAfp} from './index.mjs'
+
+async function renderLetter(file, consume) {
+  const doc = await openAfp(file)
+  try {
+    for await (const {top, image} of doc.rasterBands(1, 5100, 6600, 128)) {
+      await consume(top, image)
+    }
+  } finally {
+    doc.close()
+  }
+}
+```
+
+`raster()` returns ImageData for at most four million pixels and can fall
+back to print SVG unless strict mode is set. `rasterBands()` uses the
+shared renderer without that fallback. The page limit is 64 million pixels,
+each dimension is at most 16,384, and a strip must fit four million pixels.
+Discard partial output if a strip fails. `rasterFile(1, 5100, 6600, "png")`
+returns a Blob. Selecting `"pdf"` embeds the raster as an image. Use
+[doc.pdf](pdf.md) for native PDF and optional PDF/A-2b.
+
 ## Long documents and shared photos
 
 The index stores two 32-bit integers per page in a growing array, capped

@@ -71,6 +71,7 @@ public class ScanConverter {
     protected final Window window;
     protected final int width,height,offset,stride;
     protected final double scale,tx,ty;
+    private final int[] starts=new int[4],ends=new int[4];
     private int[] coverage=new int[0];
 
     public ScanConverter(int[] argb,int width,int height) {
@@ -299,10 +300,25 @@ public class ScanConverter {
             data=buffer.get();
         }
         if(conservative && collect!=null)boundary(n,first,end);
+        // For a rectangle the two crossings are constant. On complete
+        // rows only the boundary pixels can need alpha compositing.
+        boolean direct=!sampled && collect==null && clip==null;
+        boolean rectangle=direct&&n==4&&previous[0]==3
+                &&((x[0]==x[1]&&x[2]==x[3]&&y[0]==y[3]&&y[1]==y[2])
+                ||(y[0]==y[1]&&y[2]==y[3]&&x[0]==x[3]&&x[1]==x[2]))&&x[0]!=x[2];
+        boolean wide=direct&&!rectangle&&n>=3&&n<=4&&end-first>=4
+                &&(Math.abs(x[0]-x[1])>=32||Math.abs(x[0]-x[2])>=32);
         boolean sweep=!sampled&&n>=12&&(end-first>=8 || n>512);
         if(sweep)sortEdges(n);
         for(int row=first;row<end;row++){
             if(!window.row(row))continue;
+            if((rectangle||wide) && row*4>=qt && row*4+4<=qb){
+                if(rectangle && row+.125>=low && row+.875<high){
+                    rectangleRow(row,rgb);
+                    continue;
+                }
+                if(wide&&spanRow(row,n,rgb))continue;
+            }
             int left=width,right=0;
             for(int sub=0;sub<4;sub++){
                 double sample=row+(sub+.5)*.25;
@@ -314,8 +330,8 @@ public class ScanConverter {
                     winding=(sampled||evenOdd)?winding^1:winding+direction[k];
                     if(before==0)start=k;
                     if(winding!=0||cross[k]<=cross[start])continue;
-                    int a=Math.max(last,(int)Math.ceil(cross[start]*4-.5));
-                    int b=Math.min(Math.min(qr,window.right*4),(int)Math.ceil(cross[k]*4-.5));
+                    int a=Math.max(last,sampleEdge(cross[start]));
+                    int b=Math.min(Math.min(qr,window.right*4),sampleEdge(cross[k]));
                     if(a>=b)continue;
                     last=b;
                     left=Math.min(left,a>>2);right=Math.max(right,(b+3)>>2);
@@ -348,6 +364,63 @@ public class ScanConverter {
             }
         }
         return true;
+    }
+
+    private static int sampleEdge(double x){return (int)Math.ceil(x*4-.5);}
+
+    // Two crossings imply the same filled interval for either winding
+    // rule. Validate all four subrows before writing anything. Fill their
+    // common interior once and count samples only in the two edge bands.
+    private boolean spanRow(int row,int n,int rgb){
+        int left=width,right=0,from=0,to=width;
+        for(int sub=0;sub<4;sub++){
+            if(intersections(n,row+(sub+.5)*.25,false)!=2||cross[0]>=cross[1])return false;
+            int a=Math.max(Math.max(ql,window.left*4),sampleEdge(cross[0]));
+            int b=Math.min(Math.min(qr,window.right*4),sampleEdge(cross[1]));
+            starts[sub]=a;
+            ends[sub]=b;
+            from=Math.max(from,(a+3)>>2);
+            to=Math.min(to,b>>2);
+            left=Math.min(left,a>>2);
+            right=Math.max(right,(b+3)>>2);
+        }
+        if(to-from<8)return false;
+        int base=offset+row*stride;
+        Arrays.fill(data,base+from,base+to,rgb);
+        for(int x=left;x<from;x++){
+            int hits=0;
+            for(int a:starts)hits+=Math.max(0,Math.min(4,4*x+4-a));
+            blend(base+x,hits,rgb);
+        }
+        for(int x=to;x<right;x++){
+            int hits=0;
+            for(int b:ends)hits+=Math.max(0,Math.min(4,b-4*x));
+            blend(base+x,hits,rgb);
+        }
+        return true;
+    }
+
+    private void blend(int at,int hits,int rgb){
+        if(hits==16)data[at]=rgb;
+        else if(hits>0)data[at]=over(data[at]|opaque,rgb,(hits*255+8)/16);
+    }
+
+    private void rectangleRow(int row,int rgb){
+        int a=Math.max(Math.max(ql,window.left*4),sampleEdge(Math.min(x[0],x[2])));
+        int b=Math.min(Math.min(qr,window.right*4),sampleEdge(Math.max(x[0],x[2])));
+        if(a>=b)return;
+        int base=offset+row*stride;
+        if((a&3)!=0){
+            int end=Math.min(b,(a+3)&~3),i=base+(a>>2);
+            data[i]=over(data[i]|opaque,rgb,((end-a)*255+2)/4);
+            a=end;
+        }
+        if(a>=b)return;
+        Arrays.fill(data,base+(a>>2),base+(b>>2),rgb);
+        if((b&3)!=0){
+            int i=base+(b>>2);
+            data[i]=over(data[i]|opaque,rgb,((b&3)*255+2)/4);
+        }
     }
 
     // Project the part of each edge inside a quarter-pixel band onto x.

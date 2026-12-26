@@ -134,7 +134,7 @@ the raster and outline budgets. See [coverage and limitations](user-guide.md#gra
 ## Portable page replay
 
 The [PDF design and tests](pdf.md) exercise a second input adapter.
-The portable package owns the Page, Canvas, Pen and Sink contracts.
+The portable document-core API owns the Page, Canvas, Pen and Sink contracts.
 DocumentPage replays an AFP PageModel without copying the display list.
 JavaPostScript supplies PostScriptPage. Both consume the
 [standalone core](../document-core/README.md). Neither interpreter depends on the other. The legacy

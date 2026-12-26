@@ -7,7 +7,7 @@
 Read Advanced Function Presentation print streams in Java, inspect their structure and render supported pages to [PDF or PDF/A-2b](docs/pdf.md), SVG or Java2D. Each page is delivered as it becomes available. A caller can inspect the first page without retaining the rest of the job.
 
 **Status** · Experimental Java 25 library · Maven 3.9+ · Build from source.
-The supported subset covers text, selected image formats and font resources. Validate output against an independent reference before using it for print or archival decisions. [Check compatibility](docs/user-guide.md#compatibility) before processing a new document family.
+The supported subset covers text, images, fonts, overlays, page segments and GOCA paths. Callers can supply [external AFP resources](docs/user-guide.md#supply-an-afp-resource-library). Validate output against an independent reference before using it for print or archival decisions. [Check compatibility](docs/user-guide.md#compatibility) before processing a new document family.
 
 [User guide](docs/user-guide.md) · [Developer guide](docs/developer-guide.md) · [Design and evidence](docs/README.md) · [Security](SECURITY.md) · [Deutsch](README.de.md)
 
@@ -15,14 +15,26 @@ The supported subset covers text, selected image formats and font resources. Val
 
 [npm @carstenhammer/afp](https://www.npmjs.com/package/@carstenhammer/afp) · [Zenodo · All versions](https://doi.org/10.5281/zenodo.25653171)
 
+## Development build
+
+This branch includes [document-core](document-core/README.md), a Java 21
+library shared with [JavaPostScript](https://github.com/carstenartur/JavaPostScript/tree/dev/document-core-217).
+AFP still builds on JDK 25. The browser worker can run JavaScript or
+WebAssembly GC. Use [raster bands](docs/browser-rendering.md#raster-output)
+for high-resolution pages. The [600 dpi measurements](docs/raster-600.md)
+cover memory, throughput and pixel comparisons on specific inputs.
+
+The gallery and npm links above may point to earlier builds. The commands
+below select the source branch described here.
+
 ## Render your first page
 
 Run the following in a POSIX shell with JDK 25 and Maven on PATH.
 
 ```sh
-git clone https://github.com/carstenartur/afp.git
+git clone --branch dev/streaming-baseline https://github.com/carstenartur/afp.git
 cd afp
-mvn -B verify dependency:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+mvn -B verify org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
 java -cp "target/classes:$(cat target/classpath.txt)" examples/RenderAfp.java
 ```
 

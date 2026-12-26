@@ -246,3 +246,18 @@ strip height. Timing excludes hashing and transport to the HTTP sink.
 
 Both Wasm peaks were below the pre-regression baseline on this fixture.
 The test does not impose a universal memory bound on AFP jobs.
+
+### Integration with JavaPostScript PR 217
+
+The rectangle and wide-span paths now live in document-core ScanConverter.
+Both use the same quarter-pixel sample centres as the general scan. Masks,
+partial vertical clip rows and sampled strokes retain the general path.
+The desktop adapter continues to account for image offset, stride and
+opaque RGB storage. PR 217 compares the optimized shapes against equivalent
+five-vertex contours.
+
+After integration, the JS and Wasm workers reproduced all 65 strip hashes
+for the five pages of fillet.AFP at 5100 × 6600 with 512-row strips against
+the prior Wasm build at ce2519df. This test checks pixel stability.
+The [PostScript corpus](https://github.com/carstenartur/JavaPostScript/blob/dev/document-core-217/docs/document-core.md)
+measures a different input format and does not establish AFP conformance.

@@ -8,12 +8,28 @@ Mit dieser Java-25-Bibliothek kannst du AFP-Druckdaten seitenweise untersuchen u
 
 [npm @carstenhammer/afp](https://www.npmjs.com/package/@carstenhammer/afp) · [Zenodo · Alle Versionen](https://doi.org/10.5281/zenodo.25653171)
 
+## Entwicklungsstand
+
+Der Zweig `dev/streaming-baseline` enthält die mit JavaPostScript gemeinsam
+genutzte Bibliothek [document-core](document-core/README.md). Sie ist mit
+Java 21 baubar. Für AFP selbst wird Java 25 benötigt. Die veröffentlichte
+Galerie und das npm-Paket können einen älteren Stand zeigen.
+
+Der Leser verarbeitet unter anderem Overlays, Seitensegmente, ausgewählte
+GOCA-Grafiken und [externe Ressourcenbibliotheken](docs/user-guide.md#supply-an-afp-resource-library).
+Im Browser stehen JavaScript und WebAssembly GC zur Verfügung. Große Seiten
+lassen sich [streifenweise ausgeben](docs/browser-rendering.md#raster-output).
+Die [Messungen mit 600 dpi](docs/raster-600.md) dokumentieren Speicherbedarf,
+Laufzeit und Bildvergleiche für die getesteten Dateien.
+
 ## Erstes Beispiel
 
-Führe die folgenden Befehle mit JDK 25 und Maven 3.9 oder neuer im Projektverzeichnis aus.
+Für einen neuen lokalen Checkout benötigst du Git, JDK 25 und Maven 3.9 oder neuer. Wenn du bereits im Projektverzeichnis dieses Zweigs bist, beginne mit dem Maven-Befehl.
 
 ```sh
-mvn -B verify dependency:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+git clone --branch dev/streaming-baseline https://github.com/carstenartur/afp.git
+cd afp
+mvn -B verify org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
 java -cp "target/classes:$(cat target/classpath.txt)" examples/RenderAfp.java
 ```
 

@@ -9,7 +9,7 @@ Use a JDK 25 installation with the desktop module and Maven 3.9 or later. A grap
 On Windows PowerShell, from the repository root, use the platform classpath separator.
 
 ```powershell
-mvn -B verify dependency:build-classpath "-DincludeScope=runtime" "-Dmdep.outputFile=target/classpath.txt"
+mvn -B verify org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath "-DincludeScope=runtime" "-Dmdep.outputFile=target/classpath.txt"
 $dependencies = (Get-Content -Raw target/classpath.txt).Trim()
 java -cp "target/classes;$dependencies" examples/RenderAfp.java
 ```
