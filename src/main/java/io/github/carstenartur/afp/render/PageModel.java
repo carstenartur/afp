@@ -87,9 +87,20 @@ public record PageModel(double width, double height, List<Mark> marks) {
         }
     }
 
+    /** Optional self-contained vector rendition, always embedded as an isolated image. */
+    public record VectorImage(String svg,int rotation) {
+        public VectorImage {
+            Objects.requireNonNull(svg);
+            if (rotation<0 || rotation>=360 || rotation%90!=0) throw new IllegalArgumentException("Invalid rotation");
+        }
+    }
+
     /** Immutable straight-alpha sRGB pixels, row-major, with point-space placement. */
     public record Image(double x, double y, double width, double height, int pixelWidth,
-                        int pixelHeight, int[] argb) implements Mark {
+                        int pixelHeight, int[] argb, VectorImage vector) implements Mark {
+        public Image(double x,double y,double width,double height,int pixelWidth,int pixelHeight,int[] argb) {
+            this(x,y,width,height,pixelWidth,pixelHeight,argb,null);
+        }
         public Image {
             finite(x,y,width,height);
             if (width <= 0 || height <= 0 || pixelWidth <= 0 || pixelHeight <= 0

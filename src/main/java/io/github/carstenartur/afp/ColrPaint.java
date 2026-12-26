@@ -54,6 +54,7 @@ final class ColrPaint {
     private static final int[] OPERATORS={0,1,6,2,7,3,8,4,9,5,10,11,12,15,16,17,18,19,20,21,22,23,24,14,25,26,27,28};
     private final GlyphCanvas canvas;
     private final Pointer cr;
+    private final ColrVector vector;
     private final HarfBuzzPaint painter;
     private final ArrayList<Callback> callbacks=new ArrayList<>();
     private IOException failure;
@@ -63,6 +64,7 @@ final class ColrPaint {
     ColrPaint(GlyphCanvas canvas,HarfBuzzPaint painter) {
         this.canvas=canvas;
         cr=canvas.cr;
+        vector=new ColrVector(canvas);
         this.painter=painter;
     }
 
@@ -81,7 +83,7 @@ final class ColrPaint {
         return callback;
     }
 
-    void render(Pointer font,int glyph,int palette) throws IOException {
+    String render(Pointer font,int glyph,int palette) throws IOException {
         var f=HB.hb_paint_funcs_create();
         try {
             Plain pop=keep((a,b,u)->run(()->C.cairo_restore(cr)));
@@ -92,12 +94,17 @@ final class ColrPaint {
             HB.hb_paint_funcs_set_pop_transform_func(f,pop,null,null);
             HB.hb_paint_funcs_set_push_clip_rectangle_func(f,keep((a,b,x,y,r,t,u)->run(()->{
                 C.cairo_save(cr);
+                vector.clip(new java.awt.geom.Rectangle2D.Double(x,y,r-x,t-y));
                 C.cairo_rectangle(cr,x,y,r-x,t-y);
                 C.cairo_clip(cr);
             })),null,null);
             HB.hb_paint_funcs_set_push_clip_glyph_func(f,keep((a,b,id,face,u)->run(()->clip(face,id))),null,null);
-            HB.hb_paint_funcs_set_pop_clip_func(f,pop,null,null);
+            HB.hb_paint_funcs_set_pop_clip_func(f,keep((a,b,u)->run(()->{
+                vector.endClip();
+                C.cairo_restore(cr);
+            })),null,null);
             HB.hb_paint_funcs_set_color_func(f,keep((a,b,fg,color,u)->run(()->{
+                vector.solid(color);
                 C.cairo_set_source_rgba(cr,channel(color,8),channel(color,16),channel(color,24),channel(color,0));
                 C.cairo_paint(cr);
             })),null,null);
@@ -105,10 +112,12 @@ final class ColrPaint {
                 if (++groups>32) throw new IOException("COLR group limit exceeded");
                 canvas.budget.reserveRaster(canvas.w,canvas.h);
                 C.cairo_save(cr);
+                vector.group();
                 C.cairo_push_group(cr);
             })),null,null);
             HB.hb_paint_funcs_set_pop_group_func(f,keep((a,b,mode,u)->run(()->{
                 if (--groups<0 || mode<0 || mode>=OPERATORS.length) throw new IOException("Invalid COLR group");
+                vector.endGroup(mode);
                 C.cairo_pop_group_to_source(cr);
                 C.cairo_set_operator(cr,OPERATORS[mode]);
                 C.cairo_paint(cr);
@@ -119,15 +128,19 @@ final class ColrPaint {
                 double length=vx*vx+vy*vy;
                 if (length==0) throw new IOException("Degenerate linear gradient");
                 double skew=(vx*dx+vy*dy)/length;
-                gradient(line,C.cairo_pattern_create_linear(x,y,x+dx-skew*vx,y+dy-skew*vy));
+                double right=x+dx-skew*vx,bottom=y+dy-skew*vy;
+                gradient(line,C.cairo_pattern_create_linear(x,y,right,bottom),"linearGradient",
+                        "x1='"+x+"' y1='"+y+"' x2='"+right+"' y2='"+bottom+"'");
             })),null,null);
             HB.hb_paint_funcs_set_radial_gradient_func(f,keep((a,b,line,x,y,r,x1,y1,r1,u)->run(()->
-                    gradient(line,C.cairo_pattern_create_radial(x,y,r,x1,y1,r1)))),null,null);
+                    gradient(line,C.cairo_pattern_create_radial(x,y,r,x1,y1,r1),"radialGradient",
+                            "fx='"+x+"' fy='"+y+"' fr='"+r+"' cx='"+x1+"' cy='"+y1+"' r='"+r1+"'"))),null,null);
             HB.hb_paint_funcs_set_sweep_gradient_func(f,keep((a,b,line,x,y,start,end,u)->run(()->
                     sweep(line,x,y,start,end))),null,null);
             HB.hb_font_paint_glyph(font,glyph,f,null,palette,0x000000ff);
             if (failure!=null) throw failure;
             if (groups!=0) throw new IOException("Incomplete COLR group");
+            return vector.finish();
         } finally {
             HB.hb_paint_funcs_destroy(f);
             Reference.reachabilityFence(callbacks);
@@ -136,7 +149,9 @@ final class ColrPaint {
 
     private void clip(Pointer font,int id) throws IOException {
         C.cairo_save(cr);
-        var it=painter.clip(font,id).getPathIterator(AffineTransform.getScaleInstance(65536,-65536));
+        var shape=AffineTransform.getScaleInstance(65536,-65536).createTransformedShape(painter.clip(font,id));
+        vector.clip(shape);
+        var it=shape.getPathIterator(null);
         double[] p=new double[6];
         double x=0,y=0;
         for (;!it.isDone();it.next()) {
@@ -155,7 +170,7 @@ final class ColrPaint {
         C.cairo_clip(cr);
     }
 
-    private record Stop(double offset,int color) {}
+    record Stop(double offset,int color) {}
     private Stop[] stops(Pointer line) throws IOException {
         int n=HB.hb_color_line_get_color_stops(line,0,null,null);
         if (n<1 || n>1024 || (actions-=n)<0) throw new IOException("Invalid gradient stop count");
@@ -172,9 +187,11 @@ final class ColrPaint {
 
     private static double channel(int color,int shift) { return ((color>>>shift)&255)/255.0; }
 
-    private void gradient(Pointer line,Pointer pattern) throws IOException {
+    private void gradient(Pointer line,Pointer pattern,String kind,String geometry) throws IOException {
         try {
-            for (var stop:stops(line)) {
+            var stops=stops(line);
+            vector.gradient(kind,geometry,HB.hb_color_line_get_extend(line),stops);
+            for (var stop:stops) {
                 int c=stop.color();
                 C.cairo_pattern_add_color_stop_rgba(pattern,stop.offset(),channel(c,8),channel(c,16),channel(c,24),channel(c,0));
             }
@@ -194,6 +211,7 @@ final class ColrPaint {
         try { inverse=new AffineTransform(matrix).createInverse(); }
         catch (NoninvertibleTransformException e) { throw new IOException("Singular gradient transform",e); }
         canvas.budget.reserveRaster(canvas.w,canvas.h);
+        vector.sweep(x,y,start,end,inverse,stops,extend);
         int[] pixels=new int[canvas.w*canvas.h];
         double[] p=new double[2];
         for (int i=0;i<pixels.length;i++) {
@@ -202,10 +220,7 @@ final class ColrPaint {
             inverse.transform(p,0,p,0,1);
             double angle=Math.atan2(p[1]-y,p[0]-x);
             if (angle<0) angle+=Math.PI*2;
-            double t=end==start?(angle<start?0:1):(angle-start)/(end-start);
-            if (extend==1) t-=Math.floor(t);
-            if (extend==2) t=Math.abs(t-2*Math.floor((t+1)/2));
-            pixels[i]=sample(stops,t);
+            pixels[i]=sweepColor(stops,angle,start,end,extend);
         }
         var image=C.cairo_image_surface_create(0,canvas.w,canvas.h);
         try {
@@ -221,7 +236,10 @@ final class ColrPaint {
         } finally { C.cairo_surface_destroy(image); }
     }
 
-    private static int sample(Stop[] stops,double t) {
+    static int sweepColor(Stop[] stops,double angle,double start,double end,int extend) {
+        double t=end==start?(angle<start?0:1):(angle-start)/(end-start);
+        if (extend==1) t-=Math.floor(t);
+        if (extend==2) t=Math.abs(t-2*Math.floor((t+1)/2));
         int lo=0,hi=stops.length;
         while (lo<hi) {
             int mid=(lo+hi)>>>1;

@@ -38,6 +38,10 @@ public final class SvgRenderer implements PageRenderer {
                             + path.strokeWidth() + "\"/>\n");
                 }
                 case PageModel.Image image -> {
+                    if (image.vector()!=null) {
+                        writeVector(image);
+                        break;
+                    }
                     var bytes = new java.io.ByteArrayOutputStream();
                     if (!javax.imageio.ImageIO.write(RasterImages.toBufferedImage(image), "png", bytes)) {
                         throw new IOException("PNG writer unavailable");
@@ -65,6 +69,17 @@ public final class SvgRenderer implements PageRenderer {
                         + "\" stroke=\"" + color(line.argb()) + "\" stroke-opacity=\""
                         + opacity(line.argb()) + "\"/>\n");
             }
+    }
+
+    private void writeVector(PageModel.Image image) throws IOException {
+        var vector=image.vector();
+        boolean swap=vector.rotation()%180!=0;
+        double w=swap?image.height():image.width(),h=swap?image.width():image.height();
+        double cx=image.x()+image.width()/2,cy=image.y()+image.height()/2;
+        String data=java.util.Base64.getEncoder().encodeToString(vector.svg().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        output.write("<image transform=\"translate("+cx+" "+cy+") rotate("+vector.rotation()+")\" x=\""+(-w/2)
+                +"\" y=\""+(-h/2)+"\" width=\""+w+"\" height=\""+h
+                +"\" preserveAspectRatio=\"none\" href=\"data:image/svg+xml;base64,"+data+"\"/>\n");
     }
 
     private static String matrix(io.github.carstenartur.afp.model.Transform t) {

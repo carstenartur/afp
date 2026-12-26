@@ -63,6 +63,8 @@ final class VerticalMetrics {
     private static int u16(ByteBuffer b,int pos) { return Short.toUnsignedInt(b.getShort(pos)); }
 
     private final byte[] sfnt;
+    private final BitmapStrikes strikes;
+    BitmapStrikes strikes() { return strikes; }
     private final boolean colorLayers;
     boolean colorLayers() { return colorLayers; }
     private final int faceIndex;
@@ -73,10 +75,11 @@ final class VerticalMetrics {
         sfnt=data;
         faceIndex=member;
         colorLayers=tables.containsKey("COLR") || tables.containsKey("SVG ")
-                || tables.containsKey("sbix") || tables.containsKey("CBDT");
+                || tables.containsKey("sbix") || tables.containsKey("CBDT") || tables.containsKey("EBDT");
         if (!tables.containsKey("head") || !tables.containsKey("maxp")) throw new IOException("Missing font header");
         units=u16(tables.get("head"),18);
         glyphs=u16(tables.get("maxp"),4);
+        strikes=new BitmapStrikes(tables,glyphs);
         names=fullNames(tables.get("name"));
         gsub=tables.get("GSUB");
         substitutions=new VerticalSubstitution(gsub);

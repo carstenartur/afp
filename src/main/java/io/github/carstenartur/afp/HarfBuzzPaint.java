@@ -74,6 +74,14 @@ final class HarfBuzzPaint implements AutoCloseable {
         API.hb_draw_funcs_set_close_path_func(funcs,closePath,null,null);
     }
 
+    static Integer paletteColor(Pointer face,int palette,int index) {
+        try (var count=new Memory(4);var color=new Memory(4)) {
+            count.setInt(0,1);
+            API.hb_ot_color_palette_get_colors(face,palette,index,count,color);
+            return count.getInt(0)==1?Integer.reverseBytes(color.getInt(0)):null;
+        }
+    }
+
     static void configure(Pointer font,OpenTypeLanguage options) {
         if (options.variations().isEmpty()) return;
         try (var coords=new Memory(8L*options.variations().size())) {
@@ -110,9 +118,9 @@ final class HarfBuzzPaint implements AutoCloseable {
         } finally { path=old; originX=ox; originY=oy; }
     }
 
-    void append(Pointer font,int glyph,double x,double y,int glyphCount,boolean colorFont) throws IOException {
-        if (colorFont) {
-            var image=ColorGlyph.render(font,glyph,x,y,palette,this,budget);
+    void append(Pointer font,int glyph,double x,double y,int glyphCount,VerticalMetrics metrics) throws IOException {
+        if (metrics.colorLayers()) {
+            var image=ColorGlyph.render(font,glyph,x,y,palette,this,budget,metrics.strikes());
             if (image!=null) {
                 save(0xff000000);
                 layers.add(new Bitmap(image));

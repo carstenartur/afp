@@ -35,14 +35,17 @@ class ColorGlyphTest {
 
     @Test void linearRadialAndSweep() throws IOException {
         var linear=image("gradients",'A');
+        assertTrue(linear.vector().svg().contains("<linearGradient"));
         assertEquals(4.8,linear.width(),0.001);
         assertEquals(-8.4,linear.y(),0.001);
         assertTrue((pixel(linear,.05,.5)&255)<30);
         assertTrue((pixel(linear,.95,.5)&255)>220);
         var radial=image("gradients",'B');
+        assertTrue(radial.vector().svg().contains("<radialGradient"));
         assertTrue((pixel(radial,.5,.5)&255)<30);
         assertTrue((pixel(radial,.5,.05)&255)>220);
         var sweep=image("paint",'A');
+        assertEquals(720,sweep.vector().svg().split("Z' fill=").length-1);
         assertEquals(64,pixel(sweep,.5,.1)&255,10);
         assertEquals(191,pixel(sweep,.5,.9)&255,10);
     }
@@ -50,6 +53,8 @@ class ColorGlyphTest {
     @Test void multiplyOnlyInsideSourceClip() throws IOException {
         var paint=image("paint",'B');
         var linear=image("gradients",'A');
+        assertTrue(paint.vector().svg().contains("mix-blend-mode:multiply"));
+        assertFalse(paint.vector().svg().contains("data:image/png"));
         int outside=pixel(paint,.25,.1),inside=pixel(paint,.25,.5);
         assertEquals(pixel(linear,.25,.1),outside);
         assertEquals(0,(inside>>16)&255);
@@ -75,7 +80,7 @@ class ColorGlyphTest {
         var page=new PageModel(16,12,text.resolvedMarks());
         var out=new StringWriter();
         new SvgRenderer(out).render(page);
-        assertEquals(2,out.toString().split("data:image/png;base64,").length-1);
+        assertEquals(2,out.toString().split(java.util.regex.Pattern.quote("data:image/svg+xml;base64,")).length-1);
         assertFalse(out.toString().contains("glyph1"));
         var target=new BufferedImage(16,12,BufferedImage.TYPE_INT_ARGB);
         var g=target.createGraphics();
@@ -99,8 +104,37 @@ class ColorGlyphTest {
         assertTrue(Arrays.stream(emoji.argb()).anyMatch(p->(p>>>24)==0));
     }
 
+    @Test void encodedAndRawStrikes() throws IOException {
+        for (String name:List.of("jpeg","tiff")) {
+            var a=image(name,'A');
+            assertEquals(4,a.pixelWidth());
+            assertEquals(6,a.pixelHeight());
+            assertEquals(-6,a.y(),.001);
+            for (int shift:List.of(0,8,16,24))
+                assertEquals((0xff326496>>>shift)&255,(pixel(a,.5,.5)>>>shift)&255,name.equals("jpeg")?2:0);
+            var b=image(name,'B');
+            assertArrayEquals(a.argb(),b.argb());
+            assertEquals(1.2,b.x(),.001);
+            assertEquals(-7.2,b.y(),.001);
+        }
+        assertArrayEquals(new int[]{0x80ff8000,0xff0000ff},image("raw",'A').argb());
+    }
+
+    @Test void svgPaletteStylesMaskAndEmbeddedImage() throws IOException {
+        assertEquals(0xffff0000,pixel(image("styled",'A'),.5,.5));
+        assertEquals(0xffff8000,pixel(image("styled",'B'),.5,.5));
+        var library=FontLibrary.load(List.of(Path.of("target/styled.ttf")),DocumentLimits.DEFAULT);
+        var font=new UnicodeFace(List.of(library.single()),12,90,DocumentLimits.DEFAULT.newBudget(),
+                new OpenTypeLanguage(0,0,true,Map.of(),Map.of(),1));
+        var green=assertInstanceOf(PageModel.Image.class,font.resolve('A',null).mask());
+        assertEquals(0xff00ff00,pixel(green,.5,.5));
+        assertEquals(90,green.vector().rotation());
+    }
+
     @Test void rejectExternalSvgAndExcessiveRasters() {
         for (String svg:List.of("<svg><script/></svg>","<svg><use href='https://invalid.example/x'/></svg>",
+                "<svg><style>@import 'a.css'</style></svg>","<svg><image href='data:image/svg+xml;base64,AAAA'/></svg>",
+                "<svg><style>g{mask:url(https://example.org)}</style></svg>","<svg><foreignObject/></svg>",
                 "<!DOCTYPE svg><svg/>","<svg><rect fill='url(file:///x)'/></svg>"))
             assertThrows(IOException.class,()->GlyphInput.validate(svg.getBytes(StandardCharsets.UTF_8)));
         assertThrows(IOException.class,()->GlyphInput.checkSize(50000,50000,DocumentLimits.DEFAULT.newBudget()));
