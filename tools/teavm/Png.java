@@ -2,7 +2,7 @@ import io.github.carstenartur.afp.render.PageModel;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 
-/** RGB PNG for opaque IOCA pixels. Stored DEFLATE blocks avoid a desktop codec dependency. */
+/** RGBA PNG for IOCA pixels and transparent FOCA masks. Stored DEFLATE blocks avoid a desktop codec dependency. */
 final class Png {
     private static void integer(ByteArrayOutputStream out,int n) {
         out.write(n>>>24); out.write(n>>>16); out.write(n>>>8); out.write(n);
@@ -28,13 +28,13 @@ final class Png {
         integer(header,image.pixelWidth());
         integer(header,image.pixelHeight());
         header.write(8);
-        integer(header,0x02000000);
+        integer(header,0x06000000);
         chunk(out,"IHDR",header.toByteArray());
         var stream=new ByteArrayOutputStream();
         stream.write(0x78);
         stream.write(1);
         int[] pixels=image.argb();
-        int a=1,b=0,stride=1+3*image.pixelWidth(),length=stride*image.pixelHeight();
+        int a=1,b=0,stride=1+4*image.pixelWidth(),length=stride*image.pixelHeight();
         for (int i=0;i<length;i++) {
             if (i%65535==0) {
                 int n=Math.min(65535,length-i);
@@ -43,7 +43,7 @@ final class Png {
                 stream.write(~n); stream.write(~n>>>8);
             }
             int col=i%stride-1;
-            int value=col<0?0:(pixels[(i/stride)*image.pixelWidth()+col/3]>>>(16-8*(col%3)))&255;
+            int value=col<0?0:(pixels[(i/stride)*image.pixelWidth()+col/4]>>>(col%4==3?24:16-8*(col%4)))&255;
             stream.write(value);
             a=(a+value)%65521;
             b=(b+a)%65521;

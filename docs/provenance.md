@@ -34,10 +34,11 @@ Advanced color glyphs also use the system [Cairo](https://www.cairographics.org/
 
 ## Browser distribution
 
-The source license stays MIT. The proposed npm tarball includes generated JavaScript with runtime code under additional licenses. Retain the MIT license, [NOTICE](../tools/teavm/npm/NOTICE), [Apache 2.0](../tools/teavm/npm/licenses/Apache-2.0.txt) and [BSD 3-Clause](../tools/teavm/npm/licenses/ANTLR.txt) when redistributing it. The package metadata reflects all three licenses.
+The source license stays MIT. The proposed npm tarball includes generated JavaScript with runtime code under additional licenses. Retain the MIT license, [NOTICE](../tools/teavm/npm/NOTICE), [Apache 2.0](../tools/teavm/npm/licenses/Apache-2.0.txt) [Unicode-3.0](../tools/teavm/npm/licenses/Unicode.txt) and [BSD 3-Clause](../tools/teavm/npm/licenses/ANTLR.txt) when redistributing it. The package metadata reflects all four licenses.
 
 - [TeaVM 0.14.1](https://github.com/konsoletyper/teavm/tree/0.14.1) supplies the runtime and class library. The package reproduces its [upstream notice](https://github.com/konsoletyper/teavm/blob/0.14.1/NOTICE).
 - [ANTLR 4.13.2](https://github.com/antlr/antlr4/blob/4.13.2/LICENSE.txt) supplies the parser runtime. Its license includes the copyright, redistribution conditions and disclaimer.
+- The direction module derives first-strong ranges from Python unicodedata and records the Unicode version in the generated file. The distribution includes the [Unicode license](https://www.unicode.org/license.txt). The decoder uses the browser JPEG implementation. Pillow and FontTools generate local test inputs only.
 - The package contains no input documents, font binaries, specifications, JVM JARs, native libraries or test fixtures. The system browser supplies text shaping. Font data stays local to the open document and is never added to the package.
 
 Review the resolved dependencies and notices again on upgrades. The source copyright notice identifies the project rights claim. It cannot establish authorship, rights assignments or copyright protection for every AI-assisted contribution.

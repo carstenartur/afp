@@ -20,7 +20,7 @@ final class ExternalImageResources {
 
     ExternalImageResources(DocumentBudget budget,FontLibrary library,OpenTypeLanguage language) {
         this.budget=budget;
-        fonts=new InlineFonts(budget);
+        fonts=new InlineFonts(budget,Type1Face::read);
         objects=new DataObjectFonts(budget,library,language);
     }
     boolean active() { return group!=null; }

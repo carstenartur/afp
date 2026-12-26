@@ -13,20 +13,26 @@ Open [the viewer](http://127.0.0.1:8080/) and select a file. The server delivers
 
 | Input | Browser behavior |
 | --- | --- |
-| Embedded single-face TrueType or OpenType | Shared BRS, BOC and MDR parsing. The worker measures with OffscreenCanvas. The browser shapes SVG text with the matching FontFace. |
-| Unicode | UTF-16BE TRN for mapped fonts and horizontal UCT with automatic, LTR or RTL direction. Compatible UCT controls are joined across PTX fields. |
-| Legacy text | Diagnostic IBM500, 10 pt monospace, six-point advance. Original FOCA font metrics are unavailable. |
-| Images | Inline and print-file IOCA resources with row-aligned bilevel, gray or RGB samples. IOB placement uses the same geometry as the JVM. |
+| Embedded TrueType or OpenType | Shared BRS, BOC and MDR parsing. Named TTC/OTC members are relocated in memory and linked families form a fallback list. The worker measures with OffscreenCanvas. The browser shapes SVG text with the matching FontFace. |
+| Unicode | UTF-16BE TRN for mapped fonts and horizontal UCT with automatic, LTR or RTL direction. Compatible UCT controls are joined across PTX fields. Runs retain combining marks and contextual shaping. Paragraph continuation, NFC selection, alternate RTL positions, suppressed advances and orthogonal MDR rotations are supported. |
+| Legacy text | Single-byte FOCA raster fonts use embedded code pages, coded font aliases, original masks and advances. Unmapped text uses IBM500, 10 pt monospace and a six-point advance. |
+| Images | Inline and print-file IOCA resources with row-aligned bilevel, gray or RGB samples, JPEG and MSB-first CCITT Group 3 (1D or mixed) and Group 4 strips. IOB placement uses the same geometry as the JVM. |
 | Navigation | Structural validation at open, semantic rendering on demand. A selected page can still fail after indexing. |
 
-Compressed images, collections, linked fonts, rotated MDR resources, explicit glyph chains, alternate UCT positions and full JVM shaping options are outside this preview. Browser shaping and fallback vary across platforms. The returned SVG depends on the loaded fonts until close. It is not a standalone export.
+FOCA Type 1 outlines, explicit GLC glyph IDs and JVM-specific HarfBuzz feature, variable-axis and palette controls remain outside the preview. Native horizontal shaping does not supply vertical OpenType layout. Browser shaping and fallback vary across platforms. The returned SVG depends on the loaded fonts until close. It is not a standalone export.
 
-Limits are less than 2 GiB per file, four million fields, 100,000 pages, 64 nested groups, 16 MiB per page and 256 KiB of PTX per page. Shared resources allow 64 fonts, 32 million encoded bytes and eight million image pixels. A page allows four million image pixels and 12 million encoded image bytes. Font loading requires a readable OS/2 embedding policy permitting preview. Rights flags are a technical check only. Verify permission to use the document and its fonts.
+Limits are less than 2 GiB per file, four million fields, 100,000 pages, 64 nested groups, 16 MiB per page and 256 KiB of PTX per page. Shared resources allow 64 embedded OpenType faces, 32 million expanded font bytes, 32 million encoded bytes and eight million image pixels. A page allows four million image pixels and 12 million encoded image bytes. Font loading requires a readable OS/2 embedding policy permitting preview. Rights flags are a technical check only. Verify permission to use the document and its fonts.
+
+## Decoder boundaries
+
+JPEG input is checked against the IOCA dimensions before createImageBitmap runs. The worker suspends and resumes the TeaVM codec around this call and queues other requests. FaxDecoder implements the run tables and vertical, horizontal and pass operations from [ITU-T T.4](https://www.itu.int/rec/T-REC-T.4-200307-I/en) and [T.6](https://www.itu.int/rec/T-REC-T.6-198811-I/en). Optional uncompressed fax extensions are rejected.
+
+The first strong Unicode direction is resolved outside directional isolates using the build host's Unicode property data. The browser handles subsequent bidi ordering, substitutions and positioning within each run. Font selection rejects missing and ambiguous collection members, link cycles and unsupported embedding rights. See the [OpenType collection format](https://learn.microsoft.com/en-us/typography/opentype/spec/otff).
 
 ## Test and package
 
-Run `python3 tools/teavm/test_browser.py` with Playwright, Chrome and an installed DejaVu Sans. Set CHROME_BIN for a nonstandard executable. The test compares JVM and browser SVG, validates field errors, exercises direct page selection, decodes PNG pixels and loads Arabic text split across PTX fields. Java preview sources compile with java.base and the JVM reference adds jdk.charsets.
+After the package check below, run `python3 tools/teavm/test_browser.py` with Playwright, Chrome, Pillow, FontTools and installed DejaVu Sans and Serif fonts. Set CHROME_BIN for a nonstandard executable. The test compares JVM and browser SVG, validates field errors, exercises direct page selection, checks compressed image pixels and transparent FOCA masks and compares joined Arabic text split across PTX fields with isolated character advances. Java preview sources compile with java.base and the JVM reference adds jdk.charsets.
 
-Run `python3 tools/teavm/check_pack.py` after building. It executes npm pack locally and checks every member of the resulting archive against the allowlist and build inputs. The [ES module API](../tools/teavm/npm/README.md) includes TypeScript declarations. The sample UI stays outside the package.
+Run `python3 tools/teavm/check_pack.py` after building. It executes npm pack locally and checks every member of the resulting archive against the allowlist and build inputs. The Chrome test uses modules unpacked from this archive in `target/consumer`. The [ES module API](../tools/teavm/npm/README.md) includes TypeScript declarations. The sample UI stays outside the package.
 
 The proposed name is `@carstenhammer/afp` and the initial tag is `alpha`. Before release confirm scope ownership, registry availability, version and provenance. Rebuild from a clean checkout, check the exact archive, review the [notices](provenance.md#browser-distribution) and configure trusted publishing for the intended repository. No workflow publishes credentials or packages.

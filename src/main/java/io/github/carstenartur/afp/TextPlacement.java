@@ -135,7 +135,7 @@ abstract class TextPlacement implements PtocaReader.Listener {
                 ? inline + advance.getAsDouble() : null;
     }
 
-    private void addMark(PageModel.Text mark) {
+    final void addMark(PageModel.Text mark) {
         marks.add(mark);
         if (reverseBaseline) resolved.add(new PageModel.Positioned(mark,
                 io.github.carstenartur.afp.model.GraphicsState.INITIAL.concatenate(glyphTransform(baseline))));

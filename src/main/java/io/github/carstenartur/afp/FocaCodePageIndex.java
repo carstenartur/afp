@@ -1,7 +1,6 @@
 package io.github.carstenartur.afp;
 
 import java.io.IOException;
-import java.nio.charset.Charset;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -33,9 +32,8 @@ public final class FocaCodePageIndex {
         if (body.length == 0 || body.length > 2560 || body.length % 10 != 0)
             throw new IOException("Invalid CPI length");
         var entries = new LinkedHashMap<Integer, Entry>();
-        var charset = Charset.forName("IBM500");
         for (int offset = 0; offset < body.length; offset += 10) {
-            String id = new String(body, offset, 8, charset).stripTrailing();
+            String id = FocaNames.decode(body,offset,8);
             if (id.isBlank() || id.codePoints().anyMatch(Character::isISOControl))
                 throw new IOException("Invalid CPI glyph identifier");
             int flags = Byte.toUnsignedInt(body[offset + 8]);

@@ -2,17 +2,24 @@
 import json
 from pathlib import Path
 import subprocess
+import shutil
 import tarfile
 
 root = Path('target/viewer')
 metadata, = json.loads(subprocess.check_output(
     ['npm', 'pack', '--json', '--ignore-scripts', '--pack-destination', '..'], cwd=root))
-expected = {'package.json', 'index.d.ts', 'index.mjs', 'worker.mjs', 'preview.mjs', 'cp500.mjs',
-            'LICENSE', 'NOTICE', 'README.md', 'licenses/ANTLR.txt', 'licenses/Apache-2.0.txt'}
+expected = {'package.json', 'index.d.ts', 'index.mjs', 'worker.mjs', 'preview.mjs', 'direction.mjs', 'cp500.mjs',
+            'LICENSE', 'NOTICE', 'README.md', 'licenses/Unicode.txt', 'licenses/ANTLR.txt', 'licenses/Apache-2.0.txt'}
 with tarfile.open(Path('target') / metadata['filename']) as archive:
     assert {member.name for member in archive} == {'package/' + path for path in expected}
+    consumer = Path('target/consumer')
+    consumer.mkdir(exist_ok=True)
     for path in expected:
-        source = root if path in {'preview.mjs', 'cp500.mjs'} else Path('tools/teavm/viewer' if path.endswith('.mjs') else 'tools/teavm/npm')
+        source = root if path in {'preview.mjs', 'direction.mjs', 'cp500.mjs'} else Path('tools/teavm/viewer' if path.endswith('.mjs') else 'tools/teavm/npm')
         original = Path('LICENSE') if path == 'LICENSE' else source / path
         assert archive.extractfile('package/' + path).read() == original.read_bytes(), path
+        if path.endswith('.mjs'):
+            (consumer / path).write_bytes(archive.extractfile('package/' + path).read())
+for name in ['index.html', 'viewer.mjs']:
+    shutil.copyfile(root/name, consumer/name)
 print(metadata['id'], metadata['size'], 'bytes', metadata['integrity'])

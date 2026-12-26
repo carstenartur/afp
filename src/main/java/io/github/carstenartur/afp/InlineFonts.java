@@ -14,7 +14,21 @@ final class InlineFonts {
     private ByteArrayOutputStream data;
     private String name;
     private int begin;
-    InlineFonts(DocumentBudget budget) { this.budget=budget; }
+    interface Outline {
+        FocaFace read(InputStream input,FocaCodePageResource page,DocumentBudget budget) throws IOException;
+    }
+    private final Outline outline;
+    InlineFonts(DocumentBudget budget,Outline outline) { this.budget=budget; this.outline=outline; }
+
+    // TeaVM's ByteArrayInputStream does not supply readNBytes on all targets.
+    private static final class Bytes extends ByteArrayInputStream {
+        Bytes(byte[] data) { super(data); }
+        @Override public byte[] readNBytes(int n) {
+            byte[] result=new byte[Math.min(n,available())];
+            read(result,0,result.length);
+            return result;
+        }
+    }
 
     void begin(int type,String resource) throws IOException {
         begin=switch(type) {
@@ -42,7 +56,7 @@ final class InlineFonts {
         byte[] bytes=data.toByteArray();
         data=null;
         if (begin==0xd3a88a) {
-            var in=new ByteArrayInputStream(bytes);
+            var in=new Bytes(bytes);
             StructuredField.read(in);
             if (!Arrays.equals(StructuredField.read(in).body(),new byte[]{25,1}))
                 throw new IOException("Unsupported coded font control");
@@ -52,7 +66,7 @@ final class InlineFonts {
             String pair=FocaRasterFont.name(b,0)+"/"+FocaRasterFont.name(b,8);
             if (aliases.putIfAbsent(name,pair)!=null) throw new IOException("Duplicate coded font");
         } else if (begin==0xd3a887) {
-            var cp=FocaRasterFont.page(new ByteArrayInputStream(bytes));
+            var cp=FocaRasterFont.page(new Bytes(bytes));
             if (pages.putIfAbsent(name,cp)!=null) throw new IOException("Duplicate code page");
         } else if (sets.putIfAbsent(name,bytes)!=null) throw new IOException("Duplicate font resource");
     }
@@ -67,14 +81,14 @@ final class InlineFonts {
         var cp=pages.get(page);
         if (font==null && cp==null && !aliases.containsKey(key)) return null;
         if (font==null || cp==null) throw new UnresolvedFontException(pair);
-        var input=new ByteArrayInputStream(font);
+        var input=new Bytes(font);
         StructuredField.read(input);
         StructuredField.read(input);
         byte[] control=StructuredField.read(input).body();
         FocaFace face;
         if (control.length>1 && control[1]==0x1f)
-            face=Type1Face.read(new ByteArrayInputStream(font),cp.resource(),budget);
-        else face=FocaRasterFont.read(new ByteArrayInputStream(font),cp,budget);
+            face=outline.read(new Bytes(font),cp.resource(),budget);
+        else face=FocaRasterFont.read(new Bytes(font),cp,budget);
         cache.put(pair,face);
         return face;
     }

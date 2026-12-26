@@ -7,7 +7,8 @@ function pageElement(svg, prefix) {
     if (node.localName === 'image' && !node.getAttribute('href')?.startsWith('data:image/png;base64,'))
       throw new Error('Expected inline PNG')
     const family = node.getAttribute('font-family')
-    if (family?.startsWith('AFPEmbedded')) node.setAttribute('font-family', prefix + family)
+    if (node.localName === 'text') node.style.whiteSpace = 'pre'
+    if (family?.startsWith('AFPEmbedded')) node.setAttribute('font-family', family.split(',').map(name => prefix + name).join(','))
   }
   return document.importNode(root, true)
 }

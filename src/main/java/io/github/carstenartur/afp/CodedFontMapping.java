@@ -30,6 +30,10 @@ public final class CodedFontMapping {
     }
 
     public static Map<Integer,Reference> readReferences(byte[] body, Charset names) throws IOException {
+        return parse(body,java.util.Objects.requireNonNull(names));
+    }
+
+    static Map<Integer,Reference> parse(byte[] body,Charset names) throws IOException {
         var result = new LinkedHashMap<Integer,Reference>();
         int offset=0;
         while (offset<body.length) {
@@ -46,7 +50,7 @@ public final class CodedFontMapping {
                 switch (u(body,p+1)) {
                     case 2 -> {
                         if (n!=12 || u(body,p+3)!=0) throw new IOException("Unsupported font name format");
-                        String value=new String(body,p+4,8,names).stripTrailing();
+                        String value=names==null?FocaNames.decode(body,p+4,8):new String(body,p+4,8,names).stripTrailing();
                         if (value.isBlank()) throw new IOException("Empty font name");
                         switch (u(body,p+2)) {
                             case 0x84, 0x8e -> {
