@@ -2,9 +2,10 @@ package io.github.carstenartur.afp;
 
 import io.github.carstenartur.afp.model.DocumentBudget;
 import java.io.IOException;
+import io.github.carstenartur.afp.model.Transform;
 import java.util.*;
 
-/** Print-file scope. Retain text overlays until their fonts have been indexed. */
+/** Print-file scope. Retain overlays until their fonts have been indexed. */
 final class FormResources {
     private final Map<String,List<StructuredField>> overlays=new HashMap<>();
     private final Set<String> media=new HashSet<>();
@@ -101,27 +102,52 @@ final class FormResources {
         return null;
     }
 
+    record Inclusion(List<StructuredField> fields, Transform placement) {}
+
+    private static int offset(byte[] data, int p) throws IOException {
+        int value = (data[p] << 16) | FontTriplets.u16(data, p + 1);
+        if (value < -32768 || value > 32767 || value == -1)
+            throw new IOException("Invalid overlay origin");
+        return value;
+    }
+
     final class Page {
-        private final Map<Integer,String> mapped=new HashMap<>();
-        private int remaining=262144;
+        private final Map<Integer,String> mapped = new HashMap<>();
+        private int remaining = 262144;
 
         void map(byte[] b) throws IOException {
-            if (b.length!=18 || b[5]==0 || b[5]==-1 || FontTriplets.u16(b,0)!=18 || b[2]!=4 || b[3]!=0x24 || b[4]!=2
-                    || b[6]!=12 || b[7]!=2 || b[8]!=(byte)0x84 || b[9]!=0)
-                throw new IOException("Unsupported overlay mapping");
-            String name=key(b,10);
-            if (!overlays.containsKey(name) || mapped.putIfAbsent(b[5]&255,name)!=null)
-                throw new IOException("Unknown or duplicate overlay mapping");
+            if (b.length == 0 || b.length % 18 != 0 || b.length > 254 * 18)
+                throw new IOException("Invalid overlay mapping length");
+            for (int p = 0; p < b.length; p += 18) {
+                if (FontTriplets.u16(b, p) != 18) throw new IOException("Unsupported overlay group");
+                int local = b[p+2] == 4 ? p+2 : p+14;
+                int fqn = local == p+2 ? p+6 : p+2;
+                if (b[local] != 4 || b[local+1] != 0x24 || b[local+2] != 2
+                        || b[local+3] == 0 || b[local+3] == -1 || b[fqn] != 12
+                        || b[fqn+1] != 2 || b[fqn+2] != (byte)0x84 || b[fqn+3] != 0)
+                    throw new IOException("Unsupported overlay mapping");
+                String name = key(b, fqn+4);
+                if (!overlays.containsKey(name) || mapped.putIfAbsent(b[local+3]&255, name) != null)
+                    throw new IOException("Unknown or duplicate overlay mapping");
+            }
         }
 
-        List<StructuredField> include(byte[] b) throws IOException {
-            String name=key(b,0);
-            if (b.length!=14 || !mapped.containsValue(name)) throw new IOException("Unmapped overlay");
-            for (int i=8;i<14;i++) if (b[i]!=0) throw new IOException("Unsupported overlay offset");
-            var fields=overlays.get(name);
-            for (var field:fields) if ((remaining-=field.encodedLength())<0)
+        Inclusion include(byte[] b, PageGeometry page) throws IOException {
+            String name = key(b, 0);
+            if ((b.length != 14 && b.length != 16) || !mapped.containsValue(name))
+                throw new IOException("Unmapped overlay or unsupported include");
+            int orientation = b.length == 14 ? 0 : FontTriplets.u16(b, 14);
+            if (orientation % 0x2d00 != 0 || orientation > 0x8700)
+                throw new IOException("Invalid overlay orientation");
+            double x = offset(b, 8) * page.inlineScale();
+            double y = offset(b, 11) * page.baselineScale();
+            var placement = new Transform(1, 0, 0, 1, x, y);
+            if (orientation != 0)
+                placement = placement.compose(Transform.rotation(90 * (orientation / 0x2d00), 0, 0));
+            var fields = overlays.get(name);
+            for (var field : fields) if ((remaining -= field.encodedLength()) < 0)
                 throw new IOException("Overlay expansion limit");
-            return fields;
+            return new Inclusion(fields, placement);
         }
     }
 }

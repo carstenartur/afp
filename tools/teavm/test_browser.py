@@ -21,6 +21,20 @@ def page(title):
             + field('d3a99b') + field('d3a9af'))
 
 
+def rotated_overlay():
+    name = 'FORM0001'.encode('cp500')
+    rule = bytes.fromhex('2bd304c7000a04d3001407e40064000a00')
+    return (field('d3a8c6', name) + field('d3a8ce', name + bytes.fromhex('00000a21fc00000000000000'))
+            + field('d3a8df', name) + field('d3a8c9')
+            + field('d3a6af', bytes.fromhex('00000bb80bb8000700000900000000'))
+            + field('d3b19b', bytes.fromhex('00000bb80bb80007000009000000')) + field('d3a9c9')
+            + field('d3a89b') + field('d3ee9b', rule) + field('d3a99b') + field('d3a9df', name)
+            + field('d3a9ce', name) + field('d3a9c6', name) + field('d3a8a8') + field('d3a8af')
+            + field('d3a8c9') + field('d3abd8', bytes.fromhex('0012042402010c028400') + name)
+            + field('d3a6af', bytes.fromhex('0000096012c0000700000900000000')) + field('d3a9c9')
+            + field('d3afd8', name + bytes.fromhex('0000640000c82d00')) + field('d3a9af') + field('d3a9a8'))
+
+
 def illustrated():
     data = bytes.fromhex('70009101ff94090002d002d000020001950203019601189b080001000000080808fe920006ff00000000ff93007100')
     image = field('d3a8fb') + field('d3eefb', data[:8]) + field('d3eefb', data[8:]) + field('d3a9fb')
@@ -367,6 +381,13 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
         tab.locator('#previous').click()
         expect(tab.locator('output')).to_have_text('Page 1000 of 1001')
 
+        load(rotated_overlay(), 'Page 1 of 1')
+        expect(tab.locator('svg g[transform] line')).to_have_count(1)
+        assert tab.locator('svg g[transform] line').evaluate('''line => {
+            const point = new DOMPoint(line.x1.baseVal.value, line.y1.baseVal.value)
+            const p = point.matrixTransform(line.parentNode.transform.baseVal.consolidate().matrix)
+            return Math.abs(p.x - 24) < .001 && Math.abs(p.y - 32.4) < .001
+        }''')
         load(illustrated(), 'Page 1 of 1')
         expect(tab.locator('image')).to_have_count(2)
         assert tab.evaluate("""async () => {

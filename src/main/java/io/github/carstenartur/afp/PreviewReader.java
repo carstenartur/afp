@@ -6,7 +6,6 @@ import io.github.carstenartur.afp.render.PageRenderer;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.HashMap;
 import java.nio.ByteBuffer;
@@ -32,19 +31,14 @@ public record PreviewReader(String codePage, double size, double advance) implem
     /** Explicit document profile. Unpaired fonts retain their native fixed width. */
     public interface Options {
         default int doubleBytePartner(int localId) { return 0; }
+        default void relocated(PageModel.Positioned original, PageModel.Positioned placed) {}
         default void label(PageModel.Positioned mark,String unicode) {}
     }
 
     public void read(InputStream input,PageRenderer receiver,PreviewIndex index,Options options) throws IOException {
         var listener=new AfpListener() {
-            private final MatrixBarcode barcode=new MatrixBarcode();
-            private FormResources.Page overlays;
-            private PageEnvironment environment=new PageEnvironment();
-            private final List<PageModel.Mark> marks=new ArrayList<>();
+            private PageInterpreter<Bindings> page;
             private PreviewText text;
-            private HashMap<Integer,PreviewIndex.Font> selected=new HashMap<>();
-            private HashMap<Integer,FocaFace> raster=new HashMap<>();
-            private ImageObjectReader image;
             private DocumentBudget budget;
             private PtxStream stream;
             private int depth,fields,controls;
@@ -54,46 +48,21 @@ public record PreviewReader(String codePage, double size, double advance) implem
             }
             @Override public void endPageGroup() { depth--; }
             @Override public void beginPage() {
-                if (index!=null) overlays=index.forms.new Page();
-                environment.beginPage();
-                marks.clear();
                 controls=0;
-                selected.clear();
-                raster.clear();
                 budget=new DocumentBudget(4_000_000,12_000_000);
+                page = new PageInterpreter<>(index == null ? null : index.forms, budget,
+                        Bindings::new, () -> index == null ? PreviewIndex.image(budget,null) : index.image(budget),
+                        options::relocated);
             }
             @Override public void field(StructuredField field) {
                 try {
                     if (++fields>250000) throw new IOException("Preview field limit");
                     if (field.flags()!=0) throw new IOException("Unsupported field flags in preview");
-                    if (barcode.accept(field,marks,budget)) return;
+                    if (page != null && page.accept(field, this::field)) return;
                     switch (field.identifier()) {
-                        case 0xd3abd8 -> {
-                            if (index==null) throw new IOException("Missing overlay index");
-                            overlays.map(field.body());
-                        }
-                        case 0xd3afd8 -> {
-                            if (index==null || !environment.ready()) throw new IOException("Missing overlay context");
-                            var outer=environment;
-                            var fonts=selected;
-                            var strikes=raster;
-                            environment=new PageEnvironment();
-                            environment.beginPage();
-                            selected=new HashMap<>();
-                            raster=new HashMap<>();
-                            for (var item:overlays.include(field.body())) field(item);
-                            environment.endPage();
-                            environment=outer;
-                            selected=fonts;
-                            raster=strikes;
-                        }
-                        case 0xd3a8c9 -> environment.beginEnvironment();
-                        case 0xd3a6af -> environment.descriptor(field);
-                        case 0xd3b19b -> environment.textDescriptor(field.body());
-                        case 0xd3a9c9 -> environment.endEnvironment();
                         case 0xd3a89b -> {
-                            if (!environment.ready()) throw new IOException("Missing preview page geometry");
-                            text=new PreviewText(environment.textGeometry(),index,selected,raster,budget,options);
+                            if (!page.environment.ready()) throw new IOException("Missing preview page geometry");
+                            text=new PreviewText(page.environment.textGeometry(),index,page.fonts.selected,page.fonts.raster,budget,options);
                             stream=new PtxStream(text);
                         }
                         case 0xd3ee9b -> {
@@ -105,28 +74,21 @@ public record PreviewReader(String codePage, double size, double advance) implem
                         case 0xd3a99b -> {
                             stream.finish();
                             text.checkShift();
-                            marks.addAll(text.resolvedMarks());
+                            page.marks.addAll(text.resolvedMarks());
                             stream=null;
                             text=null;
                         }
                         case 0xd3ab8a -> {
-                            if (index!=null) index.mapRaster(field.body(),raster,selected);
+                            if (index!=null) index.mapRaster(field.body(),page.fonts.raster,page.fonts.selected);
                         }
                         case 0xd3abc3 -> {
                             if (index==null) throw new IOException("Missing resource index");
-                            index.map(field.body(),selected);
-                            for (int id:raster.keySet()) if (selected.containsKey(id)) throw new IOException("Duplicate font ID");
+                            index.map(field.body(),page.fonts.selected);
+                            for (int id:page.fonts.raster.keySet()) if (page.fonts.selected.containsKey(id)) throw new IOException("Duplicate font ID");
                         }
-                        case 0xd3a8fb -> image=index==null?PreviewIndex.image(budget,null):index.image(budget);
-                        case 0xd3a9fb -> {
-                            marks.add(image.finish());
-                            image=null;
-                        }
-                        case 0xd3a8c7,0xd3a6c3,0xd3acc3,0xd3a66b,0xd3ac6b,0xd3abfb,0xd3a6fb,0xd3a9c7,0xd3eefb ->
-                            image.field(field);
                         case 0xd3afc3 -> {
-                            if (index==null || !environment.ready()) throw new IOException("Missing image context");
-                            marks.add(index.include(field.body(),environment.geometry(),budget));
+                            if (index==null || !page.environment.ready()) throw new IOException("Missing image context");
+                            page.marks.add(index.include(field.body(),page.environment.geometry(),budget));
                         }
                         case 0xd3a8a8,0xd3a9a8,0xd3a8ad,0xd3a9ad,0xd3a8af,0xd3a9af -> { }
                         default -> throw new IOException("Unsupported preview field "+Integer.toHexString(field.identifier()));
@@ -134,15 +96,19 @@ public record PreviewReader(String codePage, double size, double advance) implem
                 } catch (IOException e) { throw new UncheckedIOException(e); }
             }
             @Override public void endPage() {
-                var geometry=environment.geometry();
-                environment.endPage();
-                try { receiver.render(new PageModel(geometry.width(),geometry.height(),marks)); }
+                try { receiver.render(page.finish()); }
                 catch (IOException e) { throw new UncheckedIOException(e); }
+                page = null;
             }
         };
         var parser=new AfpParser();
         if (index==null) parser.parse(input,listener);
         else parser.parsePage(input,listener);
+    }
+
+    private static final class Bindings {
+        final HashMap<Integer,PreviewIndex.Font> selected = new HashMap<>();
+        final HashMap<Integer,FocaFace> raster = new HashMap<>();
     }
 
     private final class PreviewText extends TextPlacement {

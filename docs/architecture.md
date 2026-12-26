@@ -33,13 +33,28 @@ The neutral model carries geometry, paint and positioned marks. A renderer consu
 
 ## Form resources and barcodes
 
-Both readers use the same MO:DCA grammar and FormResources. The scanner
-counts original bytes before normalizing envelopes, preserving browser seek
-offsets. A named text overlay stores fields, not glyphs. This permits later
-font definitions in the resource group. Each inclusion replays a bounded
-sequence with a fresh environment and font mapping table. The enclosing
-page retains its own units, mappings and display list. The profile allows
-one overlay mapping per MPO field, zero-offset IPO and default page placement.
+AfpPageReader and the indexed PreviewReader share PageInterpreter for
+page lifecycle, geometry, IOCA field dispatch, barcode decoding and overlay
+replay. Each adapter supplies font bindings and an image decoder. Font
+resolution, text shaping, image resource lookup and input indexing still
+depend on the adapter. The browser scanner counts source bytes before
+normalizing envelopes so page offsets remain valid.
+
+FormResources retains named overlay fields until use, allowing later font
+definitions. Each inclusion replays a bounded sequence with fresh bindings
+and restores the enclosing environment even on failure. The supported
+overlay body combines presentation text, inline images, image references
+and Data Matrix objects. The page budget covers repeated expansion.
+
+The supported MPO groups consist of an eight-byte resource name (FQN
+type 84) and a page overlay local ID in either order. Up to 254 such groups
+fit a mapping field. IPO references the name. Signed offsets use the
+including page's X and Y units and exclude the retired value −1. Rotation
+is clockwise about the overlay origin in multiples of 90 degrees. Outer
+placement applies to the marks and their clip paths. IPO triplets and
+printer exception reporting for marks outside the sheet remain unsupported.
+See MO:DCA Reference AFPC-0004-10, figure 29 and pages 222–223 and 294–295.
+
 Medium maps are checked by name. Physical finishing, copy selection and
 duplex scheduling are outside logical page rendering.
 

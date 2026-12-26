@@ -204,6 +204,10 @@ public class Preview {
         var labels=new java.util.IdentityHashMap<PageModel.Positioned,String>();
         var options=new PreviewReader.Options() {
             @Override public int doubleBytePartner(int id) { return partners.get(id); }
+            @Override public void relocated(PageModel.Positioned original, PageModel.Positioned placed) {
+                String label = labels.remove(original);
+                if (label != null) labels.put(placed, label);
+            }
             @Override public void label(PageModel.Positioned mark,String unicode) {
                 // XML 1.0 cannot carry every Unicode scalar. Keep such mappings in the resource only.
                 if (unicode.chars().noneMatch(c->c<32 && c!=9 && c!=10 && c!=13 || c==65534 || c==65535))

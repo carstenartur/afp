@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import io.github.carstenartur.afp.render.DocumentReader;
-import io.github.carstenartur.afp.render.PageModel;
 import io.github.carstenartur.afp.render.PageRenderer;
 
 /** Strict initial semantic subset with optional externally configured text metrics. */
@@ -128,41 +127,26 @@ public final class AfpPageReader implements DocumentReader {
                 private final io.github.carstenartur.afp.model.DocumentBudget budget = limits.newBudget();
                 private final ExternalImageResources resources = new ExternalImageResources(budget,library,language);
                 private final FormResources forms=new FormResources(budget);
-                private FormResources.Page overlays;
-                private final MatrixBarcode barcode=new MatrixBarcode();
-                private PageEnvironment page = new PageEnvironment();
+                private PageInterpreter<PageFontResources> page;
                 private TextObjectReader text;
-                private final java.util.ArrayList<PageModel.Mark> marks = new java.util.ArrayList<>();
-                private PageFontResources pageFonts;
-                private ImageObjectReader image;
+
+                private PageFontResources bindings() {
+                    var fonts = new PageFontResources(localFonts,namedFonts,rasterFonts,budget);
+                    fonts.inline(resources.fonts);
+                    return fonts;
+                }
+
                 @Override public void beginPage() {
-                    overlays=forms.new Page();
-                    page.beginPage(); image = null; pageFonts = new PageFontResources(localFonts,namedFonts,rasterFonts,budget); pageFonts.inline(resources.fonts); marks.clear(); text = null;
+                    page = new PageInterpreter<>(forms, budget, this::bindings,
+                            () -> new ImageObjectReader(budget,new IocaImageReader(16_000_000,true)),
+                            (old, placed) -> {});
                 }
                 @Override public void field(StructuredField field) {
                     if (field.flags() != 0) fail("Unsupported structured field flags");
                     try {
                         field=forms.route(field);
                         if (field==null) return;
-                        if (!resources.active() && barcode.accept(field,marks,budget)) return;
-                        if (field.identifier()==0xd3abd8) {
-                            overlays.map(field.body());
-                            return;
-                        }
-                        if (field.identifier()==0xd3afd8) {
-                            if (!page.ready()) throw new IOException("Missing page environment");
-                            var outer=page;
-                            var fonts=pageFonts;
-                            page=new PageEnvironment();
-                            page.beginPage();
-                            pageFonts=new PageFontResources(localFonts,namedFonts,rasterFonts,budget);
-                            pageFonts.inline(resources.fonts);
-                            for (var item:overlays.include(field.body())) field(item);
-                            page.endPage();
-                            page=outer;
-                            pageFonts=fonts;
-                            return;
-                        }
+                        if (page != null && page.accept(field, this::field)) return;
                     } catch (IOException e) { throw new UncheckedIOException(e); }
                     if (resources.active() || field.identifier()==0xd3a8c6) {
                         try { resources.field(field); }
@@ -171,55 +155,25 @@ public final class AfpPageReader implements DocumentReader {
                     }
                     switch (field.identifier()) {
                         case 0xd3a8a8, 0xd3a9a8, 0xd3a8ad, 0xd3a9ad, 0xd3a8af, 0xd3a9af, 0xd3eeee -> { }
-                        case 0xd3a8c9 -> {
-                            page.beginEnvironment();
-                        }
-                        case 0xd3a9c9 -> {
-                            page.endEnvironment();
-                        }
-                        case 0xd3a6af -> {
-                            try { page.descriptor(field); }
-                            catch (IOException e) { throw new UncheckedIOException(e); }
-                        }
-                        case 0xd3b19b -> {
-                            try { page.textDescriptor(field.body()); }
-                            catch (IOException e) { throw new UncheckedIOException(e); }
-                        }
                         case 0xd3abc3 -> {
-                            if (!page.inEnvironment()) fail("MDR outside environment group");
-                            try { pageFonts.mapObjects(field.body(),resources.objects); }
+                            if (!page.environment.inEnvironment()) fail("MDR outside environment group");
+                            try { page.fonts.mapObjects(field.body(),resources.objects); }
                             catch (IOException e) { throw new UncheckedIOException(e); }
                         }
                         case 0xd3ab8a -> {
-                            if (!page.inEnvironment()) fail("Font mapping outside environment group");
+                            if (!page.environment.inEnvironment()) fail("Font mapping outside environment group");
                             try {
-                                pageFonts.map(field.body());
-                            } catch (IOException e) { throw new UncheckedIOException(e); }
-                        }
-                        case 0xd3a8fb -> {
-                            if (!page.ready() || text != null || image != null)
-                                fail("Unexpected image object");
-                            image = new ImageObjectReader(budget,new IocaImageReader(16_000_000,true));
-                        }
-                        case 0xd3a8c7, 0xd3a6c3, 0xd3acc3, 0xd3a66b, 0xd3ac6b, 0xd3abfb, 0xd3a6fb, 0xd3a9c7, 0xd3eefb, 0xd3a9fb -> {
-                            if (image == null) fail("Field outside image object");
-                            try {
-                                if (field.identifier() == 0xd3a9fb) {
-                                    marks.add(image.finish());
-                                    image = null;
-                                } else {
-                                    image.field(field);
-                                }
+                                page.fonts.map(field.body());
                             } catch (IOException e) { throw new UncheckedIOException(e); }
                         }
                         case 0xd3afc3 -> {
-                            if(!page.ready() || text!=null || image!=null) fail("Unexpected image include");
-                            try { marks.add(resources.include(ImageInclude.read(field.body(),page.geometry()))); }
+                            if(!page.environment.ready() || text!=null) fail("Unexpected image include");
+                            try { page.marks.add(resources.include(ImageInclude.read(field.body(),page.environment.geometry()))); }
                             catch(IOException e) { throw new UncheckedIOException(e); }
                         }
                         case 0xd3a89b -> {
-                            if (!page.ready() || text != null || image != null) fail("Unsupported presentation text object");
-                            text = new TextObjectReader(font,page.textGeometry(),pageFonts);
+                            if (!page.environment.ready() || text != null) fail("Unsupported presentation text object");
+                            text = new TextObjectReader(font,page.environment.textGeometry(),page.fonts);
                         }
                         case 0xd3ee9b -> {
                             if (text == null) fail("Unexpected presentation text data");
@@ -228,7 +182,7 @@ public final class AfpPageReader implements DocumentReader {
                         }
                         case 0xd3a99b -> {
                             if (text == null) fail("Unexpected end presentation text");
-                            try { text.finish(marks); }
+                            try { text.finish(page.marks); }
                             catch (IOException e) { throw new UncheckedIOException(e); }
                             text = null;
                         }
@@ -236,11 +190,10 @@ public final class AfpPageReader implements DocumentReader {
                     }
                 }
                 @Override public void endPage() {
-                    if (!page.ready() || text != null || image != null) fail("Missing page geometry or unclosed environment");
-                    try { receiver.render(new PageModel(page.geometry().width(),page.geometry().height(),marks)); } catch (IOException e) { throw new UncheckedIOException(e); }
-                    page.endPage();
-                    marks.clear();
-                    pageFonts = null;
+                    if (text != null) fail("Unclosed page object");
+                    try { receiver.render(page.finish()); }
+                    catch (IOException e) { throw new UncheckedIOException(e); }
+                    page = null;
                 }
             });
         } catch (UncheckedIOException e) { throw e.getCause(); }

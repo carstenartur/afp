@@ -19,17 +19,22 @@ public record PageModel(double width, double height, List<Mark> marks) {
         var rotation=Transform.rotation(degrees,pivotX,pivotY);
         var result=new java.util.ArrayList<Mark>(marks.size());
         for (var mark:marks) {
-            var state=GraphicsState.INITIAL;
-            if (mark instanceof Positioned positioned) {
-                state=positioned.state();
-                mark=positioned.mark();
-            }
-            var clips=state.clips().stream().map(clip->new GraphicsState.Clip(
-                    clip.segments(),rotation.compose(clip.transform()))).toList();
-            result.add(new Positioned(mark,new GraphicsState(rotation.compose(state.transform()),
-                    clips,state.fillArgb(),state.strokeArgb(),state.strokeWidth())));
+            result.add(position(mark, rotation));
         }
         return new PageModel(width,height,result);
+    }
+
+    /** Apply an outer placement to a mark and all of its existing clipping paths. */
+    public static Positioned position(Mark mark, Transform placement) {
+        var state=GraphicsState.INITIAL;
+        if (mark instanceof Positioned positioned) {
+            state=positioned.state();
+            mark=positioned.mark();
+        }
+        var clips=state.clips().stream().map(clip->new GraphicsState.Clip(
+                clip.segments(),placement.compose(clip.transform()))).toList();
+        return new Positioned(mark,new GraphicsState(placement.compose(state.transform()),
+                clips,state.fillArgb(),state.strokeArgb(),state.strokeWidth()));
     }
 
     /** Initial display-list subset. More mark types require explicit backend support. */

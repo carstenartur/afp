@@ -24,5 +24,5 @@ codePageFields : CPC CPI+ EOF ;
 codePageResource : codePage EOF ;
 
 formMap : BFM BDG PGP MDD EDG (BMM PGP MDD MCC MMC EMM)+ EFM ;
-overlay : BMO BAG MDR+ PGD PTD EAG text+ EMO ;
+overlay : BMO BAG (MDR | MCF)* PGD PTD EAG (text | image | IOB | barcode)+ EMO ;
 barcode : BBC BOG OBD OBP MBC BDD EOG BDA EBC ;
