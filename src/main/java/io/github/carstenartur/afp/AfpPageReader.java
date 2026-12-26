@@ -127,6 +127,13 @@ public final class AfpPageReader implements DocumentReader {
 
     /** Resolve explicit resource files before scanning the document. */
     public void read(InputStream input, PageRenderer receiver, AfpResourceLibrary external) throws IOException {
+        read(input,receiver,external,0);
+    }
+
+    /** Fallback normal GOCA line width in points. Zero selects one GPS unit. */
+    public void read(InputStream input, PageRenderer receiver, AfpResourceLibrary external,
+                     double gocaNormalWidthPt) throws IOException {
+        GocaReader.checkWidth(gocaNormalWidthPt);
         try {
             var listener = new AfpListener() {
                 private final io.github.carstenartur.afp.model.DocumentBudget budget = limits.newBudget();
@@ -142,7 +149,7 @@ public final class AfpPageReader implements DocumentReader {
                 }
 
                 @Override public void beginPage() {
-                    page = new PageInterpreter<>(forms, budget, this::bindings,
+                    page = new PageInterpreter<>(forms, budget, gocaNormalWidthPt, this::bindings,
                             () -> new ImageObjectReader(budget,new IocaImageReader(16_000_000,true)),
                             (old, placed) -> {});
                 }

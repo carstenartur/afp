@@ -287,8 +287,11 @@ fixtures=src/test/resources/interoperability
 java -cp "$FOP_CP" org.apache.fop.cli.Main -c "$fixtures/fop-color.xconf" \
   -fo "$fixtures/fop-goca.fo" -afp target/graphics.afp
 java -cp "$FOP_CP" org.apache.fop.cli.Main -fo "$fixtures/fop-goca.fo" -pdf target/graphics.pdf
+java -cp "$FOP_CP" org.apache.fop.cli.Main -c "$fixtures/fop-color.xconf" \
+  -fo "$fixtures/fop-lines.fo" -afp target/lines.afp
+java -cp "$FOP_CP" org.apache.fop.cli.Main -fo "$fixtures/fop-lines.fo" -pdf target/lines.pdf
 PYTHONPATH="$READAFP/src" python3 tools/teavm/check_external_graphics.py \
-  "$READAFP/testdata" target/graphics "$REF/org.afplib.samples/testdata"
+  "$READAFP/testdata" target/graphics "$REF/org.afplib.samples/testdata" target/lines
 ```
 
 Local results on Java 25 and Chromium, 26 December 2026
@@ -314,3 +317,30 @@ Local results on Java 25 and Chromium, 26 December 2026
   2 pt. The AFP order specifies a multiplier of five. Our one-unit normal
   width at 240 units/in gives 1.5 pt. These are geometry checks, with no
   claim of pixel equality or printer certification.
+
+With the FOP 2.11 default correction factor of 2.5 (AFPPaintingState and
+AFPGraphics2D), 0.4 pt per multiplier unit recovers the PDF's 2 pt stroke.
+The second FO adds a rounded rectangle and two polylines. In both readers,
+widths agree with PDF at 1.5, 3 and 2 pt and maximum bounds differences
+are 0.15, 0.25 and 0.25 pt respectively. FOP converts the PDF patterns
+[9, 9] and [1, 3] to GOCA types 1 and 2. The check expects [0, 6] and
+[6, 6] pt from AFPC-0008-03 p. 30. Pattern equality with PDF would be
+incorrect for those AFP orders. The PDF is a parallel export, not a
+rasterization of the AFP stream.
+
+### Local SVG timing diagnostic
+
+Use the pinned readAFP checkout above and the same two single-page inputs.
+
+```sh
+set -- "$READAFP/testdata/goca_arc_sample.afp" "$READAFP/testdata/goca_sample.afp"
+java -Xmx256m -cp "$AFP_CP" tools/GocaTiming.java "$@"
+PYTHONPATH="$READAFP/src" python3 tools/goca_timing.py "$@"
+```
+
+Both probes read bytes once and time parsing through SVG string generation.
+Each process warms up for five batches, then reports the median of nine
+200-page batches. Three local runs on 26 December 2026 gave 79–84 µs/page
+on Java 25 and 215–233 µs/page on readAFP. These inputs are tiny, the SVGs
+differ, and the measurements exclude startup, disk access, browser work and
+rasterization. They cannot establish production throughput.

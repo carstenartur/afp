@@ -33,6 +33,10 @@
     <p>Select resource files before opening the document. They apply to the next file only.</p>
     <label>Resource groups, overlays or page segments <input type="file" multiple id="resources"></label>
   </details>
+  <details>
+    <summary>GOCA line width</summary>
+    <label>Normal width in points (blank for one graphics unit, 0.4 for Apache FOP) <input id="gocaWidth" inputmode="decimal"></label>
+  </details>
   <input type="file" id="document" accept=".afp" aria-label="Open AFP file">
   <button id="cancel" disabled>Close</button>
   <form hidden><button type="button" id="previous">Previous</button> <label>Page <input type="number" min="1" value="1" required></label> <button>Go</button> <button type="button" id="next">Next</button></form>

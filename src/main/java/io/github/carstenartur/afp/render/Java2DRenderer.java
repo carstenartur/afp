@@ -35,7 +35,21 @@ public final class Java2DRenderer implements PageRenderer {
                         }
                         if (path.strokeArgb() != null) {
                             graphics.setColor(new Color(path.strokeArgb(), true));
-                            graphics.setStroke(new BasicStroke((float) path.strokeWidth(), BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 4));
+                            var style = path.stroke();
+                            int cap = switch (style.cap()) {
+                                case BUTT -> BasicStroke.CAP_BUTT;
+                                case ROUND -> BasicStroke.CAP_ROUND;
+                                case SQUARE -> BasicStroke.CAP_SQUARE;
+                            };
+                            int join = switch (style.join()) {
+                                case MITER -> BasicStroke.JOIN_MITER;
+                                case ROUND -> BasicStroke.JOIN_ROUND;
+                                case BEVEL -> BasicStroke.JOIN_BEVEL;
+                            };
+                            float[] dash = style.dash().isEmpty() ? null : new float[style.dash().size()];
+                            if (dash != null)
+                                for (int i=0;i<dash.length;i++) dash[i]=style.dash().get(i).floatValue();
+                            graphics.setStroke(new BasicStroke((float)path.strokeWidth(),cap,join,4,dash,0));
                             graphics.draw(shape);
                         }
                     }

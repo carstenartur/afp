@@ -17,6 +17,7 @@ final class PageInterpreter<F> {
     private final Supplier<ImageObjectReader> newImage;
     private ImageObjectReader image;
     private GocaReader graphics;
+    private final double normalWidth;
     private final FormResources.Page overlays;
     private final MatrixBarcode barcode = new MatrixBarcode();
     private final DocumentBudget budget;
@@ -24,9 +25,10 @@ final class PageInterpreter<F> {
     PageEnvironment environment = new PageEnvironment();
     F fonts;
 
-    PageInterpreter(FormResources forms, DocumentBudget budget, Supplier<F> newFonts,
+    PageInterpreter(FormResources forms, DocumentBudget budget, double normalWidth, Supplier<F> newFonts,
                     Supplier<ImageObjectReader> newImage,
                     BiConsumer<PageModel.Positioned,PageModel.Positioned> relocated) {
+        this.normalWidth = normalWidth;
         this.newFonts = newFonts;
         this.newImage = newImage;
         this.budget = budget;
@@ -58,7 +60,7 @@ final class PageInterpreter<F> {
         switch (field.identifier()) {
             case 0xd3a8bb -> {
                 if (!environment.ready()) throw new IOException("Missing graphics context");
-                graphics = new GocaReader(budget);
+                graphics = new GocaReader(budget,normalWidth);
                 graphics.field(field);
             }
             case 0xd3b15f -> {

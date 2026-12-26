@@ -72,13 +72,35 @@ public record PageModel(double width, double height, List<Mark> marks) {
         public Cubic { finite(cx1,cy1,cx2,cy2,x,y); }
     }
     public record Close() implements Segment {}
+    public enum Cap { BUTT, SQUARE, ROUND }
+    public enum Join { MITER, BEVEL, ROUND }
+    /** Dash lengths in points. Zero-length dots use the selected line cap. */
+    public record Stroke(Cap cap, Join join, List<Double> dash) {
+        public static final Stroke DEFAULT = new Stroke(Cap.BUTT, Join.MITER, List.of());
+        public Stroke {
+            Objects.requireNonNull(cap);
+            Objects.requireNonNull(join);
+            dash = List.copyOf(dash);
+            boolean positive = false;
+            for (double value : dash) {
+                if (!Double.isFinite(value) || value < 0) throw new IllegalArgumentException("Invalid dash");
+                positive |= value > 0;
+            }
+            if (!dash.isEmpty() && !positive) throw new IllegalArgumentException("Empty dash cycle");
+        }
+    }
+
     /** Null paint omits fill or stroke. The default winding rule is nonzero. */
     public record Path(List<Segment> segments, Integer fillArgb, Integer strokeArgb, double strokeWidth,
-                       boolean evenOdd) implements Mark {
+                       boolean evenOdd, Stroke stroke) implements Mark {
+        public Path(List<Segment> segments,Integer fill,Integer ink,double width,boolean evenOdd) {
+            this(segments,fill,ink,width,evenOdd,Stroke.DEFAULT);
+        }
         public Path(List<Segment> segments, Integer fillArgb, Integer strokeArgb, double strokeWidth) {
             this(segments,fillArgb,strokeArgb,strokeWidth,false);
         }
         public Path {
+            Objects.requireNonNull(stroke);
             segments = List.copyOf(segments);
             if (segments.isEmpty() || !(segments.getFirst() instanceof Move)) {
                 throw new IllegalArgumentException("Path must start with move");

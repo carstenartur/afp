@@ -198,7 +198,7 @@ Supply complete MO:DCA resource groups, named resource envelopes, standalone ove
 | TrueType and OpenType | Embedded or supplied fonts, collections, direct links, vertical metrics, selected Java GSUB features and optional HarfBuzz UCT shaping, variable axes and COLR/CPAL layers | Font-specific features vary. See [details](foca-resource-architecture.md) |
 | Images | Selected IOCA objects and image resources | Unsupported compression and placement can fail |
 | Page segments | Inline and external BPS/EPS, optional MPS, signed IPS offsets on pages and overlays | Zero object offsets, no IPS triplets or IOB page segments |
-| GOCA | Clipped vector lines, square boxes, areas, cubic Béziers, ellipses and arcs | Absolute 1:1 windows, selected colors and orders. No GOCA text, patterns or gradients |
+| GOCA | Clipped absolute and relative lines, dash patterns, joins, caps, fillets, square boxes, areas, cubic Béziers, ellipses and arcs | Absolute 1:1 windows, selected colors and orders. No GOCA text, patterned fills or gradients |
 | Output | SVG, Java2D and page inspection | Glyph outlines and raster masks are not selectable text. No PDF writer |
 
 ## Troubleshooting
@@ -212,3 +212,13 @@ Supply complete MO:DCA resource groups, named resource envelopes, standalone ove
 | Empty or clipped output | Verify coordinates, viewport and page count. Test the synthetic sample first. |
 
 The default per-read budget covers 100 million raster pixels and 64 million encoded bytes. Additional limits apply to outlines, chains and shaping. These bounds do not cap JVM heap or CPU time. Isolate processing of unknown files. See [security guidance](../SECURITY.md).
+
+### GOCA device width
+
+For Apache FOP's default 2.5 line width correction, use
+`reader.read(input, renderer, library, 0.4)` with an AfpPageReader and
+an AfpResourceLibrary (EMPTY if unused). The fourth argument supplies a
+fallback in points. A positive normal width in the descriptor wins.
+The existing three-argument overload uses one graphics unit. Choose the
+profile from the producer settings. AFP line multipliers alone do not
+identify a producer.

@@ -90,10 +90,13 @@ function pageElement(svg, prefix, variationSettings, palette) {
 }
 
 /** Index a Blob without uploading it. Keep the handle alive while displaying its pages. */
-export function openAfp(file, {signal, resources = [], variations = {}, palette = 0, mixedFonts = []} = {}) {
+export function openAfp(file, {signal, resources = [], gocaNormalWidthPt = 0, variations = {}, palette = 0, mixedFonts = []} = {}) {
   if (!Array.isArray(resources) || resources.length > 64 || resources.some(r => !(r instanceof Blob))
       || resources.reduce((size,r) => size + r.size, 0) > 32000000)
     return Promise.reject(new TypeError('Expected at most 64 local AFP resource files totaling 32 MB'))
+  if (!Number.isFinite(gocaNormalWidthPt) || gocaNormalWidthPt < 0 ||
+      (gocaNormalWidthPt > 0 && gocaNormalWidthPt < 0.05) || gocaNormalWidthPt > 3276.75)
+    return Promise.reject(new TypeError('Invalid GOCA normal width'))
   const partners = new Uint8Array(256)
   const valid = id => Number.isInteger(id) && id>0 && id<=253
   if (!Array.isArray(mixedFonts) || mixedFonts.length>253) return Promise.reject(new TypeError('Invalid mixed fonts'))
@@ -188,7 +191,7 @@ export function openAfp(file, {signal, resources = [], variations = {}, palette 
           return new Promise((resolvePage, rejectPage) => {
             const id = ++serial
             pending.set(id, {resolve:resolvePage, reject:rejectPage})
-            worker.postMessage({id, number, partners, portable})
+            worker.postMessage({id, number, partners, portable, gocaNormalWidthPt})
           })
         }
         resolve({

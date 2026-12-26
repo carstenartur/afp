@@ -30,12 +30,15 @@ public record PreviewReader(String codePage, double size, double advance) implem
 
     /** Explicit document profile. Unpaired fonts retain their native fixed width. */
     public interface Options {
+        default double gocaNormalWidthPt() { return 0; }
         default int doubleBytePartner(int localId) { return 0; }
         default void relocated(PageModel.Positioned original, PageModel.Positioned placed) {}
         default void label(PageModel.Positioned mark,String unicode) {}
     }
 
     public void read(InputStream input,PageRenderer receiver,PreviewIndex index,Options options) throws IOException {
+        double normalWidth=options.gocaNormalWidthPt();
+        GocaReader.checkWidth(normalWidth);
         var listener=new AfpListener() {
             private PageInterpreter<Bindings> page;
             private PreviewText text;
@@ -50,7 +53,7 @@ public record PreviewReader(String codePage, double size, double advance) implem
             @Override public void beginPage() {
                 controls=0;
                 budget=new DocumentBudget(4_000_000,12_000_000);
-                page = new PageInterpreter<>(index == null ? null : index.forms, budget,
+                page = new PageInterpreter<>(index == null ? null : index.forms, budget, normalWidth,
                         Bindings::new, () -> index == null ? PreviewIndex.image(budget,null) : index.image(budget),
                         options::relocated);
             }

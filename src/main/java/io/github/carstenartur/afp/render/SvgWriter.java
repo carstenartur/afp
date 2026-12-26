@@ -36,6 +36,32 @@ public final class SvgWriter implements PageRenderer {
         output.write("</svg>\n");
     }
 
+    private static String strokeAttributes(PageModel.Path path) {
+        var style = path.stroke();
+        if (path.strokeArgb()==null || style.equals(PageModel.Stroke.DEFAULT)) return "";
+        String cap = switch (style.cap()) {
+            case BUTT -> "butt";
+            case SQUARE -> "square";
+            case ROUND -> "round";
+        };
+        String join = switch (style.join()) {
+            case MITER -> "miter";
+            case BEVEL -> "bevel";
+            case ROUND -> "round";
+        };
+        var attrs = new StringBuilder(" stroke-linecap=\"").append(cap)
+                .append("\" stroke-linejoin=\"").append(join).append('"');
+        if (!style.dash().isEmpty()) {
+            attrs.append(" stroke-dasharray=\"");
+            for (int i=0;i<style.dash().size();i++) {
+                if (i>0) attrs.append(' ');
+                attrs.append(style.dash().get(i));
+            }
+            attrs.append('"');
+        }
+        return attrs.toString();
+    }
+
     private void writeMark(PageModel.Mark mark) throws IOException {
             switch (mark) {
                 case PageModel.Text text -> output.write("<text x=\"" + text.x()
@@ -48,7 +74,7 @@ public final class SvgWriter implements PageRenderer {
                     var d = pathData(path.segments());
                     output.write("<path d=\"" + d + "\"" + (path.evenOdd() ? " fill-rule=\"evenodd\"" : "") + paint("fill", path.fillArgb())
                             + paint("stroke", path.strokeArgb()) + " stroke-width=\""
-                            + path.strokeWidth() + "\"/>\n");
+                            + path.strokeWidth() + "\"" + strokeAttributes(path) + "/>\n");
                 }
                 case PageModel.Image image -> {
                     if (image.vector()!=null) {

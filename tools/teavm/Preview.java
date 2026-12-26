@@ -68,9 +68,9 @@ public class Preview {
             catch (Exception e) { callback.done(message(e),null); }
         }).start();
     }
-    @JSExport public static void renderPage(int number,String codePage,Uint8Array partners,Reply callback) {
+    @JSExport public static void renderPage(int number,String codePage,Uint8Array partners,double normalWidth,Reply callback) {
         new Thread(()->{
-            try { callback.done(null,render(number,codePage,partners)); }
+            try { callback.done(null,render(number,codePage,partners,normalWidth)); }
             catch (Exception e) { callback.done(message(e),null); }
         }).start();
     }
@@ -205,13 +205,14 @@ public class Preview {
         return marks;
     }
 
-    private static String render(int number,String codePage,Uint8Array partners) throws IOException {
+    private static String render(int number,String codePage,Uint8Array partners,double normalWidth) throws IOException {
         if (index==null || number<1 || number>index.count()) throw new IOException("Unknown page");
         var range=index.page(number-1);
         var input=new Window((start,length)->file.read(range.start()+start,Math.min(length,range.length()-start)));
         var writer=new StringWriter();
         var labels=new java.util.IdentityHashMap<PageModel.Positioned,String>();
         var options=new PreviewReader.Options() {
+            @Override public double gocaNormalWidthPt() { return normalWidth; }
             @Override public int doubleBytePartner(int id) { return partners.get(id); }
             @Override public void relocated(PageModel.Positioned original, PageModel.Positioned placed) {
                 String label = labels.remove(original);

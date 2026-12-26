@@ -49,3 +49,9 @@ try {
 ```
 
 The worker reads up to 64 local Blobs totaling 32 MB. Each must contain complete resource groups, named AFP resources, overlays or page segments. The document and resources are indexed separately. The worker never fetches a resource by name. GOCA paths retain their vector geometry and use page-specific clipping identifiers.
+
+For AFP generated with Apache FOP's default line width correction of 2.5,
+use `openAfp(file, {gocaNormalWidthPt: 0.4})` or enter 0.4 under GOCA line
+width before opening the document. Zero or omission selects one graphics
+unit. Positive fallback values range from 0.05 to 3276.75 points. An explicit
+positive normal line width in the graphics descriptor takes precedence.

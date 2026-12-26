@@ -20,10 +20,14 @@ class ResourceLibraryTest {
     }
 
     private static byte[] graphic(String orders,int system) throws IOException {
+        return graphic(orders,system,"");
+    }
+
+    private static byte[] graphic(String orders,int system,String prefix) throws IOException {
         String data="700cf0f0f0f10000"+"%04x".formatted(orders.length()/2)+"00000000"+orders;
         return stream("d3a8bb","d3a8c7","d3a66b034301084b000009600960094c02000064000064",
                 "d3ac6b011700000000000000002d000000000000000000002d000"+system,
-                "d3a6bbf612400000000960096000000000006400000064","d3a9c7",
+                "d3a6bb"+prefix+"f612400000000960096000000000006400000064","d3a9c7",
                 "d3eebb"+data.substring(0,32),"d3eebb"+data.substring(32),"d3a9bb");
     }
 
@@ -123,6 +127,65 @@ class ResourceLibraryTest {
                 var library=AfpResourceLibrary.read(new ByteArrayInputStream(segment(invalid)));
                 assertThrows(IOException.class,()->render(document(true),library,browser),invalid);
             }
+        }
+    }
+
+    @Test void contiguousLinesKeepDashPhaseAndSignedDeltas() throws IOException {
+        var library=AfpResourceLibrary.read(new ByteArrayInputStream(segment("1a021b0118021902"+LINE+"a102ff02")));
+        var page=render(document(false),library,false);
+        assertEquals(page,render(document(false),library,true));
+        assertEquals(2,page.marks().size());
+        var path=(PageModel.Path)((PageModel.Positioned)page.marks().getFirst()).mark();
+        assertEquals(new PageModel.To(29.7,-.6),path.segments().getLast());
+        assertEquals(PageModel.Cap.SQUARE,path.stroke().cap());
+        assertEquals(PageModel.Join.BEVEL,path.stroke().join());
+        assertEquals(1.8,path.stroke().dash().getFirst(),1e-10);
+    }
+
+    @Test void explicitWidthOverridesProfileOnlyWithinObject() throws IOException {
+        var out=new ByteArrayOutputStream();
+        out.write(stream("d3a85f"+NAME));
+        out.write(graphic("1902"+LINE,0,"21061180008f000a"));
+        out.write(graphic("1808"+LINE+"1807a102ff02",1));
+        out.write(stream("d3a95f"+NAME));
+        var library=AfpResourceLibrary.read(new ByteArrayInputStream(out.toByteArray()));
+        var pages=new ArrayList<PageModel>();
+        new AfpPageReader().read(new ByteArrayInputStream(document(false)),pages::add,library,.4);
+        var marks=pages.getFirst().marks();
+        assertEquals(2,marks.size());
+        var first=(PageModel.Path)((PageModel.Positioned)marks.getFirst()).mark();
+        var last=(PageModel.Path)((PageModel.Positioned)marks.getLast()).mark();
+        assertEquals(1,first.strokeWidth());
+        assertEquals(.4,last.strokeWidth());
+        assertEquals(new PageModel.Move(30,0),last.segments().getFirst());
+    }
+
+    @Test void customDashesScaleWithWidthAndReachJava2D() throws IOException {
+        var orders="200401800200190a1a01210400000032810400640032";
+        var library=AfpResourceLibrary.read(new ByteArrayInputStream(segment(orders)));
+        var page=render(document(false),library,false);
+        assertEquals(page,render(document(false),library,true));
+        var path=(PageModel.Path)((PageModel.Positioned)page.marks().getFirst()).mark();
+        assertEquals(List.of(4.5,6.0),path.stroke().dash());
+        var image=new java.awt.image.BufferedImage(100,120,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        var graphics=image.createGraphics();
+        try {
+            new io.github.carstenartur.afp.render.Java2DRenderer(graphics).render(page);
+        } finally {
+            graphics.dispose();
+        }
+        assertEquals(0xff000000,image.getRGB(38,87));
+        assertEquals(0,image.getRGB(43,87));
+        assertEquals(0xff000000,image.getRGB(48,87));
+    }
+
+    @Test void rejectInvalidLineOrdersAndProfiles() throws IOException {
+        for (double width : new double[]{Double.NaN,-1,.01,3277,Double.POSITIVE_INFINITY})
+            assertThrows(IllegalArgumentException.class,()->GocaReader.checkWidth(width));
+        for (String invalid : List.of("20020000","1809","1a04","1b04","a10100","85020000")) {
+            var library=AfpResourceLibrary.read(new ByteArrayInputStream(segment(LINE+invalid)));
+            for (boolean web : List.of(false,true))
+                assertThrows(IOException.class,()->render(document(false),library,web));
         }
     }
 }

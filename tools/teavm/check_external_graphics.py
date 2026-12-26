@@ -35,16 +35,16 @@ def field(tag, data=b''):
     return b'Z' + (8+len(data)).to_bytes(2,'big') + bytes.fromhex(tag) + bytes(3) + data
 
 
-def check(page, files, negative=False):
-    result = subprocess.run(['java','-cp',os.environ['AFP_CP'],'tools/ResourcePreview.java',*files],
+def check(page, files, negative=False, width=0):
+    result = subprocess.run(['java',f'-Dafp.gocaWidth={width}','-cp',os.environ['AFP_CP'],'tools/ResourcePreview.java',*files],
                             capture_output=True, text=True, timeout=30)
     page.set_content('<input type=file multiple><main></main>')
     page.locator('input').set_input_files(files)
-    browser = page.evaluate("""async () => {
+    browser = page.evaluate("""async width => {
         const [file,...resources]=document.querySelector('input').files
         let handle
         try {
-            handle=await (await import('/index.mjs')).openAfp(file,{resources})
+            handle=await (await import('/index.mjs')).openAfp(file,{resources,gocaNormalWidthPt:width})
             if (handle.pageCount!==1) throw Error('Expected one page')
             const svg=await handle.page(1)
             document.querySelector('main').append(svg)
@@ -53,7 +53,7 @@ def check(page, files, negative=False):
             return svg.outerHTML
         } catch(e) {return String(e)}
         finally {handle?.close()}
-    }""")
+    }""",width)
     if negative:
         assert result.returncode and all('Page segment name mismatch' in s for s in (result.stderr,browser))
         return
@@ -182,24 +182,32 @@ def run(page, directory, doc):
             assert re.sub(prefix,'',inline_web)==re.sub(prefix,'',external_web)
             print(name,'external form, overlay and font group matches inline SVG in both readers')
 
-    if len(sys.argv)>2:
+    for arg in (2,4):
+        if len(sys.argv)<=arg:
+            continue
         import fitz
-        base=Path(sys.argv[2])
-        result_svg,preview_svg=check(page,[base.with_suffix('.afp')])
-        java,browser=[geometry(page,svg) for svg in (result_svg,preview_svg)]
-        assert java==browser and len(java)==5
+        base=Path(sys.argv[arg])
+        pair=check(page,[base.with_suffix('.afp')],width=.4)
+        java,browser=[geometry(page,svg) for svg in pair]
+        assert java==browser and len(java)==3
         with fitz.open(base.with_suffix('.pdf')) as pdf:
             drawings=pdf[0].get_drawings()
         assert len(drawings)==3
-        for group,reference in zip(([java[0]],java[1:4],[java[4]]),drawings):
+        for i,(row,reference) in enumerate(zip(java,drawings)):
             expected='#%02x%02x%02x'%tuple(round(255*c) for c in (reference['fill'] or reference['color']))
-            assert all(expected in row[:2] for row in group)
-            bounds=[fn(row[i] for row in group) for i,fn in enumerate((min,min,max,max),2)]
-            delta=max(abs(x-y) for x,y in zip(bounds,reference['rect']))
+            assert expected in row[:2]
+            delta=max(abs(x-y) for x,y in zip(row[2:],reference['rect']))
             print(expected,'FOP PDF max bound delta',round(delta,4),'pt')
             assert delta < .5
-        print('PDF stroke width',drawings[1]['width'],'pt, AFP',
-              ET.fromstring(result_svg).find('.//{*}path[@stroke="#cc2222"]').get('stroke-width'),'pt')
+            if reference['color'] is not None:
+                for svg in pair:
+                    path=ET.fromstring(svg).find(f'.//{{*}}path[@stroke="{expected}"]')
+                    assert math.isclose(float(path.get('stroke-width')),reference['width'],abs_tol=.001)
+                    assert path.get('stroke-linecap')==path.get('stroke-linejoin')=='round'
+                    if arg==4:
+                        # FOP maps arbitrary source patterns to discrete GOCA line types.
+                        assert list(map(float,path.get('stroke-dasharray','').split()))==[[],[0,6],[6,6]][i]
+                print('matched PDF stroke width',reference['width'],'pt')
 
 
 if __name__=='__main__':

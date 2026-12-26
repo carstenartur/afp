@@ -20,7 +20,8 @@ public class ResourcePreview {
         }
         try (var input = Files.newInputStream(Path.of(args[0]));
              var writer = new OutputStreamWriter(System.out, StandardCharsets.UTF_8)) {
-            reader.read(input, new SvgRenderer(writer), library);
+            reader.read(input, new SvgRenderer(writer), library,
+                    Double.parseDouble(System.getProperty("afp.gocaWidth","0")));
         }
     }
 }

@@ -85,7 +85,14 @@ See MO:DCA Reference AFPC-0004-10, figure 30 and pages 224, 296 and 302–304.
 GocaReader implements a bounded subset of AFP GOCA Reference AFPC-0008-03.
 It joins fragmented GADs, reads 16-bit GPS coordinates, flips the Y axis and
 clips at the object window. GSAP maps circular arcs to ellipses. Cubic pieces
-span at most 45 degrees. The normal stroke width is one GPS unit. Fill rules
+span at most 45 degrees for arcs. Fillets use one affine cubic approximation
+per quarter-ellipse, tangent at intermediate midpoints. Adjacent line,
+relative line, fillet and Bézier orders at current position share one path
+so joins and dash phase survive order boundaries. The standard line types,
+custom 8.8 dash pairs, caps and joins flow through PageModel.Stroke.
+An invisible line advances the cursor. SCD set 0x11 selects normal width
+in 1/1440 inch. Without a positive value the device profile applies,
+defaulting to one GPS unit for compatibility. Fill rules
 carry through PageModel to Java2D and SVG. Supported orders include current
 position, RGB, black-only CMYK, integral and fractional widths, line strings,
 square boxes, simple filled areas, cubic Bézier curves, full and partial arcs.

@@ -6,4 +6,4 @@ export interface AfpPreview {
   printSvg(number: number): Promise<string>
   close(): void
 }
-export function openAfp(file: Blob, options?: {signal?: AbortSignal, resources?: ReadonlyArray<Blob>, variations?: Record<string, number>, palette?: number, mixedFonts?: ReadonlyArray<{singleByte: number, doubleByte: number}>}): Promise<AfpPreview>
+export function openAfp(file: Blob, options?: {signal?: AbortSignal, gocaNormalWidthPt?: number, resources?: ReadonlyArray<Blob>, variations?: Record<string, number>, palette?: number, mixedFonts?: ReadonlyArray<{singleByte: number, doubleByte: number}>}): Promise<AfpPreview>
