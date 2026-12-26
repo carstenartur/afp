@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.Map;
 
-/** Single-page local corpus probe. The arc sample has labels without font resources. */
+/** Local corpus probe. The arc sample has labels without font resources. */
 public class ResourcePreview {
     public static void main(String[] args) throws IOException {
         var reader = new AfpPageReader(new FontResource("Monospaced",Charset.forName("IBM500"),10,Map.of()));
@@ -20,7 +20,7 @@ public class ResourcePreview {
         }
         try (var input = Files.newInputStream(Path.of(args[0]));
              var writer = new OutputStreamWriter(System.out, StandardCharsets.UTF_8)) {
-            reader.read(input, new SvgRenderer(writer), library,
+            reader.read(input, page -> new SvgRenderer(writer).render(page), library,
                     Double.parseDouble(System.getProperty("afp.gocaWidth","0")));
         }
     }

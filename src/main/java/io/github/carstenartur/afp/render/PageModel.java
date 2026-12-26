@@ -90,9 +90,31 @@ public record PageModel(double width, double height, List<Mark> marks) {
         }
     }
 
+    /** Non-solid fills in local path coordinates. */
+    public sealed interface Fill permits Image,Gradient {}
+    public enum Spread { PAD, REPEAT, REFLECT }
+    public record Stop(double offset,int argb) {}
+    public record Gradient(boolean radial,Transform transform,Spread spread,List<Stop> stops) implements Fill {
+        public Gradient {
+            Objects.requireNonNull(transform);
+            Objects.requireNonNull(spread);
+            stops=List.copyOf(stops);
+            if (stops.size()<2 || stops.getFirst().offset()!=0 || stops.getLast().offset()!=1)
+                throw new IllegalArgumentException("Invalid gradient endpoints");
+            float last=-1;
+            for (var stop : stops) {
+                if (!((float)stop.offset()>last)) throw new IllegalArgumentException("Invalid gradient stop");
+                last=(float)stop.offset();
+            }
+        }
+    }
+
     /** Null paint omits fill or stroke. The default winding rule is nonzero. */
     public record Path(List<Segment> segments, Integer fillArgb, Integer strokeArgb, double strokeWidth,
-                       boolean evenOdd, Stroke stroke) implements Mark {
+                       boolean evenOdd, Stroke stroke, Fill fillStyle) implements Mark {
+        public Path(List<Segment> segments,Integer fill,Integer ink,double width,boolean evenOdd,Stroke stroke) {
+            this(segments,fill,ink,width,evenOdd,stroke,null);
+        }
         public Path(List<Segment> segments,Integer fill,Integer ink,double width,boolean evenOdd) {
             this(segments,fill,ink,width,evenOdd,Stroke.DEFAULT);
         }
@@ -101,6 +123,8 @@ public record PageModel(double width, double height, List<Mark> marks) {
         }
         public Path {
             Objects.requireNonNull(stroke);
+            if (fillStyle!=null && (fillArgb==null || fillStyle instanceof Image tile && tile.vector()!=null))
+                throw new IllegalArgumentException("Invalid path tile");
             segments = List.copyOf(segments);
             if (segments.isEmpty() || !(segments.getFirst() instanceof Move)) {
                 throw new IllegalArgumentException("Path must start with move");
@@ -131,7 +155,7 @@ public record PageModel(double width, double height, List<Mark> marks) {
 
     /** Immutable straight-alpha sRGB pixels, row-major, with point-space placement. */
     public record Image(double x, double y, double width, double height, int pixelWidth,
-                        int pixelHeight, int[] argb, VectorImage vector) implements Mark {
+                        int pixelHeight, int[] argb, VectorImage vector) implements Mark, Fill {
         public Image(double x,double y,double width,double height,int pixelWidth,int pixelHeight,int[] argb) {
             this(x,y,width,height,pixelWidth,pixelHeight,argb,null);
         }

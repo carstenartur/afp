@@ -14,7 +14,7 @@ public final class SvgWriter implements PageRenderer {
     private final Writer output;
     private final java.util.function.Function<PageModel.Positioned,String> labels;
     private boolean written;
-    private int clipId;
+    private int clipId,patternId;
 
     public SvgWriter(Writer output, PngEncoder png) {
         this(output,png,mark->"");
@@ -62,6 +62,35 @@ public final class SvgWriter implements PageRenderer {
         return attrs.toString();
     }
 
+    private String fill(PageModel.Path path) throws IOException {
+        if (path.fillStyle() instanceof PageModel.Gradient g) {
+            String id="tile"+(++patternId);
+            String element=g.radial() ? "radialGradient" : "linearGradient";
+            String coords=g.radial() ? " cx='0' cy='0' r='1'" : " x1='0' y1='0' x2='1' y2='0'";
+            String spread=switch (g.spread()) {
+                case PAD -> "pad";
+                case REFLECT -> "reflect";
+                case REPEAT -> "repeat";
+            };
+            output.write("<defs><"+element+" id='"+id+"' gradientUnits='userSpaceOnUse'"+coords+
+                    " spreadMethod='"+spread+"' gradientTransform='"+matrix(g.transform())+"'>");
+            for (var stop : g.stops())
+                output.write("<stop offset='"+stop.offset()+"' stop-color='"+color(stop.argb())+"'/>");
+            output.write("</"+element+"></defs>");
+            return " fill='url(#"+id+")'";
+        }
+        var tile=(PageModel.Image)path.fillStyle();
+        if (tile==null) return paint("fill",path.fillArgb());
+        String id="tile"+(++patternId);
+        output.write("<defs><pattern id=\""+id+"\" patternUnits=\"userSpaceOnUse\" x=\""+tile.x()
+                +"\" y=\""+tile.y()+"\" width=\""+tile.width()+"\" height=\""+tile.height()
+                +"\" viewBox=\"0 0 "+tile.pixelWidth()+" "+tile.pixelHeight()+"\" preserveAspectRatio=\"none\">"
+                +"<image width=\""+tile.pixelWidth()+"\" height=\""+tile.pixelHeight()
+                +"\" image-rendering=\"pixelated\" href=\"data:image/png;base64,"
+                +java.util.Base64.getEncoder().encodeToString(png.encode(tile))+"\"/></pattern></defs>");
+        return " fill=\"url(#"+id+")\"";
+    }
+
     private void writeMark(PageModel.Mark mark) throws IOException {
             switch (mark) {
                 case PageModel.Text text -> output.write("<text x=\"" + text.x()
@@ -72,7 +101,7 @@ public final class SvgWriter implements PageRenderer {
                         + escape(text.value()) + "</text>\n");
                 case PageModel.Path path -> {
                     var d = pathData(path.segments());
-                    output.write("<path d=\"" + d + "\"" + (path.evenOdd() ? " fill-rule=\"evenodd\"" : "") + paint("fill", path.fillArgb())
+                    output.write("<path d=\"" + d + "\"" + (path.evenOdd() ? " fill-rule=\"evenodd\"" : "") + fill(path)
                             + paint("stroke", path.strokeArgb()) + " stroke-width=\""
                             + path.strokeWidth() + "\"" + strokeAttributes(path) + "/>\n");
                 }

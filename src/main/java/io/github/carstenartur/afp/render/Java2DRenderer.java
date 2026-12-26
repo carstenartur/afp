@@ -30,7 +30,13 @@ public final class Java2DRenderer implements PageRenderer {
                         var shape = shape(path.segments());
                         if (path.evenOdd()) shape.setWindingRule(java.awt.geom.Path2D.WIND_EVEN_ODD);
                         if (path.fillArgb() != null) {
-                            graphics.setColor(new Color(path.fillArgb(), true));
+                            switch (path.fillStyle()) {
+                                case null -> graphics.setColor(new Color(path.fillArgb(), true));
+                                case PageModel.Gradient g -> graphics.setPaint(gradient(g));
+                                case PageModel.Image tile -> graphics.setPaint(new java.awt.TexturePaint(
+                                        RasterImages.toBufferedImage(tile),new java.awt.geom.Rectangle2D.Double(
+                                                tile.x(),tile.y(),tile.width(),tile.height())));
+                            }
                             graphics.fill(shape);
                         }
                         if (path.strokeArgb() != null) {
@@ -80,6 +86,26 @@ public final class Java2DRenderer implements PageRenderer {
             graphics.dispose();
         }
     }
+    private static java.awt.Paint gradient(PageModel.Gradient g) {
+        float[] offsets=new float[g.stops().size()];
+        Color[] colors=new Color[offsets.length];
+        for (int i=0;i<offsets.length;i++) {
+            offsets[i]=(float)g.stops().get(i).offset();
+            colors[i]=new Color(g.stops().get(i).argb(),true);
+        }
+        var cycle=switch (g.spread()) {
+            case PAD -> java.awt.MultipleGradientPaint.CycleMethod.NO_CYCLE;
+            case REPEAT -> java.awt.MultipleGradientPaint.CycleMethod.REPEAT;
+            case REFLECT -> java.awt.MultipleGradientPaint.CycleMethod.REFLECT;
+        };
+        var space=java.awt.MultipleGradientPaint.ColorSpaceType.SRGB;
+        var origin=new java.awt.geom.Point2D.Double();
+        var tx=affine(g.transform());
+        return g.radial() ? new java.awt.RadialGradientPaint(origin,1,origin,offsets,colors,cycle,space,tx)
+                : new java.awt.LinearGradientPaint(origin,new java.awt.geom.Point2D.Double(1,0),
+                        offsets,colors,cycle,space,tx);
+    }
+
     private static java.awt.geom.AffineTransform affine(io.github.carstenartur.afp.model.Transform t) {
         return new java.awt.geom.AffineTransform(t.a(), t.b(), t.c(), t.d(), t.e(), t.f());
     }

@@ -149,7 +149,12 @@ public final class AfpPageReader implements DocumentReader {
                 }
 
                 @Override public void beginPage() {
-                    page = new PageInterpreter<>(forms, budget, gocaNormalWidthPt, this::bindings,
+                    page = new PageInterpreter<>(forms, budget, gocaNormalWidthPt, (id,data,start,length)->{
+                        var face=id==0 ? font : page.fonts.snapshot().get(id);
+                        if (face==null) throw new IOException("Missing GOCA font "+id);
+                        String text=face.charset().newDecoder().decode(java.nio.ByteBuffer.wrap(data,start,length)).toString();
+                        return new GocaText.Run(text,face.family(),face.size(),face.size()*.6);
+                    }, this::bindings,
                             () -> new ImageObjectReader(budget,new IocaImageReader(16_000_000,true)),
                             (old, placed) -> {});
                 }

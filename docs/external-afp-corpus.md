@@ -344,3 +344,66 @@ Each process warms up for five batches, then reports the median of nine
 on Java 25 and 215–233 µs/page on readAFP. These inputs are tiny, the SVGs
 differ, and the measurements exclude startup, disk access, browser work and
 rasterization. They cannot establish production throughput.
+
+## Large graphics checks
+
+Use the same Java, packaged browser, Apache FOP 2.11 and Python setup as
+above, plus NumPy. XAFP points to the local checkout of
+[xAFP 01c50f7](https://github.com/lumpchen/xafp/tree/01c50f7c074a3fe5d99b8c6c0ffefc6adf8c6826/src/test/resources/testcases/xafp).
+The test checks SHA-256 for all three source streams and three JPEGs.
+No third-party document needs to be committed or uploaded.
+
+```sh
+python3 tools/large_goca.py target/large.fo
+python3 tools/large_goca.py target/dense.fo --dense
+for name in large dense; do
+  for format in afp pdf; do
+    java -cp "$FOP_CP" org.apache.fop.cli.Main \
+      -c src/test/resources/interoperability/fop-color.xconf \
+      -fo target/$name.fo -$format target/$name.$format
+  done
+done
+python3 tools/teavm/check_large_graphics.py \
+  "$XAFP/src/test/resources/testcases/xafp" target/large target/dense
+```
+
+Local results on Java 25 and Chromium, 26 December 2026
+
+| FOP input | AFP bytes | Pages | Paths | Max bounds difference from PDF |
+|---|---:|---:|---:|---:|
+| large | 282,444 | 256 | 1,536 | 0.2500 pt |
+| dense | 1,221,964 | 256 | 2,048 | 0.2989 pt |
+
+The same two readers rendered every page, including the changing colors
+and positions. The dense variant adds 512 polylines rotated four degrees
+by FOP. Comparing all 153,600 vertices to PyMuPDF coordinates gave a
+maximum per-axis error of 0.298845 pt at 240 units/in. The PDF uses a
+parallel FOP export. It does not validate the AFP encoding independently.
+Four separate synthetic controls exercise rotated MGO placement, text,
+markers, patterns, gradients, page ID isolation and image resolution.
+
+| Original xAFP file | Bytes | Pages | Structured fields | Verification |
+|---|---:|---:|---:|---|
+| fillet.AFP | 1,142,649 | 5 | 277 | Raw round trip and all eight isolated GOCA objects |
+| _provini.afp | 1,621,713 | 136 | 2,804 | Raw round trip |
+| _provini (1).afp | 2,154,580 | 152 | 3,373 | Raw round trip |
+
+FieldCheck decodes and rewrites every structured field and compares the
+stream hash with the original. The complete files still encounter unsupported
+resource groups. Field counts alone cannot establish page fidelity.
+For fillet.AFP the extractor preserves each original BGR through EGR byte,
+the page descriptors and five page boundaries. It omits font resources,
+text, images outside GOCA and other non-graphics objects.
+
+The red fill on page 1 overlaps the corresponding full-page xAFP JPEG
+color mask with IoU 0.5780. The blue fills on pages 2 and 4 each reach
+0.94472. The JPEG contains other content, especially text and an image
+over the page 1 wave. There is also a genuine curve difference.
+[xAFP FilletOrder](https://github.com/lumpchen/xafp/blob/01c50f7c074a3fe5d99b8c6c0ffefc6adf8c6826/src/main/java/me/lumpchen/xafp/goca/FilletOrder.java)
+groups input points in threes for cubic curves. AFPC-0008-03 pp. 26–27
+specifies quadrants tangent at adjacent midpoints. The diagnostic derives
+ellipses directly from the raw GFLT points and samples each emitted JVM
+cubic at 257 parameter values. It checks collinear points separately.
+Maximum sampled radial projection differences were 0.000445 pt on page 1
+and 0.000732 pt on pages 2 and 4. These are geometric measurements on
+selected waves, not full-page pixel accuracy or a printer certification.

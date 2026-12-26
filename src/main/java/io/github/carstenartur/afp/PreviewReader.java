@@ -54,7 +54,12 @@ public record PreviewReader(String codePage, double size, double advance) implem
                 controls=0;
                 budget=new DocumentBudget(4_000_000,12_000_000);
                 page = new PageInterpreter<>(index == null ? null : index.forms, budget, normalWidth,
-                        Bindings::new, () -> index == null ? PreviewIndex.image(budget,null) : index.image(budget),
+                        (id,data,start,length)->{
+                            if (id!=0) throw new IOException("Unresolved GOCA character set "+id);
+                            var text=new StringBuilder(length);
+                            for (int i=start;i<start+length;i++) text.append(codePage.charAt(data[i]&255));
+                            return new GocaText.Run(text.toString(),"monospace",size,advance);
+                        }, Bindings::new, () -> index == null ? PreviewIndex.image(budget,null) : index.image(budget),
                         options::relocated);
             }
             @Override public void field(StructuredField field) {

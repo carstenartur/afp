@@ -61,7 +61,16 @@ function pageElement(svg, prefix, variationSettings, palette) {
   if (root.localName !== 'svg') throw new Error('Invalid preview output')
   const clipPrefix = prefix + crypto.randomUUID().replaceAll('-', '')
   for (const node of root.querySelectorAll('*')) {
-    if (!['line', 'text', 'image', 'g', 'path', 'defs', 'clipPath'].includes(node.localName)) throw new Error('Unexpected page element')
+    if (!['line', 'text', 'image', 'g', 'path', 'defs', 'clipPath', 'pattern', 'linearGradient', 'radialGradient', 'stop'].includes(node.localName)) throw new Error('Unexpected page element')
+    if (['pattern', 'linearGradient', 'radialGradient'].includes(node.localName)) {
+      if (!/^tile[0-9]+$/.test(node.id)) throw new Error('Invalid pattern identifier')
+      node.id = clipPrefix + node.id
+    }
+    if (node.getAttribute('fill')?.startsWith('url(')) {
+      const match = /^url\(#(tile[0-9]+)\)$/.exec(node.getAttribute('fill'))
+      if (!match) throw new Error('Invalid pattern reference')
+      node.setAttribute('fill', 'url(#' + clipPrefix + match[1] + ')')
+    }
     if (node.localName === 'clipPath') {
       if (!/^clip[0-9]+$/.test(node.id)) throw new Error('Invalid clip identifier')
       node.id = clipPrefix + node.id

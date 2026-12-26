@@ -198,7 +198,7 @@ Supply complete MO:DCA resource groups, named resource envelopes, standalone ove
 | TrueType and OpenType | Embedded or supplied fonts, collections, direct links, vertical metrics, selected Java GSUB features and optional HarfBuzz UCT shaping, variable axes and COLR/CPAL layers | Font-specific features vary. See [details](foca-resource-architecture.md) |
 | Images | Selected IOCA objects and image resources | Unsupported compression and placement can fail |
 | Page segments | Inline and external BPS/EPS, optional MPS, signed IPS offsets on pages and overlays | Zero object offsets, no IPS triplets or IOB page segments |
-| GOCA | Clipped absolute and relative lines, dash patterns, joins, caps, fillets, square boxes, areas, cubic Béziers, ellipses and arcs | Absolute 1:1 windows, selected colors and orders. No GOCA text, patterned fills or gradients |
+| GOCA | Lines, curves, boxes, markers, text, images, patterned areas and gradients | Absolute GPS windows with four mappings. See [graphics coverage](#graphics-coverage) |
 | Output | SVG, Java2D and page inspection | Glyph outlines and raster masks are not selectable text. No PDF writer |
 
 ## Troubleshooting
@@ -222,3 +222,32 @@ fallback in points. A positive normal width in the descriptor wins.
 The existing three-argument overload uses one graphics unit. Choose the
 profile from the producer settings. AFP line multipliers alone do not
 identify a producer.
+
+### Graphics coverage
+
+Object areas support position and trim, scale to fit (default), center and
+trim, and asymmetric scale to fill. Origin offsets, axis rotation and
+clipping compose with page segment or overlay placement. A legacy zero
+mapping is accepted for exact-size windows. The GPS resolution must be
+equal on both axes. Both ten-inch and ten-centimetre bases are supported.
+
+- Text uses the configured device font on the JVM and the IBM500 preview
+  font in the browser. The JVM can also use explicitly resolved local
+  FontResource entries. Unresolved GOCA character sets fail. Cell placement
+  assumes a 0.6 em advance on Java unless a cell size is specified. Font
+  appearance and marker shape are device dependent.
+- Bilevel images use transparent background and one padded row per GIMD.
+  Standard dotted and hatch fills use an eight-pixel tile with preview
+  spacing. Custom patterns currently require one bilevel image covering
+  the exact tile window. Arbitrary nested drawing content and full-color
+  pattern definitions are unsupported.
+- Linear and concentric point-to-ellipse radial gradients accept 8-bit RGB
+  stops in strictly increasing order inside the endpoints. Both ends must
+  specify the same pad, repeat or reflect mode. Two moving circles, hard
+  stops, separate spread modes and palette-based spot colors remain open.
+- Device CMYK is approximate without a printer profile. The preview
+  assumes black default ink and white medium. Attribute changes within
+  area boundaries and more complex resource mappings remain restricted.
+
+The [external checks](external-afp-corpus.md#large-graphics-checks) describe
+which comparisons use original files, extracted objects or generated AFP.

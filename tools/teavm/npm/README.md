@@ -55,3 +55,10 @@ use `openAfp(file, {gocaNormalWidthPt: 0.4})` or enter 0.4 under GOCA line
 width before opening the document. Zero or omission selects one graphics
 unit. Positive fallback values range from 0.05 to 3276.75 points. An explicit
 positive normal line width in the graphics descriptor takes precedence.
+
+GOCA supports rotated areas, fit, fill and trim mappings, device-font
+IBM500 text, markers, bilevel images, standard hatch and dot patterns,
+single-image bilevel tiles and selected RGB gradients. The worker scopes
+SVG clip, pattern and gradient identifiers separately for every displayed
+page. Other GOCA font mappings and full-color custom patterns are not
+supported in this preview.

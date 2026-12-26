@@ -7,30 +7,35 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.*;
 
-/** GOCA absolute, unrotated, one-to-one GPS windows. Coordinates increase upwards. */
+/** GOCA absolute GPS windows. Coordinates increase upwards. */
 final class GocaReader {
     private final DocumentBudget budget;
     private final ByteArrayOutputStream data = new ByteArrayOutputStream();
     private ObjectAreaDescriptor area;
-    private ObjectAreaPosition origin;
+    private final PageGeometry page;
+    private byte[] origin;
+    private int mapping=0x20;
+    private double pixelWidth,pixelHeight;
     private GraphicsState state;
     private boolean compact;
     private byte[] name;
     private double scale, left, top;
 
-    private double normalWidth;
+    private final double normalWidth;
+    private final GocaDefaults defaults=new GocaDefaults();
 
     static void checkWidth(double width) {
         if (!Double.isFinite(width) || (width!=0 && (width<.05 || width>3276.75)))
             throw new IllegalArgumentException("Invalid GOCA normal width");
     }
 
-    GocaReader(DocumentBudget budget,double normalWidth) {
+    GocaReader(DocumentBudget budget,double normalWidth,PageGeometry page) {
+        this.page=page;
         this.budget=budget;
         this.normalWidth=normalWidth;
     }
 
-    private static void require(boolean valid) throws IOException {
+    static void require(boolean valid) throws IOException {
         if (!valid) throw new IOException("Malformed or unsupported GOCA object");
     }
 
@@ -54,15 +59,13 @@ final class GocaReader {
                 require(area.xUnits()>0 && area.yUnits()>0 && area.width()>0 && area.height()>0);
             }
             case 0xd3ac6b -> {
-                if (compact) {
-                    require(b.length==8 && u16(b,0)==6);
-                    origin = new ObjectAreaPosition((b[2]<<16)|u16(b,3),(b[5]<<16)|u16(b,6));
-                } else {
-                    if (b.length==24 && b[23]==1) b[23]=0;
-                    origin = ObjectAreaPosition.read(b);
-                }
+                require(compact ? b.length==8 && u16(b,0)==6 : b.length==24);
+                origin=b;
             }
-            case 0xd3abbb -> require(Arrays.equals(b,new byte[]{0,5,3,4,0}));
+            case 0xd3abbb -> {
+                require(b.length==5 && u16(b,0)==5 && u16(b,2)==0x0304);
+                mapping=b[4]&255;
+            }
             case 0xd3a6bb -> window(b);
             case 0xd3eebb -> {
                 budget.reserveEncodedBytes(b.length);
@@ -76,7 +79,7 @@ final class GocaReader {
     private void window(byte[] b) throws IOException {
         require(state==null && area!=null && origin!=null);
         byte[] window=null;
-        boolean subset=false, defaults=false;
+        boolean subset=false;
         for (int i=0;i<b.length;) {
             require(i+2<=b.length);
             int next=i+2+(b[i+1]&255);
@@ -91,61 +94,92 @@ final class GocaReader {
                             new byte[]{(byte)0xb0,0,0,2,0,1,0}));
                     subset=true;
                 }
-                case 0x2104,0x2106 -> {
-                    require(!defaults && b[i+2]==0x11 && u16(b,i+3)==0x8000);
-                    defaults=true;
-                    if (b[i+1]==4) require(b[i+5]==15);
-                    else {
-                        require((b[i+5]&255)==0x8f);
-                        int value=u16(b,i+6);
-                        if (value!=0) normalWidth=value/20.0;
-                    }
+                default -> {
+                    require(b[i]==0x21);
+                    defaults.read(b,i,next);
                 }
-                default -> throw new IOException("Unsupported GOCA descriptor parameter");
             }
             i=next;
         }
         require(window!=null);
         b=window;
-        require(b.length==20 && u16(b,0)==0xf612 && (compact ? b[2]==0 : b[2]==0x40 || b[2]==0x50)
-                && b[3]==0 && b[4]==0 && b[5]==0 && u16(b,6)>0 && u16(b,6)==u16(b,8));
-        scale=720.0/u16(b,6);
-        var box=area.resolve(origin);
-        require(Math.abs((signed(b,14)-signed(b,12))*scale-box.width())<1e-6
-                && Math.abs((signed(b,18)-signed(b,16))*scale-box.height())<1e-6);
-        left=box.x()-scale*signed(b,12);
-        top=box.y()+scale*signed(b,18);
-        double x=box.x(), y=box.y(), r=x+box.width(), bottom=y+box.height();
-        state=GraphicsState.INITIAL.clip(List.of(new Move(x,y),new To(r,y),new To(r,bottom),
-                new To(x,bottom),new Close()));
+        require((compact ? b[2]==0 : (b[2]&0xe7)==0x40) && b[3]==0 && b[4]==0
+                && (b[5]==0 || b[5]==1) && signed(b,6)>0 && u16(b,6)==u16(b,8));
+        double base=b[5]==0 ? 720 : 720/2.54;
+        scale=base/u16(b,6);
+        left=-scale*signed(b,12);
+        top=scale*signed(b,18);
+        var placement=GocaMapping.resolve(page,area,origin,mapping,
+                scale*(signed(b,14)-signed(b,12)),scale*(signed(b,18)-signed(b,16)));
+        state=placement.state();
+        // Embedded image pels have their own physical resolution, independent of MGO scaling.
+        pixelWidth=page.inlineScale();
+        pixelHeight=page.baselineScale();
+        if ((b[2]&16)!=0) {
+            require(signed(b,10)>=0);
+            if (signed(b,10)>0) pixelWidth=pixelHeight=base/u16(b,10);
+        } else if ((b[2]&8)!=0) {
+            pixelWidth=72.0/120;
+            pixelHeight=72.0/144;
+        }
+        pixelWidth/=placement.sx();
+        pixelHeight/=placement.sy();
     }
 
-    void finish(List<Mark> marks) throws IOException {
+    void finish(List<Mark> marks,GocaText.Decoder decoder) throws IOException {
         byte[] b=data.toByteArray();
         require(state!=null && b.length>0);
+        // Compact appended payloads in place. A split can fall inside any order.
+        int length=0;
+        boolean chained=false,prolog=false;
         for (int i=0; i<b.length;) {
-            require(b.length-i>=14 && u16(b,i)==0x700c && u16(b,i+6)==0);
-            int end=i+14+u16(b,i+8);
-            require(end<=b.length);
-            new Drawing(marks).orders(b,i+14,end);
-            i=end;
+            require(b.length-i>=14 && u16(b,i)==0x700c);
+            int flags=b[i+7]&255, append=flags&6, size=u16(b,i+8);
+            require(i+14+size<=b.length && (append==0 || append==6 && i>0));
+            if (append==0) {
+                if (chained) new Drawing(marks,decoder).orders(b,0,length,prolog);
+                length=0;
+                chained=(flags&128)==0;
+                prolog=(flags&16)!=0;
+            }
+            if (chained) {
+                System.arraycopy(b,i+14,b,length,size);
+                length+=size;
+            }
+            i+=14+size;
         }
+        if (chained) new Drawing(marks,decoder).orders(b,0,length,prolog);
     }
 
     private final class Drawing {
         private final List<Mark> output;
         private final List<Segment> path=new ArrayList<>();
-        private final double unit=normalWidth==0 ? scale : normalWidth;
-        private double x=left,y=top, width=unit;
-        private Cap cap=Cap.ROUND;
-        private Join join=Join.ROUND;
-        private int type;
+        private final double unit=defaults.normal>0 ? defaults.normal : normalWidth==0 ? scale : normalWidth;
+        private double x=left,y=top, width=unit*defaults.width;
+        private Cap cap=defaults.cap;
+        private Join join=defaults.join;
+        private int type=defaults.type;
         private List<Double> custom=List.of();
-        private int color=0xff000000;
+        private int color=defaults.color;
         private boolean filling, boundary, alternate;
-        private int p=1,q=1,r,s;
+        private final GocaPatterns patterns=new GocaPatterns(scale,budget,defaults.pattern);
+        private int symbol=defaults.symbol;
+        private double cellWidth=4.2,cellHeight=4.2;
+        private int p=defaults.arc[0],q=defaults.arc[1],r=defaults.arc[2],s=defaults.arc[3];
 
-        Drawing(List<Mark> output) { this.output=output; }
+        private final GocaText text=new GocaText(defaults,scale);
+        private final GocaText.Decoder decoder;
+
+        Drawing(List<Mark> output,GocaText.Decoder decoder) {
+            patterns.origin(left+defaults.referenceX*scale,top-defaults.referenceY*scale);
+            this.decoder=decoder;
+            this.output=output;
+            defaultCell();
+        }
+        private void defaultCell() {
+            if (defaults.cellX==0 || defaults.cellY==0) cellWidth=cellHeight=4.2;
+            else { cellWidth=defaults.cellX*scale; cellHeight=defaults.cellY*scale; }
+        }
         double x(byte[] b,int i) { return left+scale*signed(b,i); }
         double y(byte[] b,int i) { return top-scale*signed(b,i); }
 
@@ -169,28 +203,60 @@ final class GocaReader {
         void emit() throws IOException {
             require(path.size()>=2);
             budget.reserveOutlineSegments(path.size()+5+custom.size());
-            if (type!=8 || filling) {
-                var shape=new Path(path,filling?color:null,type!=8 && (!filling || boundary)?color:null,
-                        width,filling && alternate,stroke());
+            boolean fill=filling && patterns.visible();
+            if (type!=8 && (!filling || boundary) || fill) {
+                var shape=new Path(path,fill?color:null,type!=8 && (!filling || boundary)?color:null,
+                        width,filling && alternate,stroke(),fill ? patterns.tile(color) : null);
                 output.add(new Positioned(shape,state));
             }
             path.clear();
         }
 
-        void orders(byte[] b,int i,int end) throws IOException {
+        void orders(byte[] b,int i,int end,boolean prolog) throws IOException {
             while (i<end) {
+                if (b[i]==0) { i++; continue; }
                 require(end-i>=2);
                 require(path.size() < 65536);
                 int op=b[i++]&255, n=b[i++]&255;
+                if (op==0x3e) { require(prolog && n==0); prolog=false; continue; }
+                if (prolog) require(op<0x68 || op==0xa0 || op==0xb2);
+                if (op==1) { require(i+n<=end); i+=n; continue; }
                 if (!filling && !path.isEmpty() && op!=0x81 && op!=0xa5 && op!=0x85 && op!=0xa1) emit();
+                if (op==0xfe) {
+                    require(!filling && (n==0xdc || n==0xdd) && i+2<=end);
+                    int next=i+2+u16(b,i);
+                    require(next<=end);
+                    patterns.gradient(b,i+2,next,n==0xdd,left,top,p,q,r,s);
+                    i=next;
+                    continue;
+                }
                 if (op>=0x18 && op<=0x1b) {
                     require(!filling);
                     switch (op) {
-                        case 0x18 -> { require(n<=8); type=n; custom=List.of(); }
-                        case 0x19 -> width=Math.max(1,n)*unit;
-                        case 0x1a -> { require(n<=3); cap=n==1 ? Cap.BUTT : n==2 ? Cap.SQUARE : Cap.ROUND; }
-                        case 0x1b -> { require(n<=3); join=n==1 ? Join.BEVEL : n==3 ? Join.MITER : Join.ROUND; }
+                        case 0x18 -> { require(n<=8); type=n==0 ? defaults.type : n; custom=List.of(); }
+                        case 0x19 -> width=(n==0 ? defaults.width : n)*unit;
+                        case 0x1a -> { cap=n==0 ? defaults.cap : GocaDefaults.cap(n); }
+                        case 0x1b -> { join=n==0 ? defaults.join : GocaDefaults.join(n); }
                     }
+                    continue;
+                }
+                if (op==8 || op==10 || op==12 || op==13 || op==0x28 || op==0x29 || op==0x3c) {
+                    require(!filling);
+                    switch (op) {
+                        case 8 -> patterns.select(n);
+                        case 0x3c -> require(n==0);
+                        case 10 -> color=n==0 ? defaults.color : GocaColor.indexed(0xff00|n);
+                        case 12 -> require(n==0 || n==2);
+                        case 13 -> require(n==0 || n==5);
+                        case 0x28 -> patterns.symbol(n==0 ? defaults.pattern : n);
+                        case 0x29 -> { require(n<=10 || n==64); symbol=n==0 ? defaults.symbol : n; }
+                    }
+                    continue;
+                }
+                if (op>=0x38 && op<=0x3b) {
+                    require(!filling);
+                    if (op==0x3b) require(n<=2);
+                    else text.attribute(op,n);
                     continue;
                 }
                 if (op==0x68) {
@@ -203,7 +269,61 @@ final class GocaReader {
                 require(i+n<=end);
                 int next=i+n;
                 switch (op) {
-                    case 0x01 -> { } // comment
+                    case 4 -> require(prolog && (n==0 || b[i]==0));
+                    case 0xa0 -> {
+                        require(!filling && n==6 && (u16(b,i)&0x7fff)==0);
+                        if (b[i]==0) patterns.origin(x(b,i+2),y(b,i+4));
+                        else patterns.origin(left+defaults.referenceX*scale,top-defaults.referenceY*scale);
+                    }
+                    case 0xde -> {
+                        require(!filling && n==13 && u24(b,i)==0 && (b[i+3]&255)>=1
+                                && (b[i+3]&255)<=253 && b[i+4]!=0);
+                        int w=signed(b,i+7)-signed(b,i+5), h=signed(b,i+11)-signed(b,i+9);
+                        // Bilevel custom window covered by one unscaled image.
+                        require(end-next>=12 && u16(b,next)==0xd10a && u16(b,next+6)==0
+                                && signed(b,next+2)==signed(b,i+5) && signed(b,next+4)==signed(b,i+11)
+                                && u16(b,next+8)==w && u16(b,next+10)==h);
+                        next=image(b,next+12,end,w,h,u16(b,i+3));
+                        require(end-next>=2 && u16(b,next)==0x5e00);
+                        next+=2;
+                    }
+                    case 0xdf -> { require(!filling); patterns.delete(b,i,n); }
+                    case 0x33,0x34,0x35 -> {
+                        require(!filling);
+                        text.geometry(op,b,i,n,scale);
+                    }
+                    case 0x83,0xc3 -> {
+                        require(!filling);
+                        if (op==0xc3) {
+                            require(n>=4);
+                            x=x(b,i); y=y(b,i+2); i+=4;
+                        }
+                        if (i<next) text.draw(decoder.decode(text.font(),b,i,next-i),color,x,y,state,output,budget);
+                    }
+                    case 0x26 -> {
+                        require(!filling && n==2);
+                        int value=u16(b,i);
+                        color=value==0 || value==0xff00 ? defaults.color : GocaColor.indexed(value);
+                    }
+                    case 0x37 -> {
+                        require(!filling && (n==4 || n==6));
+                        int flags=n==4 ? 0 : u16(b,i+4);
+                        require(flags==0 || flags==0x8000);
+                        cellWidth=Math.abs(signed(b,i))*scale;
+                        cellHeight=Math.abs(signed(b,i+2))*scale;
+                        if (flags==0 && (cellWidth==0 || cellHeight==0)) defaultCell();
+                    }
+                    case 0x82,0xc2 -> {
+                        require(!filling && n%4==0 && (op==0x82 || n>0));
+                        if (op==0x82) marker();
+                        for (;i<next;i+=4) { x=x(b,i); y=y(b,i+2); marker(); }
+                    }
+                    case 0x91,0xd1 -> {
+                        require(!filling && n==(op==0xd1 ? 10 : 6));
+                        if (op==0xd1) { x=x(b,i); y=y(b,i+2); i+=4; }
+                        require(u16(b,i)==0);
+                        next=image(b,next,end,u16(b,i+2),u16(b,i+4),0);
+                    }
                     case 0x60 -> {
                         require(filling && n==0 && !path.isEmpty());
                         if (!(path.getLast() instanceof Close)) path.add(new Close());
@@ -212,29 +332,21 @@ final class GocaReader {
                     }
                     case 0x11 -> {
                         require(!filling && n==2);
-                        width=unit*(u16(b,i)==0 ? 1 : u16(b,i)/256.0);
+                        width=unit*(u16(b,i)==0 ? defaults.width : u16(b,i)/256.0);
                     }
                     case 0x80,0xc0 -> {
-                        require(path.isEmpty() && n==(op==0x80 ? 6 : 10) && u16(b,i)==0x2000);
+                        int extra=n-(op==0x80 ? 6 : 10);
+                        require((extra==0 || extra==2 || extra==4) && u16(b,i)==0x2000);
                         if (op==0xc0) { x=x(b,i+2); y=y(b,i+4); }
-                        double right=x(b,next-4), bottom=y(b,next-2);
-                        path.add(new Move(x,y));
-                        path.add(new To(right,y));
-                        path.add(new To(right,bottom));
-                        path.add(new To(x,bottom));
-                        path.add(new Close());
+                        int j=next-extra;
+                        int h=extra==0 ? 0 : signed(b,j), v=extra==4 ? signed(b,j+2) : h;
+                        require(h>=0 && v>=0);
+                        GocaShapes.box(path,x,y,x(b,j-4),y(b,j-2),h*scale/2,v*scale/2);
                         if (!filling) emit();
                     }
                     case 0xb2 -> {
-                        if (!filling && n==14 && u16(b,i)==4 && u16(b,i+2)==0 && u16(b,i+4)==0
-                                && u16(b,i+6)==0x0808 && u16(b,i+8)==0x0808 && u24(b,i+10)==0) {
-                            color=0xff000000 | (255-(b[i+13]&255))*0x010101;
-                            break;
-                        }
-                        require(!filling && (n==13 || (compact && n==9)) && u16(b,i)==1);
-                        if (n==13) require(u16(b,i+2)==0 && u16(b,i+4)==0);
-                        require(u16(b,next-7)==0x0808 && u16(b,next-5)==0x0800);
-                        color=0xff000000 | u24(b,next-3);
+                        require(!filling);
+                        color=GocaColor.process(b,i,n,compact);
                     }
                     case 0x20 -> {
                         require(!filling && n%4==0);
@@ -249,7 +361,8 @@ final class GocaReader {
                         custom=positive ? multiples : List.of();
                     }
                     case 0x21 -> {
-                        require(n==4 && path.isEmpty());
+                        require(n==4);
+                        if (!path.isEmpty() && !(path.getLast() instanceof Close)) path.add(new Close());
                         x=x(b,i); y=y(b,i+2);
                     }
                     case 0x22 -> {
@@ -258,13 +371,14 @@ final class GocaReader {
                     }
                     case 0x81,0xc1,0xa5,0xe5,0x85,0xc5,0xa1,0xe1 -> {
                         if ((op&0x40)!=0) {
-                            require(n>=4 && path.isEmpty());
+                            require(n>=4);
                             x=x(b,i); y=y(b,i+2); i+=4;
                         }
                         int kind=op&0xbf;
                         int step=kind==0xa5 ? 12 : kind==0xa1 ? 2 : 4;
                         require(next>i && (next-i)%step==0);
-                        if (path.isEmpty()) path.add(new Move(x,y));
+                        if (path.isEmpty() || (op&0x40)!=0 || path.getLast() instanceof Close)
+                            path.add(new Move(x,y));
                         if (kind==0x85 && next-i>4) fillet(b,i,next);
                         else for (;i<next;i+=step) {
                             if (step==2) { x+=b[i]*scale; y-=b[i+1]*scale; }
@@ -277,17 +391,55 @@ final class GocaReader {
                 }
                 i=next;
             }
-            require(!filling);
+            require(!filling && !prolog);
             if (!path.isEmpty()) emit();
+        }
+
+        private void marker() throws IOException {
+            if (symbol==64 || cellWidth==0 || cellHeight==0) return;
+            budget.reserveOutlineSegments(16);
+            output.add(new Positioned(GocaShapes.marker(symbol,x,y,cellWidth,cellHeight,color,unit),state));
+        }
+
+        private int image(byte[] b,int i,int end,int w,int h,int key) throws IOException {
+            require(w<=2040 && (long)h*((w+7)/8+2)<=end-i);
+            budget.reserveRaster(w,h);
+            int[] pixels=new int[w*h];
+            int row=0;
+            while (i<end) {
+                int op=b[i++]&255;
+                if (op==0) continue;
+                require(i<end);
+                int n=b[i++]&255;
+                require(i+n<=end);
+                if (op==0x93) {
+                    require(row==h);
+                    for (int j=0;j<n;j++) require(b[i+j]==0);
+                    var image=new Image(x,y,w*pixelWidth,h*pixelHeight,w,h,pixels);
+                    if (key==0) output.add(new Positioned(image,state));
+                    else patterns.define(key,image);
+                    return i+n;
+                }
+                if (op==0x92) {
+                    require(row<h && n==(w+7)/8);
+                    for (int j=0;j<w;j++)
+                        if ((b[i+j/8]&(128>>(j%8)))!=0) pixels[row*w+j]=color;
+                    row++;
+                } else require(op==1);
+                i+=n;
+            }
+            throw new IOException("Missing GOCA End Image");
         }
 
         // Fit an affine quarter-circle at each corner, tangent at intermediate midpoints.
         private void fillet(byte[] b,int i,int end) {
-            double k=4.0/3*(Math.sqrt(2)-1);
             for (;i+4<end;i+=4) {
                 double cx=x(b,i), cy=y(b,i+2), ex=x(b,i+4), ey=y(b,i+6);
                 if (i+8<end) { ex=(cx+ex)/2; ey=(cy+ey)/2; }
-                path.add(new Cubic(x+k*(cx-x),y+k*(cy-y),ex+k*(cx-ex),ey+k*(cy-ey),ex,ey));
+                // Unit quadrant mapped from the two tangents. Use shorter pieces for large radii.
+                if (Math.max(Math.hypot(cx-x,cy-y),Math.hypot(cx-ex,cy-ey))<10)
+                    path.add(GocaShapes.corner(x,y,cx,cy,ex,ey));
+                else appendArc(new Transform(cx-ex,cy-ey,cx-x,cy-y,x+ex-cx,y+ey-cy),0,Math.PI/2);
                 x=ex; y=ey;
             }
         }
@@ -314,6 +466,15 @@ final class GocaReader {
                 path.add(new Move(x,y));
                 path.add(new To(first.x(),first.y()));
             } else path.add(new Move(first.x(),first.y()));
+            appendArc(matrix,start,sweep);
+            if (partial) {
+                var last=matrix.apply(Math.cos(start+sweep),Math.sin(start+sweep));
+                x=last.x(); y=last.y();
+            } else path.add(new Close());
+            if (!filling) emit();
+        }
+
+        private void appendArc(Transform matrix,double start,double sweep) {
             int count=(int)Math.ceil(sweep/(Math.PI/4));
             double step=sweep/count, h=4.0/3*Math.tan(step/4);
             for (int j=0;j<count;j++) {
@@ -322,10 +483,7 @@ final class GocaReader {
                 var c2=matrix.apply(Math.cos(z)+h*Math.sin(z),Math.sin(z)-h*Math.cos(z));
                 var end=matrix.apply(Math.cos(z),Math.sin(z));
                 path.add(new Cubic(c1.x(),c1.y(),c2.x(),c2.y(),end.x(),end.y()));
-                if (partial) { x=end.x(); y=end.y(); }
             }
-            if (!partial) path.add(new Close());
-            if (!filling) emit();
         }
     }
 }
