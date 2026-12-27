@@ -7,7 +7,7 @@ public final class Png {
     private final byte[] data;
     private int pos;
     private int crc;
-    private Png(int size) { data = new byte[size]; }
+    private Png(byte[] data) { this.data = data; }
 
     public static int size(int width, int height) {
         if (width < 1 || height < 1 || (long)width*height > 100_000_000)
@@ -25,7 +25,8 @@ public final class Png {
     private void start(int size, int type) { integer(size); crc=-1; integer(type); }
 
     public static byte[] encode(int width, int height, IntUnaryOperator source) {
-        var png = new Png(size(width,height));
+        byte[] result = new byte[size(width,height)];
+        var png = new Png(result);
         png.integer(0x89504e47);
         png.integer(0x0d0a1a0a);
         png.start(13,0x49484452);
@@ -56,6 +57,6 @@ public final class Png {
         png.integer(~png.crc);
         png.start(0,0x49454e44);
         png.integer(~png.crc);
-        return png.data;
+        return result;
     }
 }

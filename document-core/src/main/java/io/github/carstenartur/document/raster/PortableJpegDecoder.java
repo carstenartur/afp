@@ -27,9 +27,7 @@ public final class PortableJpegDecoder {
         try(var bytes=memory.lease()) {
             // Reserve output plus fixed scratch for Huffman, quantization and IDCT tables.
             bytes.require(65536L+(long)width*height*components);
-            var scan=new Scan(jpeg,width,height,components,colorTransform);
-            scan.bytes=bytes;
-            return scan.decode();
+            return new Scan(jpeg,width,height,components,colorTransform,bytes).decode();
         }
     }
     private static final class Huffman {
@@ -55,7 +53,7 @@ public final class PortableJpegDecoder {
         Component(){Arrays.fill(levels,-1);}
     }
     private static final class Scan {
-        private MemoryBudget.Lease bytes;
+        private final MemoryBudget.Lease bytes;
         private final byte[] jpeg;
         private final int width,height,components,transform;
         private final int[][] quant=new int[4][];
@@ -64,7 +62,7 @@ public final class PortableJpegDecoder {
         private int p,maxH,maxV,adobe=-1,restart,bitBuffer,bits,mx,my,scans,eobRun;
         private long scanWork;
         private boolean progressive;
-        Scan(byte[] jpeg,int width,int height,int components,int transform){this.jpeg=jpeg;this.width=width;this.height=height;this.components=components;this.transform=transform;}
+        Scan(byte[] jpeg,int width,int height,int components,int transform,MemoryBudget.Lease bytes){this.bytes=bytes;this.jpeg=jpeg;this.width=width;this.height=height;this.components=components;this.transform=transform;}
         int next(){if(p>=jpeg.length)throw malformed();return Byte.toUnsignedInt(jpeg[p++]);}
         int word(){return next()*256+next();}
         int marker(){if(next()!=255)throw malformed();int mark;do{mark=next();}while(mark==255);return mark;}

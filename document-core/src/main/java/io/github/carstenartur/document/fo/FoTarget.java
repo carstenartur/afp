@@ -9,13 +9,15 @@ import java.util.Objects;
 
 /** Text reflow to XSL-FO. Reject missing text, unsupported structures and uncertain order by default. */
 public final class FoTarget implements DocumentJob.Target {
-    private final Writer output;
+    @FunctionalInterface
+    private interface Output { void write(String text) throws IOException; }
+    private final Output output;
     private final boolean allowSourceOrder;
     private int pages;
 
     public FoTarget(Writer output) { this(output,false); }
     public FoTarget(Writer output, boolean allowSourceOrder) {
-        this.output=Objects.requireNonNull(output);
+        this.output=Objects.requireNonNull(output)::write;
         this.allowSourceOrder=allowSourceOrder;
     }
     @Override public void begin(DocumentJob.Limits limits)throws IOException {

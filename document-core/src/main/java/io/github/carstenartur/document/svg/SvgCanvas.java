@@ -35,7 +35,7 @@ final class SvgCanvas implements Page.Canvas, Page.Pen {
     }
     private static String num(double x) {
         if(!Double.isFinite(x))throw new IllegalArgumentException("Invalid SVG coordinate");
-        return x==(long)x && Math.abs(x)<1e15 ? Long.toString((long)x) : Double.toString(x);
+        return Math.abs(x)<1e15 && x%1==0 ? Long.toString((long)x) : Double.toString(x);
     }
     private void escape(String s) {
         for(int i=0;i<s.length();) {
@@ -161,7 +161,7 @@ final class SvgCanvas implements Page.Canvas, Page.Pen {
         boolean radial=c.size()==6;
         if(!g.extendStart() || !g.extendEnd() || radial && (c.get(2)!=0 || c.get(5)<=0 ||
                 Math.hypot(c.get(0)-c.get(3),c.get(1)-c.get(4))>=c.get(5)) ||
-                !radial && c.get(0).doubleValue()==c.get(2) && c.get(1).doubleValue()==c.get(3))
+                !radial && c.get(0)-c.get(2)==0 && c.get(1)-c.get(3)==0)
             throw new IOException("Unsupported SVG gradient geometry or extension");
         String tag=radial?"radialGradient":"linearGradient";
         String[] keys=radial?new String[]{"fx","fy",null,"cx","cy","r"}:new String[]{"x1","y1","x2","y2"};
