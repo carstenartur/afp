@@ -41,3 +41,7 @@ See licenses/Apache-2.0.txt.
 PDF object writing and archive metadata adapted from JavaPostScript
 (PdfRenderer and PdfArchive), MIT, Copyright (c) 2026 Carsten Hammer.
 The same copyright notice and MIT terms are in LICENSE.
+
+icc.wasm includes the Little CMS 2.20 core (MIT), Copyright (c) 1998-2026
+Marti Maria Saguer. See licenses/LittleCMS.txt and licenses/FreeType.txt
+for the shared Zig 0.14.1 WASI runtime notices. No ICC profiles are bundled.

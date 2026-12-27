@@ -354,6 +354,12 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
             tab.locator('#document').set_input_files({'name':'test.afp', 'mimeType':'application/octet-stream', 'buffer':data})
             expect(tab.locator('output')).to_contain_text(message, timeout=30000)
 
+        # Exercise the optional reactor and ensure a rejected profile is consumed once.
+        invalid = (132).to_bytes(4, 'big') + bytes(128)
+        tab.locator('#cmyk').set_input_files(dict(name='bad.icc', mimeType='application/octet-stream', buffer=invalid))
+        load(doc, 'Invalid or unsupported CMYK ICC device profile')
+        assert tab.locator('#cmyk').evaluate('input => input.files.length') == 0
+
         for data, message in [(doc[:-9], 'Invalid AFP structure'), (b'\x5a', 'Truncated field header'),
                               (field('d3a9af'), 'Invalid AFP structure')]:
             load(data, message)

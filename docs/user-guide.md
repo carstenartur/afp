@@ -200,7 +200,12 @@ system. Supply a trusted device profile of at most 16 MiB. It applies to
 inline and named images, including images replayed by overlays. Invalid
 profiles fail explicitly. The reader never looks up an ICC file by name.
 
-The browser and unconfigured JVM reader use the device CMYK approximation.
+In the browser, expand **External AFP resources**, select the CMYK input
+profile, then select the AFP file. The selection applies to one document.
+The equivalent API is `openAfp(file, {cmykProfile: profileFile})`.
+Both browser runtimes use a local WebAssembly converter. Invalid profiles
+stop opening the file. Without a profile both platforms use the device
+CMYK approximation.
 The option covers IOCA image bands only. It does not interpret embedded AFP
 color management resources or change GOCA and text colors. A PDF/A output
 intent remains a separate setting.
@@ -213,7 +218,7 @@ intent remains a separate setting.
 | PTOCA | Positioning, rules, orthogonal axes, selected TRN, UCT and GLC controls | No arbitrary printer control emulation |
 | FOCA | Single-byte code pages, raster strikes, selected Type 1 outlines | No general double-byte FOCA support |
 | TrueType and OpenType | Embedded or supplied fonts, collections, direct links, vertical metrics, selected Java GSUB features and optional HarfBuzz UCT shaping, variable axes and COLR/CPAL layers | Font-specific features vary. See [details](foca-resource-architecture.md) |
-| Images | Selected IOCA objects, named image segments, JPEG containers and [tiled CMYK](external-afp-corpus.md#tile-assembly-and-color-checks) | Uniform resolution and full coverage. Optional JVM ICC conversion |
+| Images | Selected IOCA objects, named image segments, JPEG containers and [tiled CMYK](external-afp-corpus.md#tile-assembly-and-color-checks) | Uniform resolution and full coverage. Optional JVM and browser ICC conversion |
 | Overlays | External or inline definitions, distinct wrapper and object names, orthogonal rotation | Mappings are page-local |
 | Page segments | Inline and external BPS/EPS, optional MPS, signed IPS offsets on pages and overlays | Zero object offsets, no IPS triplets or IOB page segments |
 | GOCA | Lines, curves, boxes, markers, text, images, patterned areas and gradients | Absolute GPS windows with four mappings. See [graphics coverage](#graphics-coverage) |

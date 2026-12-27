@@ -24,7 +24,7 @@ selected interpreter. Both modes use the separate font module. Serve
 
 The optional settings above request a width coordinate and the second CPAL palette. Omit both to use font defaults. Axis names contain four ASCII letters, numbers or spaces. A non-default palette needs a corresponding font palette and browser CSS support.
 
-Supply your own File, container and close event. Pages start at 1. Pass an AbortSignal in the options to cancel indexing. Serve over HTTPS or localhost with ES modules and module workers. Keep the worker, preview, direction, fonts, colr, vector, portable and code page modules and fonts.wasm beside index.mjs. Allow local workers, same-origin fetch, WebAssembly compilation, dynamic styles and data PNG and SVG images in your content security policy. No runtime network service or npm dependency is required.
+Supply your own File, container and close event. Pages start at 1. Pass an AbortSignal in the options to cancel indexing. Serve over HTTPS or localhost with ES modules and module workers. Keep the worker, preview, direction, fonts, colr, vector, portable and code page modules and fonts.wasm, icc.mjs and icc.wasm beside index.mjs. Allow local workers, same-origin fetch, WebAssembly compilation, dynamic styles and data PNG and SVG images in your content security policy. No runtime network service or npm dependency is required.
 
 ### Large files
 
@@ -99,6 +99,20 @@ limits propagate in both modes. Keep the handle open until the promise settles.
 Call `const xml = await preview.printSvg(1)` before closing the handle. Save the string as UTF-8 SVG, for example with `new Blob([xml], {type:'image/svg+xml'})`. Paths and lines stay vector. Complex COLR glyphs are embedded as PNG at four samples per point, capped at 1024 pixels per em. This avoids browser-specific SVG features when printing through Inkscape or librsvg.
 
 The export rejects pages with live embedded text because their private FontFace resources are unavailable to external programs. Generic text still depends on the destination fonts. Check the printed proof before production use.
+
+## CMYK input profiles
+
+Pass a trusted CMYK device profile as a local Blob of at most 16 MiB.
+
+```js
+const preview = await openAfp(documentFile, {cmykProfile: profileFile})
+```
+
+The worker loads Little CMS WebAssembly on demand for either runtime.
+Tiled CMYK JPEG bands are converted to sRGB using relative colorimetric
+intent. An unusable profile rejects the open operation. Omit the option for
+device CMYK approximation. The profile belongs to this document only.
+Text, GOCA colors and the PDF/A output intent are independent settings.
 
 ## External AFP resources
 

@@ -20,5 +20,6 @@ cp -R tools/teavm/npm/. "$out/"
 cp LICENSE "$out/"
 python3 tools/teavm/direction.py > "$out/direction.mjs"
 bash tools/teavm/fonts.sh
+bash tools/teavm/icc.sh
 python3 tools/teavm/samples.py
 cp tools/teavm/start_demo.py "$out/"
