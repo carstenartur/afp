@@ -15,7 +15,7 @@ public final class AfpResourceLibrary {
         this.fields = List.copyOf(fields);
     }
 
-    /** Each stream must consist entirely of complete resource groups, named resources, overlays or page segments.
+    /** Each stream must consist entirely of complete resource groups, named resources, overlays, page segments or standalone FOCA objects.
      * The caller retains ownership of the streams. Decoding uses the receiving document's budget. */
     public static AfpResourceLibrary read(InputStream... sources) throws IOException {
         if (sources.length > 64) throw new IOException("Too many resource files");
@@ -23,8 +23,31 @@ public final class AfpResourceLibrary {
         var collector = new AfpListener() {
             private int remaining = 32_000_000;
             private boolean grouped, wrapped;
+            private byte[] standalone;
+            private int endFont;
 
             @Override public void field(StructuredField field) {
+                int id = field.identifier();
+                // Give bare FOCA objects the same resource scope as named resources.
+                if (!grouped && !wrapped && (id == 0xd3a889 || id == 0xd3a887 || id == 0xd3a88a)) {
+                    byte[] body = field.body();
+                    if (body.length < 8) throw new UncheckedIOException(new IOException("Missing FOCA name"));
+                    standalone = java.util.Arrays.copyOf(body, 8);
+                    endFont = id + 0x100;
+                    byte[] header = java.util.Arrays.copyOf(standalone, 20);
+                    header[10] = 10;
+                    header[11] = 0x21;
+                    header[12] = (byte)(id == 0xd3a889 ? 0x40 : id == 0xd3a887 ? 0x41 : 0x42);
+                    envelope(new StructuredField(0xd3a8ce, 0, 0, header));
+                }
+                envelope(field);
+                if (standalone != null && id == endFont) {
+                    envelope(new StructuredField(0xd3a9ce, 0, 0, standalone));
+                    standalone = null;
+                }
+            }
+
+            private void envelope(StructuredField field) {
                 int id = field.identifier();
                 if (id == 0xd3a8c6) grouped = true;
                 if (id == 0xd3a8ce && !grouped) {

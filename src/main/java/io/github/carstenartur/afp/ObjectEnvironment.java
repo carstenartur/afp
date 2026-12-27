@@ -10,7 +10,7 @@ final class ObjectEnvironment {
     private State state=State.INITIAL;
     private ObjectAreaDescriptor descriptor;
     private ObjectAreaPosition position;
-    private boolean mappingSeen;
+    private boolean mappingSeen, positionAndTrim;
     private IocaImageSize imageDescriptor;
     void begin() throws IOException {
         if(state!=State.INITIAL) throw new IOException("Unexpected object environment");
@@ -29,7 +29,8 @@ final class ObjectEnvironment {
         position=ObjectAreaPosition.read(body);
     }
     void mapping(byte[] body) throws IOException {
-        if(state!=State.OPEN || mappingSeen || !java.util.Arrays.equals(body,new byte[]{0,5,3,4,0x60}))
+        positionAndTrim=java.util.Arrays.equals(body,new byte[]{0,5,3,4,0x10});
+        if(state!=State.OPEN || mappingSeen || (!positionAndTrim && !java.util.Arrays.equals(body,new byte[]{0,5,3,4,0x60})))
             throw new IOException("Unsupported image mapping option");
         mappingSeen=true;
     }
@@ -47,6 +48,11 @@ final class ObjectEnvironment {
     IocaImageSize imageDescriptor() { return imageDescriptor; }
     void end() throws IOException {
         if(state!=State.OPEN || descriptor==null || position==null) throw new IOException("Incomplete object environment");
+        // Position and trim needs no crop only when the physical extents match.
+        if (positionAndTrim && (imageDescriptor==null
+                || (long)descriptor.width()*imageDescriptor.xUnits()!=(long)imageDescriptor.width()*descriptor.xUnits()
+                || (long)descriptor.height()*imageDescriptor.yUnits()!=(long)imageDescriptor.height()*descriptor.yUnits()))
+            throw new IOException("Unsupported image trim");
         state=State.CLOSED;
     }
     void data() throws IOException {

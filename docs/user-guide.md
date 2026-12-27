@@ -186,7 +186,11 @@ class ExternalResources {
 }
 ```
 
-Supply complete MO:DCA resource groups, named resource envelopes, standalone overlays or page segments. Use FontLibrary for raw font files. Resource streams cannot contain document pages. The library accepts at most 64 streams, 100,000 fields and 32,000,000 encoded bytes including synthesized group envelopes. Structural parsing occurs at load time. Duplicate names, unresolved references and unsupported content can fail when the reader indexes or renders the job.
+Supply complete MO:DCA resource groups, named resource envelopes, standalone overlays, page segments or complete FOCA objects. For example, pass `AfpResourceLibrary.read(fontSet, codePage, codedFont)` with three caller-owned streams. The coded font is optional for direct character-set and code-page mappings. The library indexes bare objects by the eight-byte name in BFN, BCP or BCF. Files may arrive in any order. Use FontLibrary for raw OpenType files.
+
+For wrapped overlays, map and include the outer resource name. An explicit End Medium Overlay name must match the inner Begin Medium Overlay name. An environment-only overlay adds no marks.
+
+ Resource streams cannot contain document pages. The library accepts at most 64 streams, 100,000 fields and 32,000,000 encoded bytes including synthesized group envelopes. Structural parsing occurs at load time. Duplicate names, unresolved references and unsupported content can fail when the reader indexes or renders the job.
 
 ## Compatibility
 
@@ -196,7 +200,8 @@ Supply complete MO:DCA resource groups, named resource envelopes, standalone ove
 | PTOCA | Positioning, rules, orthogonal axes, selected TRN, UCT and GLC controls | No arbitrary printer control emulation |
 | FOCA | Single-byte code pages, raster strikes, selected Type 1 outlines | No general double-byte FOCA support |
 | TrueType and OpenType | Embedded or supplied fonts, collections, direct links, vertical metrics, selected Java GSUB features and optional HarfBuzz UCT shaping, variable axes and COLR/CPAL layers | Font-specific features vary. See [details](foca-resource-architecture.md) |
-| Images | Selected IOCA objects, named image segments and JPEG object containers | Unsupported compression and placement can fail |
+| Images | Selected IOCA objects, named image segments, JPEG containers and [single-tile CMYK](external-afp-corpus.md#external-resource-and-cmyk-checks) | Device CMYK preview only. No ICC conversion or multi-tile assembly |
+| Overlays | External or inline definitions, distinct wrapper and object names, orthogonal rotation | Mappings are page-local |
 | Page segments | Inline and external BPS/EPS, optional MPS, signed IPS offsets on pages and overlays | Zero object offsets, no IPS triplets or IOB page segments |
 | GOCA | Lines, curves, boxes, markers, text, images, patterned areas and gradients | Absolute GPS windows with four mappings. See [graphics coverage](#graphics-coverage) |
 | Output | SVG, Java2D and page inspection | Glyph outlines and raster masks are not selectable text. No PDF writer |

@@ -22,7 +22,10 @@ final class ImageObjectReader {
             case 0xd3a6c3, 0xd3a66b -> environment.descriptor(field.body());
             case 0xd3acc3, 0xd3ac6b -> environment.position(field.body());
             case 0xd3abfb -> environment.mapping(field.body());
-            case 0xd3a6fb -> environment.imageDescriptor(field.body());
+            case 0xd3a6fb -> {
+                environment.imageDescriptor(field.body());
+                image.presentation(environment.imageDescriptor());
+            }
             case 0xd3a9c7 -> environment.end();
             case 0xd3eefb -> {
                 environment.data();

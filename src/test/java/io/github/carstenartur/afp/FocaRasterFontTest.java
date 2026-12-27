@@ -67,6 +67,43 @@ class FocaRasterFontTest {
         return new ByteArrayInputStream(out.toByteArray());
     }
 
+    @Test void bareExternalFocaObjectsResolveInEitherOrder() throws IOException {
+        for (boolean coded : List.of(true,false)) {
+            var library = coded ? AfpResourceLibrary.read(alias(),codePage(3),font(0))
+                                : AfpResourceLibrary.read(font(0),codePage(3));
+            var pages=new ArrayList<PageModel>();
+            new AfpPageReader().read(document(coded),pages::add,library);
+            var expected=new ArrayList<PageModel>();
+            var face=FocaRasterFont.read(font(0),codePage(3));
+            AfpPageReader.withRasterFonts(Map.of(face.key(),face),DocumentLimits.DEFAULT)
+                    .read(document(false),expected::add);
+            assertEquals(2,pages.getFirst().marks().size());
+            var svg=new StringWriter();
+            new SvgRenderer(svg).render(pages.getFirst());
+            var reference=new StringWriter();
+            new SvgRenderer(reference).render(expected.getFirst());
+            assertEquals(reference.toString(),svg.toString());
+
+            byte[] data=document(coded).readAllBytes();
+            var index=PreviewIndex.read(new ByteArrayInputStream(data),new PreviewIndex.Fonts() {
+                public void register(String alias,byte[] font) { fail("Unexpected outline"); }
+                public double measure(String alias,double size,String text) { return fail("Expected native metrics"); }
+            },null,library);
+            var range=index.page(0);
+            var preview=new ArrayList<PageModel>();
+            new PreviewReader(" ".repeat(256),10,6).read(
+                    new ByteArrayInputStream(data,range.start(),range.length()),preview::add,index);
+            var rendered=new StringWriter();
+            new SvgRenderer(rendered).render(preview.getFirst());
+            assertEquals(reference.toString(),rendered.toString());
+        }
+        var duplicate=AfpResourceLibrary.read(font(0),font(0),codePage(3));
+        assertThrows(IOException.class,()->new AfpPageReader().read(document(false),p->fail(),duplicate));
+        var truncated=font(0).readAllBytes();
+        assertThrows(IOException.class,()->AfpResourceLibrary.read(
+                new ByteArrayInputStream(truncated,0,truncated.length-1)));
+    }
+
     @Test void drawsOriginalMaskThroughBothMappingsAndBackends() throws IOException {
         var font=FocaRasterFont.read(font(0),codePage(3));
         var reader=AfpPageReader.withRasterFonts(Map.of(font.key(),font,font.alias(alias()),font),DocumentLimits.DEFAULT);
