@@ -1,6 +1,6 @@
 # Portable document jobs
 
-Use the paired `dev/channel-adapters` source builds of AFP and JavaPostScript.
+Use AFP with [JavaPostScript #236](https://github.com/carstenartur/JavaPostScript/pull/236) or a later checkout with matching core sources.
 The optional thin build uses the local reactor version
 `io.github.carstenartur:document-core:0.1.0-alpha.2-SNAPSHOT`. The two
 standalone builds bundle identical Java sources. Do not mix the two

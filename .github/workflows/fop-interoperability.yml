@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'tools/fop-runtime/pom.xml'
+      - 'tools/StockCheck.java'
+      - 'tools/check-stock.sh'
       - 'src/main/**'
       - 'src/test/java/**'
       - 'src/test/resources/interoperability/**'
@@ -35,6 +37,10 @@ jobs:
         run: python3 -m compileall -q src/test/resources/interoperability
       - name: Compile test classes once
         run: mvn -B test-compile
+      - name: Compare label and card frames with an independent PDF raster
+        run: |
+          mvn -B org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+          bash tools/check-stock.sh "$(cat "$RUNNER_TEMP/fop-runtime/classpath")" "target/classes:$(cat target/classpath.txt)"
       - name: Exercise embedded Unicode fonts outside the uploaded corpus
         run: |
           work=$(mktemp -d)

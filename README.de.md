@@ -10,7 +10,7 @@ Mit dieser Java-25-Bibliothek kannst du AFP-Druckdaten seitenweise untersuchen u
 
 [npm @carstenhammer/afp](https://www.npmjs.com/package/@carstenhammer/afp) · [Zenodo · Alle Versionen](https://doi.org/10.5281/zenodo.25653171)
 
-Der [Kandidat 0.1.0-alpha.2](docs/releases/0.1.0-alpha.2.md) wird aus den Quellen gebaut. Galerie und npm können noch alpha.1 ausliefern.
+Die [Vorabversion 0.1.0-alpha.2](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.2) ist auf GitHub und über `npm install @carstenhammer/afp@0.1.0-alpha.2` erhältlich. Die [Versionshinweise](docs/releases/0.1.0-alpha.2.md) erklären die Unterschiede zum Entwicklungsstand.
 
 [Gemeinsame Dokumentenverarbeitung](docs/document-jobs.md) mit JavaPostScript für PDF, einzelne SVG-Seiten und Rasterstreifen mit gemeinsamen Speichergrenzen.
 

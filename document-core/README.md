@@ -12,6 +12,7 @@ Use JDK 25 for both interpreters. With sibling checkouts of afp and JavaPostScri
 run the following from the AFP checkout. The path is relative to integration/pom.xml.
 
 ```sh
+python3 integration/check-core.py ../JavaPostScript
 mvn -f integration/pom.xml -Ddocument.core.jar -Dpostscript.dir=../../JavaPostScript verify
 ```
 

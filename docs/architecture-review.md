@@ -46,3 +46,19 @@ the same parser-only harness from e294d9e. Normal tests still use the current
 rendering harness. Three-page smoke runs passed for both profiles on the
 current revision and each corresponding baseline. These runs check compatibility
 only and do not update the performance estimates.
+
+## Shared core review, 27 December 2026
+
+AFP cdbf2d5 and JavaPostScript fe4ee6d contain identical copies of 31 Java
+files under document-core/src/main/java (Git tree a1e2023). The standalone
+builds each need a copy. The joint reactor compiles the AFP copy once and
+links both interpreters to that artifact. Its tests alone cannot detect
+edits to the unused JavaPostScript copy. Run the [source comparison](../integration/check-core.py)
+before [joint verification](../document-core/README.md#building-the-consumers).
+It compares relative paths and file contents, including additions and removals.
+
+Keep AFP resource lookup, PostScript execution and their respective page
+adapters in the consumers. Share the job limits, neutral drawing operations
+and output code. Once a matching core artifact is published, both standalone
+builds can switch together to a pinned dependency. Until then, keep the two
+standalone builds reproducible from individual checkouts.
