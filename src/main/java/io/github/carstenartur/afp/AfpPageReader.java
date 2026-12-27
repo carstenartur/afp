@@ -9,6 +9,7 @@ import io.github.carstenartur.afp.render.PageRenderer;
 
 /** Strict initial semantic subset with optional externally configured text metrics. */
 public final class AfpPageReader implements DocumentReader {
+    private final CmykTransform cmyk;
     private final FontLibrary library;
     private final OpenTypeLanguage language;
     private final io.github.carstenartur.afp.model.FontResource font;
@@ -18,6 +19,7 @@ public final class AfpPageReader implements DocumentReader {
     private final java.util.Map<String,FocaRasterFont> rasterFonts;
     public AfpPageReader() { this(io.github.carstenartur.afp.model.DocumentLimits.DEFAULT); }
     public AfpPageReader(io.github.carstenartur.afp.model.DocumentLimits limits) {
+        this.cmyk=null;
         this.library=FontLibrary.EMPTY;
         this.language=OpenTypeLanguage.DEFAULT;
         this.rasterFonts=java.util.Map.of();
@@ -41,6 +43,7 @@ public final class AfpPageReader implements DocumentReader {
                          java.util.Map<String,io.github.carstenartur.afp.model.FontResource> namedFonts,
                          io.github.carstenartur.afp.model.DocumentLimits limits) {
         this.limits=java.util.Objects.requireNonNull(limits);
+        this.cmyk=null;
         this.library=FontLibrary.EMPTY;
         this.language=OpenTypeLanguage.DEFAULT;
         this.rasterFonts=java.util.Map.of();
@@ -66,6 +69,7 @@ public final class AfpPageReader implements DocumentReader {
     }
     private AfpPageReader(java.util.Map<String,FocaRasterFont> fonts,
                           io.github.carstenartur.afp.model.DocumentLimits limits) {
+        this.cmyk=null;
         this.library=FontLibrary.EMPTY;
         this.language=OpenTypeLanguage.DEFAULT;
         this.rasterFonts=java.util.Map.copyOf(fonts);
@@ -113,6 +117,16 @@ public final class AfpPageReader implements DocumentReader {
     }
 
     private AfpPageReader(AfpPageReader source,FontLibrary external,OpenTypeLanguage language) {
+        this(source,external,language,source.cmyk);
+    }
+
+    /** Apply a trusted CMYK input profile to tiled IOCA image data, producing sRGB. */
+    public AfpPageReader withCmykProfile(byte[] profile) throws IOException {
+        return new AfpPageReader(this,library,language,new IccCmykTransform(profile));
+    }
+
+    private AfpPageReader(AfpPageReader source,FontLibrary external,OpenTypeLanguage language,CmykTransform transform) {
+        this.cmyk=transform;
         this.language=language;
         library=java.util.Objects.requireNonNull(external);
         font=source.font;
@@ -149,7 +163,7 @@ public final class AfpPageReader implements DocumentReader {
         try {
             var listener = new AfpListener() {
                 private final io.github.carstenartur.afp.model.DocumentBudget budget = limits.newBudget();
-                private final ExternalImageResources resources = new ExternalImageResources(budget,library,language);
+                private final ExternalImageResources resources = new ExternalImageResources(budget,library,language,cmyk);
                 private final FormResources forms=new FormResources(budget);
                 private PageInterpreter<PageFontResources> page;
                 private TextObjectReader text;
@@ -167,7 +181,7 @@ public final class AfpPageReader implements DocumentReader {
                         String text=face.charset().newDecoder().decode(java.nio.ByteBuffer.wrap(data,start,length)).toString();
                         return new GocaText.Run(text,face.family(),face.size(),face.size()*.6);
                     }, this::bindings,
-                            () -> new ImageObjectReader(budget,new IocaImageReader(16_000_000,true)),
+                            resources::newImage,
                             (old, placed) -> {});
                 }
                 @Override public void field(StructuredField field) {
