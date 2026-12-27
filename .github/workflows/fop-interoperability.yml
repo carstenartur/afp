@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - 'tools/fop-runtime/pom.xml'
       - 'src/main/**'
       - 'src/test/java/**'
       - 'src/test/resources/interoperability/**'
@@ -13,24 +14,23 @@ jobs:
   generate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '25'
           cache: maven
+          # Keep the FOP runtime separate from the smaller Java CI cache.
+          cache-dependency-path: |
+            pom.xml
+            tools/fop-runtime/pom.xml
+            .github/workflows/fop-interoperability.yml
       - run: sudo apt-get update && sudo apt-get install -y fop poppler-utils fonts-liberation fonts-dejavu-core fonts-urw-base35 libharfbuzz0b mupdf-tools librsvg2-bin python3-pil
       - name: Resolve consistent FOP runtime for image generation
         run: |
           mkdir -p "$RUNNER_TEMP/fop-runtime"
-          cat > "$RUNNER_TEMP/fop-runtime/pom.xml" <<'XML'
-          <project xmlns="http://maven.apache.org/POM/4.0.0">
-            <modelVersion>4.0.0</modelVersion>
-            <groupId>local</groupId><artifactId>fop-runtime</artifactId><version>1</version>
-            <dependencies><dependency><groupId>org.apache.xmlgraphics</groupId><artifactId>fop</artifactId><version>2.11</version></dependency></dependencies>
-          </project>
-          XML
-          mvn -B -f "$RUNNER_TEMP/fop-runtime/pom.xml" dependency:build-classpath -Dmdep.outputFile="$RUNNER_TEMP/fop-runtime/classpath"
+          mvn -B -ntp -f tools/fop-runtime/pom.xml org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -Dmdep.outputFile="$RUNNER_TEMP/fop-runtime/classpath"
+          test -s "$RUNNER_TEMP/fop-runtime/classpath"
       - name: Validate comparator syntax
         run: python3 -m compileall -q src/test/resources/interoperability
       - name: Compile test classes once
@@ -52,7 +52,7 @@ jobs:
           for name in tt ot; do
             java -cp "$cp" org.apache.fop.cli.Main -c "$work/$name.xconf" -fo "$work/text.fo" -afp "$work/$name.afp"
           done
-          mvn -B surefire:test -Dafp.test.harfBuzz=true -Dtest=EmbeddedSfntTest,UnicodeFontTest#readsComplexTextThroughAfpPageReader -Dafp.sfnt="$work"
+          mvn -B org.apache.maven.plugins:maven-surefire-plugin:3.7.0:test -Dafp.test.harfBuzz=true -Dtest=EmbeddedSfntTest,UnicodeFontTest#readsComplexTextThroughAfpPageReader -Dafp.sfnt="$work"
       - name: Inventory production rendering implementations
         run: find src/main/java -type f | sort | grep -Ei 'render|pdf|raster|image'
       - name: Generate reference documents
@@ -69,38 +69,33 @@ jobs:
           sha256sum target/interoperability/* | tee target/interoperability/SHA256SUMS
       - name: Probe generated AFP with our interpreter
         run: |
-          mvn -B surefire:test -Dtest=ExternalAfpProbeTest -Dafp.external.assertMissingFopFont=true -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/probe.log 2>&1 || {
+          mvn -B org.apache.maven.plugins:maven-surefire-plugin:3.7.0:test -Dtest=ExternalAfpProbeTest -Dafp.external.assertMissingFopFont=true -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/probe.log 2>&1 || {
             cat target/interoperability/probe.log
             exit 1
           }
           grep -E 'AFP strict missing resource verified|Tests run:' target/interoperability/probe.log
       - name: Diagnose subsequent compatibility gaps with substitute fonts
-        if: always()
         run: |
           test -s target/interoperability/basic.afp
-          mvn -B surefire:test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.assertFopBasic=true -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/diagnostic.log 2>&1 || {
+          mvn -B org.apache.maven.plugins:maven-surefire-plugin:3.7.0:test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.assertFopBasic=true -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/diagnostic.log 2>&1 || {
             grep -E 'AFP diagnostic|AFP semantic|AFP page=|AFP text |ERROR' target/interoperability/diagnostic.log || true
             exit 1
           }
           grep -E 'AFP diagnostic|AFP semantic|AFP page=|AFP text ' target/interoperability/diagnostic.log
       - name: Compare Helvetica-compatible substitute metrics
-        if: always()
         run: |
-          mvn -B surefire:test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.svgDirectory="$PWD/target/interoperability/svg" -Dafp.external.rasterDirectory="$PWD/target/interoperability/raster" -Dafp.external.assertFopBasic=true -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/liberation.log 2>&1
+          mvn -B org.apache.maven.plugins:maven-surefire-plugin:3.7.0:test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.svgDirectory="$PWD/target/interoperability/svg" -Dafp.external.rasterDirectory="$PWD/target/interoperability/raster" -Dafp.external.assertFopBasic=true -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$PWD/target/interoperability/basic.afp" > target/interoperability/liberation.log 2>&1
           grep -E 'AFP diagnostic|AFP page=|AFP text |AFP semantic' target/interoperability/liberation.log
       - name: Compare both diagnostic font runs against PDF reference
-        if: always()
         run: |
           set -e
           for variant in diagnostic liberation; do
           python3 src/test/resources/interoperability/compare-font-anchors.py "$variant"
           done
       - name: Compare PDF character origins with AFP word baselines
-        if: always()
         run: |
           python3 src/test/resources/interoperability/compare-baselines.py -
       - name: Rasterize SVG and reference PDF for visual comparison
-        if: always()
         run: |
           mkdir -p target/interoperability/visual
           pdftoppm -r 144 -png target/interoperability/basic.pdf target/interoperability/visual/reference
@@ -109,7 +104,6 @@ jobs:
           done
           python3 src/test/resources/interoperability/compare-svg.py -
       - name: Compare PDF and SVG through common PDF rasterizer
-        if: always()
         run: |
           for page in 1 2; do
             rsvg-convert -f pdf target/interoperability/svg/page-$page.svg -o target/interoperability/visual/svg-$page.pdf
@@ -117,12 +111,10 @@ jobs:
           done
           python3 src/test/resources/interoperability/compare-common-raster.py -
       - name: Compare production Java2D raster at native resolution
-        if: always()
         run: |
           pdftoppm -r 72 -png target/interoperability/basic.pdf target/interoperability/visual/reference72
           python3 src/test/resources/interoperability/compare-raster-quality.py -
       - name: Generate and probe independent layout fixture
-        if: always()
         run: |
           mkdir -p target/interoperability/layout
           fop -fo src/test/resources/interoperability/fop-layout.fo -afp target/interoperability/layout/layout.afp
@@ -130,21 +122,18 @@ jobs:
           pdftoppm -r 72 -png target/interoperability/layout/layout.pdf target/interoperability/layout/reference72
           pdfinfo -f 1 -l 2 target/interoperability/layout/layout.pdf > target/interoperability/layout/reference-info.txt
           pdftotext -bbox-layout target/interoperability/layout/layout.pdf target/interoperability/layout/reference-text.html
-          mvn -B surefire:test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.generatedDiagnostics=true -Dafp.external.assertLayout=true -Dafp.external.rasterDirectory="$PWD/target/interoperability/layout/raster" -Dafp.external.svgDirectory="$PWD/target/interoperability/layout/svg" -Dafp.external.file="$PWD/target/interoperability/layout/layout.afp" > target/interoperability/layout/probe.log 2>&1 || {
+          mvn -B org.apache.maven.plugins:maven-surefire-plugin:3.7.0:test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.generatedDiagnostics=true -Dafp.external.assertLayout=true -Dafp.external.rasterDirectory="$PWD/target/interoperability/layout/raster" -Dafp.external.svgDirectory="$PWD/target/interoperability/layout/svg" -Dafp.external.file="$PWD/target/interoperability/layout/layout.afp" > target/interoperability/layout/probe.log 2>&1 || {
             grep -E 'AFP semantic|AFP field=|ERROR' target/interoperability/layout/probe.log || true
             exit 1
           }
           grep -E 'AFP semantic|AFP page=|AFP text ' target/interoperability/layout/probe.log
       - name: Verify mixed-layout anchors against independent PDF
-        if: always()
         run: |
           python3 src/test/resources/interoperability/compare-layout-anchors.py -
       - name: Compare mixed-layout table rule coverage
-        if: always()
         run: |
           python3 src/test/resources/interoperability/compare-table-rules.py -
       - name: Generate independent image fixture
-        if: always()
         run: |
           root="$PWD/target/interoperability/image"
           mkdir -p "$root"
@@ -158,20 +147,19 @@ jobs:
           pdftoppm -r 72 -png image.pdf reference72
           pdfimages -list image.pdf > reference-images.txt
           cd "$GITHUB_WORKSPACE"
-          mvn -B surefire:test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$root/image.afp" -Dafp.external.rasterDirectory="$root/raster" -Dafp.external.svgDirectory="$root/svg" > "$root/probe.log" 2>&1 || {
+          mvn -B org.apache.maven.plugins:maven-surefire-plugin:3.7.0:test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$root/image.afp" -Dafp.external.rasterDirectory="$root/raster" -Dafp.external.svgDirectory="$root/svg" > "$root/probe.log" 2>&1 || {
             cat "$root/probe.log"
             exit 1
           }
-          mvn -B surefire:test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$root/gray.afp" -Dafp.external.rasterDirectory="$root/gray-raster" > "$root/gray-probe.log" 2>&1 || {
+          mvn -B org.apache.maven.plugins:maven-surefire-plugin:3.7.0:test -Dtest=ExternalAfpProbeTest -Dafp.external.diagnosticFonts=true -Dafp.external.diagnosticFamily="Liberation Sans" -Dafp.external.generatedDiagnostics=true -Dafp.external.file="$root/gray.afp" -Dafp.external.rasterDirectory="$root/gray-raster" > "$root/gray-probe.log" 2>&1 || {
             cat "$root/gray-probe.log"
             exit 1
           }
       - name: Compare independent image geometry and colors
-        if: always()
         run: |
           python3 src/test/resources/interoperability/compare-image.py target/interoperability/image
           python3 src/test/resources/interoperability/compare-image.py target/interoperability/image --gray
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: fop-reference-documents

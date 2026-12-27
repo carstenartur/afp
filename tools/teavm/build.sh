@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 mvn -B generate-sources
-mvn -B -f tools/teavm/pom.xml dependency:build-classpath -Dmdep.outputFile="$PWD/target/preview.cp"
+mvn -B -f tools/teavm/pom.xml org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -Dmdep.outputFile="$PWD/target/preview.cp"
 cp=$(cat target/preview.cp)
 classes=target/preview-classes
 out=target/viewer
