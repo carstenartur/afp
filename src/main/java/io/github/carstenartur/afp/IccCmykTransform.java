@@ -32,24 +32,29 @@ final class IccCmykTransform implements CmykTransform {
     }
 
     @Override public int[] convert(byte[][] planes,int width,int height) throws IOException {
-        var input=Raster.createInterleavedRaster(DataBuffer.TYPE_BYTE,width,height,4,null);
-        var output=Raster.createInterleavedRaster(DataBuffer.TYPE_BYTE,width,height,3,null);
-        byte[] packed=new byte[width*4];
-        for (int y=0;y<height;y++) {
-            for (int c=0;c<4;c++)
-                for (int x=0;x<width;x++) packed[4*x+c]=planes[c][y*width+x];
-            input.setDataElements(0,y,width,1,packed);
-        }
+        // Color conversion is pointwise. Flatten wide rows into bounded batches.
+        int[] pixels=new int[width*height];
+        int capacity=Math.min(16384,pixels.length);
+        var input=Raster.createInterleavedRaster(DataBuffer.TYPE_BYTE,capacity,1,4,null);
+        var output=Raster.createInterleavedRaster(DataBuffer.TYPE_BYTE,capacity,1,3,null);
+        byte[] packed=new byte[capacity*4];
         try {
-            synchronized (conversion) { conversion.filter(input,output); }
+            for (int start=0;start<pixels.length;start+=capacity) {
+                int count=Math.min(capacity,pixels.length-start);
+                if (count<capacity) {
+                    input=input.createWritableChild(0,0,count,1,0,0,null);
+                    output=output.createWritableChild(0,0,count,1,0,0,null);
+                }
+                for (int c=0;c<4;c++)
+                    for (int i=0;i<count;i++) packed[4*i+c]=planes[c][start+i];
+                input.setDataElements(0,0,count,1,packed);
+                synchronized (conversion) { conversion.filter(input,output); }
+                output.getDataElements(0,0,count,1,packed);
+                for (int i=0;i<count;i++) pixels[start+i]=0xff000000
+                        | (packed[3*i]&255)<<16 | (packed[3*i+1]&255)<<8 | (packed[3*i+2]&255);
+            }
         } catch (IllegalArgumentException | ProfileDataException | CMMException e) {
             throw new IOException("CMYK ICC conversion failed",e);
-        }
-        int[] pixels=new int[width*height];
-        for (int y=0;y<height;y++) {
-            output.getDataElements(0,y,width,1,packed);
-            for (int x=0;x<width;x++) pixels[y*width+x]=0xff000000
-                    | (packed[3*x]&255)<<16 | (packed[3*x+1]&255)<<8 | (packed[3*x+2]&255);
         }
         return pixels;
     }

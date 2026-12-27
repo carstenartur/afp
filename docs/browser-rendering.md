@@ -253,3 +253,71 @@ The local Ghostscript profile SHA-256 values were
 and `020236a6458406743848a12c6be280e54bcd0fd8e2d4bea9c4899410cef98cb2`
 respectively. These measurements cover the tested profiles and digital
 sRGB values. They do not measure display calibration or printed output.
+
+### Large image memory check
+
+The JVM converts at most 16,384 CMYK pixels per batch. A tile covering
+the entire raster supplies its own output buffer. Multiple tiles still
+require an assembly buffer and coverage checks. The Java2D adapter copies
+pixels directly into its destination. For large PNGs the SVG writer emits
+Base64 in blocks of at most 16,384 characters. The PNG, page pixels and
+any complete SVG requested by the caller still require memory.
+
+Run the allocation check on Java 25 with a local CMYK profile after compilation.
+
+```sh
+javac -cp target/classes -d target/measure tools/MeasureCmyk.java
+java -XX:+UseSerialGC -XX:ActiveProcessorCount=1 -XX:TieredStopAtLevel=1 -Xmx190m \
+  -cp target/measure:target/classes io.github.carstenartur.afp.MeasureCmyk "$ICC"
+```
+
+Local results on 27 December 2026 with default_cmyk.icc and the same
+deterministic 1,000 × 1,000 tile, using the second pass in each JVM.
+The figures count bytes allocated by the calling Java thread. They exclude
+page construction, native allocations and the browser process.
+
+| Operation | e7f7563 | Bounded conversion and output |
+| --- | ---: | ---: |
+| ICC to opaque sRGB | 11,005,568 | 4,211,552 |
+| Portable PNG and SVG to a digest stream | 30,688,296 | 4,063,520 |
+
+Both SVG digests were `d0cdb10678e8548855bf65072386586e4f78105017bb3869cfd7865720c465de`.
+With `-Xmx24m` the baseline exhausted the heap during Base64 encoding
+and the updated writer completed both passes. A separate local streaming
+check repeated the page containing the external BIM object 100 times.
+Both versions finished with a 24 MiB heap and identical concatenated SVG
+output. Repeated pages exercise document processing without storing
+a collection of rendered pages.
+
+### Opt-in external image comparison
+
+After generating the consumer fixtures, set `AFP_TEST_BIM` to a trusted
+local raw BIM stream. The runner wraps that object in a single page and
+compares all rendered PNG pixels with the JVM for both JS and Wasm GC.
+It uses the generated test profile unless `AFP_TEST_PROFILE` points to
+a local CMYK device profile. Optional `AFP_TEST_CONTROLS` lists complete
+single-page documents without CMYK images, separated by the OS path
+separator. Their SVG must match with and without ICC after normalizing
+the random font namespace. External inputs stay outside the package and
+the temporary JVM reference directory is removed after the check.
+Use JDK 21 or newer with JAVA_HOME set.
+
+```sh
+export AFP_TEST_BIM="$REF/org.afplib/testdata/bim.afp"
+export AFP_TEST_CONTROLS="$REF/org.afplib.samples/testdata/start.afp:$REF/org.afplib.samples/testdata/ende.afp"
+python3 tools/teavm/test_compat.py firefox
+# On macOS with Safari automation enabled
+python3 tools/teavm/test_compat.py safari
+```
+
+For the [pinned sample revision](external-afp-corpus.md#external-resource-and-cmyk-checks),
+Firefox ESR 153.5.1 on Linux produced mean absolute differences of 0.00449
+and 0.00242 per 8-bit RGB channel against Java 25 for default_cmyk.icc
+and ps_cmyk.icc, respectively. The maximum was one level for both.
+The generated profile gave 0.00256 and a maximum of one in both Firefox
+and Chromium 143. Both runtimes passed both page controls.
+
+Firefox also indexed a 26,071,118-byte AFP job made by repeating the
+same image page 100 times. In each runtime the page images for requests
+1, 50, 100 and 1 had the same digest with default_cmyk.icc enabled.
+This checks random page access using repeated content.

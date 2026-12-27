@@ -219,8 +219,9 @@ public final class SvgWriter implements PageRenderer {
                 +"\" y=\""+tile.y()+"\" width=\""+tile.width()+"\" height=\""+tile.height()
                 +"\" viewBox=\"0 0 "+tile.pixelWidth()+" "+tile.pixelHeight()+"\" preserveAspectRatio=\"none\">"
                 +"<image width=\""+tile.pixelWidth()+"\" height=\""+tile.pixelHeight()
-                +"\" image-rendering=\"pixelated\" href=\"data:image/png;base64,"
-                +java.util.Base64.getEncoder().encodeToString(png.encode(tile))+"\"/></pattern></defs>");
+                +"\" image-rendering=\"pixelated\" href=\"data:image/png;base64,");
+        writePng(tile);
+        output.write("\"/></pattern></defs>");
         return " fill=\"url(#"+id+")\"";
     }
 
@@ -251,8 +252,9 @@ public final class SvgWriter implements PageRenderer {
                     }
                     output.write("<image x=\"" + image.x() + "\" y=\"" + image.y()
                             + "\" width=\"" + image.width() + "\" height=\"" + image.height()
-                            + "\" preserveAspectRatio=\"none\" href=\"data:image/png;base64,"
-                            + java.util.Base64.getEncoder().encodeToString(png.encode(image)) + "\"/>\n");
+                            + "\" preserveAspectRatio=\"none\" href=\"data:image/png;base64,");
+                    writePng(image);
+                    output.write("\"/>\n");
                 }
                 case PageModel.Positioned positioned -> {
                     for (var clip : positioned.state().clips()) {
@@ -280,6 +282,34 @@ public final class SvgWriter implements PageRenderer {
                         + "\" stroke=\"" + color(line.argb()) + "\" stroke-opacity=\""
                         + opacity(line.argb()) + "\"/>\n");
             }
+    }
+
+    // Keep only a fixed-size Base64 block alongside the PNG, even on TeaVM.
+    private void writePng(PageModel.Image image) throws IOException {
+        byte[] data=png.encode(image);
+        final String alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        if (data.length<=12288) {
+            output.write(java.util.Base64.getEncoder().encodeToString(data));
+            return;
+        }
+        // TeaVM does not provide Base64.Encoder.encode(byte[],byte[]).
+        char[] chars=new char[16384];
+        int used=0, pos=0;
+        while (pos<=data.length-3) {
+            int bits=(data[pos]&255)<<16 | (data[pos+1]&255)<<8 | data[pos+2]&255;
+            pos+=3;
+            chars[used++]=alphabet.charAt(bits>>>18);
+            chars[used++]=alphabet.charAt(bits>>>12&63);
+            chars[used++]=alphabet.charAt(bits>>>6&63);
+            chars[used++]=alphabet.charAt(bits&63);
+            if (used==chars.length) {
+                output.write(chars,0,used);
+                used=0;
+            }
+        }
+        if (used>0) output.write(chars,0,used);
+        if (pos<data.length) output.write(java.util.Base64.getEncoder()
+                .encodeToString(java.util.Arrays.copyOfRange(data,pos,data.length)));
     }
 
     private void writeVector(PageModel.Image image) throws IOException {

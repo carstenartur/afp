@@ -175,4 +175,16 @@ class CmykTileTest {
         assertNotEquals(pixels[0],pixels[1]);
         assertTrue((pixels[1]>>>16&255)<(pixels[1]&255));
     }
+
+    @Test void conversionBatchesCrossRowsAndHandleOneFinalPixel() throws IOException {
+        var path=Path.of(System.getProperty("afp.test.cmyk","/usr/share/color/icc/ghostscript/default_cmyk.icc"));
+        org.junit.jupiter.api.Assumptions.assumeTrue(Files.isRegularFile(path));
+        var transform=new IccCmykTransform(Files.readAllBytes(path));
+        byte[][] planes=new byte[4][16385];
+        for (int i=0;i<planes[0].length;i++) planes[0][i]=(byte)(i%3*100);
+        int[] sample=transform.convert(new byte[][]{{0,100,-56},new byte[3],new byte[3],new byte[3]},3,1);
+        int[] pixels=transform.convert(planes,145,113);
+        assertEquals(16385,pixels.length);
+        for (int i=0;i<pixels.length;i++) assertEquals(sample[i%3],pixels[i]);
+    }
 }

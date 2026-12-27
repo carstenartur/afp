@@ -1,5 +1,4 @@
 """Compare packed browser conversion and optional raw BIM streams with IccReference."""
-import base64
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import os
@@ -7,21 +6,7 @@ from pathlib import Path
 import sys
 from threading import Thread
 from playwright.sync_api import sync_playwright
-
-
-def field(code, data=b''):
-    return b'\x5a' + (8 + len(data)).to_bytes(2, 'big') + bytes.fromhex(code) + bytes(3) + data
-
-
-def wrap(image):
-    descriptor = field('d3a6af', bytes.fromhex('000009600960000700000900000000'))
-    return (field('d3a8a8') + field('d3a8af') + field('d3a8c9') + descriptor +
-            field('d3a9c9') + image + field('d3a9af') + field('d3a9a8'))
-
-
-def encode(data):
-    return base64.b64encode(data).decode()
-
+from external_icc import encode, wrap
 
 profile, root, *images = map(Path, sys.argv[1:])
 with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, directory='target/consumer')) as server:
