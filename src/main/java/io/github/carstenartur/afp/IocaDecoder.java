@@ -8,7 +8,9 @@ class IocaDecoder implements IocaParameterReader.Listener {
     private final io.github.carstenartur.afp.model.RasterLimits limits;
     private final io.github.carstenartur.afp.model.RasterCodecRegistry<IocaImageEncoding> codecs;
     private io.github.carstenartur.afp.model.DocumentBudget budget;
-    private IocaImageSize size;
+    private IocaImageSize size, presentation;
+    private CmykTile tile;
+    void presentation(IocaImageSize descriptor) { presentation=descriptor; }
     private IocaImageEncoding encoding;
     private IocaImageContent content;
     private enum State { INITIAL, SEGMENT, CONTENT, CONTENT_ENDED, SEGMENT_ENDED }
@@ -31,7 +33,18 @@ class IocaDecoder implements IocaParameterReader.Listener {
         this.budget=java.util.Objects.requireNonNull(budget);
     }
     @Override public void parameter(int id,byte[] body) throws IOException {
+        if (tile!=null && state==State.CONTENT && id!=0x93) {
+            tile.accept(id,body);
+            return;
+        }
         switch(id) {
+            case 0xfebb -> {
+                if (state!=State.CONTENT || size!=null || encoding!=null || ideSeen || ideStructure!=null
+                        || presentation==null || budget==null || !java.util.Arrays.equals(body,new byte[2]))
+                    throw new IOException("Unsupported tile table");
+                size=presentation;
+                tile=new CmykTile(size,limits,budget);
+            }
             case 0x70 -> {
                 if(state!=State.INITIAL || body.length>4) throw new IOException("Unexpected begin segment");
                 state=State.SEGMENT;
@@ -88,7 +101,7 @@ class IocaDecoder implements IocaParameterReader.Listener {
                 content.append(body);
             }
             case 0x93 -> {
-                if(state!=State.CONTENT || content==null || body.length!=0) throw new IOException("Unexpected end image content");
+                if(state!=State.CONTENT || (tile==null ? content==null : !tile.closed()) || body.length!=0) throw new IOException("Unexpected end image content");
                 state=State.CONTENT_ENDED;
             }
             default -> throw new IOException("Unsupported IOCA parameter: "+Integer.toHexString(id));
@@ -118,6 +131,7 @@ class IocaDecoder implements IocaParameterReader.Listener {
     }
     public PageModel.Image finish(io.github.carstenartur.afp.model.ObjectArea area) throws IOException {
         if(state!=State.SEGMENT_ENDED) throw new IOException("Unclosed image segment");
+        if (tile!=null) return tile.render(area);
         return content.finish(area.x(),area.y(),area.width(),area.height());
     }
 }

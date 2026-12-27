@@ -123,6 +123,39 @@ class FormResourcesTest {
         return pages.getFirst();
     }
 
+    @Test void namedOverlayUsesOuterResourceAndChecksInnerEndName() throws IOException {
+        var original=overlayDocument("0000640000c82d00");
+        for (boolean mismatch : List.of(false,true)) {
+            var out=new ByteArrayOutputStream();
+            var in=new ByteArrayInputStream(original);
+            for (StructuredField f; (f=StructuredField.read(in))!=null;) {
+                if (f.identifier()==0xd3a8df || (!mismatch && f.identifier()==0xd3a9df))
+                    f=field(f.identifier(),"40404040404040f0");
+                f.write(out);
+            }
+            for (boolean preview : List.of(true,false)) {
+                if (mismatch) assertThrows(IOException.class,()->renderOverlay(out.toByteArray(),preview));
+                else assertEquals(renderOverlay(original,preview),renderOverlay(out.toByteArray(),preview));
+            }
+        }
+    }
+
+    @Test void environmentOnlyOverlayPreservesOuterPage() throws IOException {
+        var in=new ByteArrayInputStream(overlayDocument("0000640000c8"));
+        var out=new ByteArrayOutputStream();
+        boolean overlay=false;
+        for (StructuredField f; (f=StructuredField.read(in))!=null;) {
+            if (f.identifier()==0xd3a8df) overlay=true;
+            if (f.identifier()==0xd3a9df) overlay=false;
+            if (overlay && (f.identifier()==0xd3a89b || f.identifier()==0xd3ee9b || f.identifier()==0xd3a99b))
+                continue;
+            f.write(out);
+        }
+        var page=renderOverlay(out.toByteArray(),false);
+        assertEquals(1,page.marks().size());
+        assertEquals(page,renderOverlay(out.toByteArray(),true));
+    }
+
     @Test void placementsUsePageUnitsAndRestoreOuterScope() throws IOException {
         var rotations = List.of("0000","2d00","5a00","8700");
         double[][] expected = {{32.4,36},{24,32.4},{27.6,24},{36,27.6}};

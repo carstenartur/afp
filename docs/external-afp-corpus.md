@@ -741,3 +741,38 @@ rejected at document structure checks, two at overlay name checks, one at
 form attributes and one at resource group validation. These inputs include
 standalone resources and fragments. Field preservation alone says nothing
 about visual fidelity. No upstream files are included.
+
+## External resource and CMYK checks
+
+Local evaluation on 27 December 2026 used the [pinned afplib sources](https://github.com/yan74/afplib/tree/770eec9e745199cee5c69fddfaae595defa9e59f/org.afplib/testdata).
+Supply each resource independently to avoid duplicate overlay names.
+
+- C0X00006.afp loads as a standalone font set. A matching code page is
+  still required for actual text. The synthetic FocaRasterFontTest compares
+  direct and coded mappings with native raster output on both reader paths.
+- cs.afp and repeatingGroupVariableLength.afp index with distinct wrapper
+  and inner names. Only the latter has no painting objects. Indexing does
+  not verify all external references. FormResourcesTest checks placement,
+  scope restoration and rejection of mismatched end names.
+- bim.afp is an image object. For local testing, insert it unchanged inside
+  a single AFP page after the active environment. Its 1422 × 994 presentation
+  space contains one 711 × 497 tile at half resolution. The Java raster
+  and both Chromium previews (TeaVM JavaScript and Wasm GC) gave the same
+  SHA-256 for the row-major RGBA bytes,
+  `4f87365b8fa728d3f7a3ee2f2e9a7584552931aacbbec8f97221179f5fcd8453`.
+  Independently concatenate each band's FE9C payload after the three-byte
+  band header, decode each grayscale JPEG with Pillow, merge in CMYK order
+  and convert to RGB. The mean absolute channel difference was 0.02085
+  on the 0–255 scale with a maximum of 2. This measures preview consistency,
+  not printer color fidelity.
+
+The [IOCA reference](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/ioca-reference-07.pdf)
+describes Tile Size, IDE Structure and Band Image Data. The supported
+profile uses an empty TOC, zero offset, explicit relative resolution 1 or 2,
+full coverage, four ordered eight-bit bands and additive component values.
+An empty band represents zero ink. Limits include one million pixels per
+tile and one million encoded bytes per band, plus the image and job budgets.
+The preview approximates each output channel by multiplying the complements
+of the corresponding ink and black. The [MO:DCA mapping](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/modca-reference-10.pdf)
+for position and trim is accepted only when the physical dimensions match
+exactly. CmykTileTest uses generated images and checks malformed input.

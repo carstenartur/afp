@@ -10,7 +10,7 @@ final class FormResources {
     private final Map<String,List<StructuredField>> overlays=new HashMap<>();
     private final Set<String> media=new HashSet<>();
     private final DocumentBudget budget;
-    private String current,medium;
+    private String current,medium,overlayName;
     private final Map<String,List<StructuredField>> segments = new HashMap<>();
     private boolean form, segment, standalone, checkBegin;
     private List<StructuredField> content;
@@ -112,7 +112,9 @@ final class FormResources {
                     default -> throw new IOException("Unexpected form map content");
                 }
             } else if (id==0xd3a8df || id==0xd3a9df) {
-                if ((id==0xd3a8df || b.length!=0) && !current.equals(key(b,0))) throw new IOException("Overlay name mismatch");
+                // Map by the wrapper name but validate EMO against its own BMO.
+                if (id==0xd3a8df) overlayName=key(b,0);
+                else if (b.length!=0 && !key(b,0).equals(overlayName)) throw new IOException("Overlay name mismatch");
                 if (standalone && id==0xd3a9df) finish();
             } else {
                 if (content.isEmpty() && id!=0xd3a8c9) throw new IOException("Expected overlay environment");
@@ -136,6 +138,7 @@ final class FormResources {
         if (!form && (content.isEmpty() || table.putIfAbsent(current,List.copyOf(content))!=null))
             throw new IOException("Empty or duplicate form resource");
         current = null;
+        overlayName = null;
         content = null;
         standalone = false;
     }
