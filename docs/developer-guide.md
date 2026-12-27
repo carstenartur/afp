@@ -14,6 +14,16 @@ mvn -B clean verify
 
 Maven generates the ANTLR parser from [ModcaParser.g4](../src/main/antlr4/io/github/carstenartur/afp/internal/ModcaParser.g4). Never edit generated classes. Compiler warnings fail the build. Check `target/surefire-reports` for assumptions, skipped tests and failures. Missing optional fixtures can reduce local coverage.
 
+## Build with JavaPostScript
+
+The default build includes the core sources. For a combined application,
+use the [integration reactor](../document-core/README.md#building-the-consumers)
+with sibling checkouts of AFP at `dev/streaming-baseline` and JavaPostScript
+at `dev/document-core-217`. Set `-Ddocument.core.jar` so both consumers
+use one artifact. Avoid mixing a standalone AFP JAR and a separate core
+JAR on the same classpath. Source and binary builds should use separate
+clean output directories.
+
 ## Find the right layer
 
 | Change | Entry point | Regression check |

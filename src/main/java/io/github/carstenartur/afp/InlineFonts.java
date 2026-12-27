@@ -12,10 +12,10 @@ final class InlineFonts {
     private final Map<String,Map<Integer,String>> aliases=new HashMap<>();
     private final Map<String,FocaFace> cache=new HashMap<>();
     private ByteArrayOutputStream data;
-    private String name;
+    private String name,inner;
     private int begin;
     interface Outline {
-        FocaFace read(InputStream input,FocaCodePageResource page,DocumentBudget budget) throws IOException;
+        FocaFace read(InputStream input,FocaCodePageResource page,DocumentBudget budget,int height) throws IOException;
     }
     private final Outline outline;
     InlineFonts(DocumentBudget budget,Outline outline) { this.budget=budget; this.outline=outline; }
@@ -43,11 +43,18 @@ final class InlineFonts {
 
     void append(StructuredField field) throws IOException {
         byte[] b=field.body();
-        if (field.reserved()!=0 || field.flags()!=0) throw new IOException("Unsupported font header");
+        if (field.identifier()==0xd3eeee) return;
+        if (field.flags()!=0) throw new IOException("Unsupported font header");
         if (data.size()==0 && field.identifier()!=begin) throw new IOException("Font resource type mismatch");
-        if (field.identifier()==begin || field.identifier()==begin+0x100) {
-            if (b.length!=8 || !name.equals(FocaRasterFont.name(b,0))) throw new IOException("Mismatched font name");
-        }
+        if (field.identifier()==begin) {
+            if (b.length==31 && b[8]==17 && b[9]==0x62 && b[25]==6 && b[26]==0x63)
+                b=Arrays.copyOf(b,8);
+            if (b.length!=8 || data.size()!=0) throw new IOException("Invalid font header");
+            inner=FocaRasterFont.name(b,0);
+        } else if (field.identifier()==begin+0x100 && (b.length!=8 || !inner.equals(FocaRasterFont.name(b,0))))
+            throw new IOException("Mismatched font name");
+        // Resource-local sequence numbers do not affect the nested FOCA stream.
+        field=new StructuredField(field.identifier(),0,0,b);
         budget.reserveEncodedBytes(b.length+9);
         field.write(data);
     }
@@ -80,6 +87,11 @@ final class InlineFonts {
     }
 
     FocaFace resolve(String key) throws IOException {
+        return resolve(key,0);
+    }
+
+    FocaFace resolve(String key,int height) throws IOException {
+        if (height!=0) return pair(key,true,height);
         var sections=aliases.get(key);
         if (sections==null) return pair(key,false);
         if (sections.containsKey(0)) return pair(sections.get(0),true);
@@ -118,9 +130,14 @@ final class InlineFonts {
     }
 
     private FocaFace pair(String pair,boolean required) throws IOException {
+        return pair(pair,required,0);
+    }
+
+    private FocaFace pair(String pair,boolean required,int height) throws IOException {
+        String cacheKey=pair+"@"+height;
         int slash=pair.indexOf('/');
         if (slash<0) return null;
-        if (cache.containsKey(pair)) return cache.get(pair);
+        if (cache.containsKey(cacheKey)) return cache.get(cacheKey);
         String set=pair.substring(0,slash), page=pair.substring(slash+1);
         byte[] font=sets.get(set);
         var cp=pages.get(page);
@@ -132,9 +149,10 @@ final class InlineFonts {
         byte[] control=StructuredField.read(input).body();
         FocaFace face;
         if (control.length>1 && control[1]==0x1f)
-            face=outline.read(new Bytes(font),cp.resource(),budget);
+            face=outline.read(new Bytes(font),cp.resource(),budget,height);
+        else if (height!=0) throw new IOException("Cannot scale raster font");
         else face=FocaRasterFont.read(new Bytes(font),cp,budget);
-        cache.put(pair,face);
+        cache.put(cacheKey,face);
         return face;
     }
 }

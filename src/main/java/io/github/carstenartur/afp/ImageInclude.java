@@ -7,7 +7,7 @@ import io.github.carstenartur.afp.model.ObjectArea;
 import io.github.carstenartur.afp.render.PageModel;
 
 /** Include Object, for unrotated IOCA images in the page reference coordinate system. */
-record ImageInclude(String name, ObjectArea area, boolean preserveAspect) {
+record ImageInclude(String name, ObjectArea area, boolean preserveAspect,boolean jpeg) {
 
 
     static String name(byte[] bytes) throws IOException {
@@ -22,18 +22,24 @@ record ImageInclude(String name, ObjectArea area, boolean preserveAspect) {
     }
 
     static ImageInclude read(byte[] b,PageGeometry page,String resource) throws IOException {
-        if(b.length<27 || b[8]!=0 || b[9]!=(byte)0xfb || b[16]!=0 || b[17]!=0
+        boolean jpeg=b.length>=27 && b[9]==(byte)0x92;
+        if(b.length<27 || b[8]!=0 || !jpeg && b[9]!=(byte)0xfb || b[16]!=0 || b[17]!=0
                 || b[18]!=0x2d || b[19]!=0 || b[26]!=1)
             throw new IOException("Unsupported image include type, orientation or coordinate system");
-        for(int p=20;p<26;p++) if(b[p]!=(byte)0xff)
+        for(int p=20;p<26;p++) if(b[p]!=(jpeg ? 0 : (byte)0xff))
             throw new IOException("Unsupported image content offset");
         byte[] geometry=new byte[b.length-27];
         int used=0, mapping=-1;
+        boolean classified=false;
         for(int p=27;p<b.length;) {
             int n=Byte.toUnsignedInt(b[p]);
             if(n<2 || n>b.length-p) throw new IOException("Invalid IOB triplet length");
             int id=Byte.toUnsignedInt(b[p+1]);
             switch(id) {
+                case 0x10 -> {
+                    if (!jpeg || classified || !JpegResources.descriptor(b,p)) throw new IOException("Invalid JPEG classification");
+                    classified=true;
+                }
                 case 4 -> {
                     if(n!=3 || mapping!=-1) throw new IOException("Invalid image include mapping");
                     mapping=Byte.toUnsignedInt(b[p+2]);
@@ -46,12 +52,12 @@ record ImageInclude(String name, ObjectArea area, boolean preserveAspect) {
             }
             p+=n;
         }
-        if(mapping!=0x20 && mapping!=0x60) throw new IOException("Unsupported image include mapping");
+        if(jpeg ? !classified || mapping!=0x60 : mapping!=0x20 && mapping!=0x60) throw new IOException("Unsupported image include mapping");
         var descriptor=ObjectAreaDescriptor.read(Arrays.copyOf(geometry,used));
         // Position is relative to the page coordinate system; extent has its own measurement units.
         var area=new ObjectArea(signed24(b,10)*page.inlineScale(),signed24(b,13)*page.baselineScale(),
                 720.0*descriptor.width()/descriptor.xUnits(),720.0*descriptor.height()/descriptor.yUnits());
-        return new ImageInclude(resource,area,mapping==0x20);
+        return new ImageInclude(resource,area,mapping==0x20,jpeg);
     }
 
     PageModel.Image place(PageModel.Image image) {

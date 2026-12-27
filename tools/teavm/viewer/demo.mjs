@@ -117,7 +117,7 @@ async function open(file,button) {
       $('sample').hidden = false
     }
     $('name').textContent = file.name+' · '+Math.ceil(file.size/1024)+' KiB'
-    const doc = await openAfp(file,{signal})
+    const doc = await openAfp(file,{signal,sharedPhotos:true})
     if (signal.aborted) return
     if (!doc.pageCount) throw new Error('Keine Seiten gefunden.')
     documentHandle = doc

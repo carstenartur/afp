@@ -6,4 +6,7 @@ import java.io.IOException;
 @FunctionalInterface
 public interface PageRenderer {
     void render(PageModel page) throws IOException;
+    static PageRenderer to(io.github.carstenartur.document.Page.Sink sink) {
+        return page -> sink.accept(new DocumentPage(page));
+    }
 }

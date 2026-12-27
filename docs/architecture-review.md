@@ -28,3 +28,21 @@ Codec implementations depend on neutral raster contracts; format adapters select
 ## Scope
 
 This is an incremental source review, not a complete conformance, performance or dependency audit. Preserve existing public APIs where feasible; avoid adding dependencies without a concrete requirement.
+
+## Follow-up at afc5c73, 26 December 2026
+
+The JVM and TeaVM paths share framing and the grammar. AfpPageReader and
+PreviewReader independently dispatch field IDs and maintain resource state.
+Extending only one reader risks accepting a resource in one path while the
+other rejects it. For the [external samples](external-afp-corpus.md#local-afplib-comparison-26-december-2026),
+first add a synthetic resource group test at the grammar boundary. Then test
+both readers against the same group, including an unresolved reference and
+a resource that goes out of scope. Share the classification of resource
+envelopes while keeping font resolution and surface creation backend-specific.
+
+The comparison workflow had coupled parser benchmarks to RasterRenderSession,
+which is absent in both historic baselines. Both isolated worktrees now use
+the same parser-only harness from e294d9e. Normal tests still use the current
+rendering harness. Three-page smoke runs passed for both profiles on the
+current revision and each corresponding baseline. These runs check compatibility
+only and do not update the performance estimates.

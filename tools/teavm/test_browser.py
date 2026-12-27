@@ -21,6 +21,20 @@ def page(title):
             + field('d3a99b') + field('d3a9af'))
 
 
+def rotated_overlay():
+    name = 'FORM0001'.encode('cp500')
+    rule = bytes.fromhex('2bd304c7000a04d3001407e40064000a00')
+    return (field('d3a8c6', name) + field('d3a8ce', name + bytes.fromhex('00000a21fc00000000000000'))
+            + field('d3a8df', name) + field('d3a8c9')
+            + field('d3a6af', bytes.fromhex('00000bb80bb8000700000900000000'))
+            + field('d3b19b', bytes.fromhex('00000bb80bb80007000009000000')) + field('d3a9c9')
+            + field('d3a89b') + field('d3ee9b', rule) + field('d3a99b') + field('d3a9df', name)
+            + field('d3a9ce', name) + field('d3a9c6', name) + field('d3a8a8') + field('d3a8af')
+            + field('d3a8c9') + field('d3abd8', bytes.fromhex('0012042402010c028400') + name)
+            + field('d3a6af', bytes.fromhex('0000096012c0000700000900000000')) + field('d3a9c9')
+            + field('d3afd8', name + bytes.fromhex('0000640000c82d00')) + field('d3a9af') + field('d3a9a8'))
+
+
 def illustrated():
     data = bytes.fromhex('70009101ff94090002d002d000020001950203019601189b080001000000080808fe920006ff00000000ff93007100')
     image = field('d3a8fb') + field('d3eefb', data[:8]) + field('d3eefb', data[8:]) + field('d3a9fb')
@@ -337,7 +351,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
         tab.on('request', lambda request: requests.append(request.url) if request.method != 'GET' else None)
 
         def load(data, message):
-            tab.locator('[type=file]').set_input_files({'name':'test.afp', 'mimeType':'application/octet-stream', 'buffer':data})
+            tab.locator('#document').set_input_files({'name':'test.afp', 'mimeType':'application/octet-stream', 'buffer':data})
             expect(tab.locator('output')).to_contain_text(message, timeout=30000)
 
         for data, message in [(doc[:-9], 'Invalid AFP structure'), (b'\x5a', 'Truncated field header'),
@@ -367,6 +381,62 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
         tab.locator('#previous').click()
         expect(tab.locator('output')).to_have_text('Page 1000 of 1001')
 
+        # Request pages on demand, interleave random access and cancel a queue.
+        assert tab.evaluate("""async bytes=>{
+            const {openAfp}=await import('/index.mjs')
+            const handle=await openAfp(new Blob([new Uint8Array(bytes)]))
+            try {
+                const shown=[]
+                for await(const svg of handle.pages(1000,1001)) shown.push(svg.querySelector('text').textContent)
+                if(shown.join()!=='First,Last') return false
+                for(const bounds of [[0,2],[5,4],[1,1002],[1,1.5]]) {
+                    if(!await handle.pages(...bounds).next().then(()=>false,e=>e instanceof RangeError)) return false
+                }
+                const pair=await Promise.all([handle.page(1001),handle.printSvg(1)])
+                if(pair[0].querySelector('text').textContent!=='Last'||!pair[1].includes('First')) return false
+                const jobs=Array.from({length:64},()=>handle.printSvg(1))
+                handle.close()
+                return (await Promise.allSettled(jobs)).every(r=>r.status==='rejected'&&r.reason.name==='AbortError')
+            } finally { handle.close() }
+        }""",list(big))
+
+        # Cross a read-ahead boundary inside a page, then seek back across it.
+        middle = page('Across')
+        offset = middle.index(field('d3a89b'))
+        padded = middle[:offset] + field('d3eeee', bytes(8000))*36 + middle[offset:]
+        load(field('d3a8a8') + page('Before') + padded + page('After') + field('d3a9a8'), 'Page 1 of 3')
+        for action,title in [('next','Across'),('next','After'),('previous','Across'),('previous','Before')]:
+            tab.locator('#'+action).click()
+            expect(tab.locator('text')).to_have_text(title)
+
+        load(rotated_overlay(), 'Page 1 of 1')
+        expect(tab.locator('svg g[transform] line')).to_have_count(1)
+        assert tab.locator('svg g[transform] line').evaluate('''line => {
+            const point = new DOMPoint(line.x1.baseVal.value, line.y1.baseVal.value)
+            const p = point.matrixTransform(line.parentNode.transform.baseVal.consolidate().matrix)
+            return Math.abs(p.x - 24) < .001 && Math.abs(p.y - 32.4) < .001
+        }''')
+        name = 'SEGMENT1'.encode('cp500')
+        commands = bytes.fromhex('210400000000810400640064')
+        graphics = (field('d3a8bb') + field('d3a8c7')
+                    + field('d3a66b', bytes.fromhex('034301084b000009600960094c02000064000064'))
+                    + field('d3ac6b', bytes.fromhex('011700000000000000002d000000000000000000002d0000'))
+                    + field('d3a6bb', bytes.fromhex('f612400000000960096000000000006400000064'))
+                    + field('d3a9c7') + field('d3eebb',bytes.fromhex('700cf0f0f0f10000000c00000000')+commands)
+                    + field('d3a9bb'))
+        segment = field('d3a85f',name) + graphics + field('d3a95f',name)
+        with_segment = (field('d3a8a8') + page('Segment')[:-9]
+                        + field('d3af5f',name + bytes.fromhex('00009600012c')) + field('d3a9af') + field('d3a9a8'))
+        tab.locator('#resources').set_input_files(dict(name='segment.afp',mimeType='application/octet-stream',
+                                                       buffer=segment))
+        load(with_segment,'Page 1 of 1')
+        expect(tab.locator('svg g > path')).to_have_count(1)
+        assert tab.locator('svg g > path').evaluate('''p => {
+            const m = p.parentNode.transform.baseVal.consolidate().matrix
+            const c = p.parentNode.parentNode.getAttribute('clip-path')
+            return m.e===36 && m.f===72 && !!document.querySelector(c.slice(4,-1))
+        }''')
+        load(with_segment,'Unknown page segment')
         load(illustrated(), 'Page 1 of 1')
         expect(tab.locator('image')).to_have_count(2)
         assert tab.evaluate("""async () => {
@@ -422,7 +492,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
             expect(tab.locator('path')).to_have_count(2)
             expect(tab.locator('image')).to_have_count(0)
             assert tab.evaluate("document.querySelector('path').getBBox().width > 10")
-        tab.locator('summary').click()
+        tab.get_by_text('Mixed EBCDIC text', exact=True).click()
         tab.locator('#single').fill('2')
         tab.locator('#double').fill('3')
         load(foca(mixed=[b'A\x0eB',b'A\x0fAZ']), 'Page 1 of 1')
@@ -436,7 +506,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
         load(foca(mixed=[b'\x0f']), 'Invalid FOCA shift')
         tab.locator('#single').fill('')
         tab.locator('#double').fill('')
-        tab.locator('summary').click()
+        tab.get_by_text('Mixed EBCDIC text', exact=True).click()
         load(unicode_file(explicit=True, bad=True), 'GLC font identifier')
         load(unicode_file(explicit=True), 'Page 1 of 1')
         expect(tab.locator('path')).to_have_count(2)

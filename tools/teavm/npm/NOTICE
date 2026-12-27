@@ -1,7 +1,7 @@
 AFP browser preview
 
 The original AFP code is distributed under the MIT license in LICENSE.
-The generated preview.mjs combines minified, transpiled code from the
+The preview modules, Wasm binary and loader include code from the
 project and the following components. Retain the accompanying notices
 and license texts when distributing this bundle.
 
@@ -33,3 +33,11 @@ Portions of this software are copyright © 2025 The FreeType Project
 (www.freetype.org). All rights reserved.
 fonts.wasm includes FreeType 2.14.1 under the FreeType License and
 WASI runtime components from Zig 0.14.1. See licenses/FreeType.txt.
+
+ZXing Core 3.5.3 (Apache-2.0), Data Matrix encoding
+https://github.com/zxing/zxing
+See licenses/Apache-2.0.txt.
+
+PDF object writing and archive metadata adapted from JavaPostScript
+(PdfRenderer and PdfArchive), MIT, Copyright (c) 2026 Carsten Hammer.
+The same copyright notice and MIT terms are in LICENSE.

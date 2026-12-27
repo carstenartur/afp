@@ -33,7 +33,7 @@ class IocaDecoder implements IocaParameterReader.Listener {
     @Override public void parameter(int id,byte[] body) throws IOException {
         switch(id) {
             case 0x70 -> {
-                if(state!=State.INITIAL || body.length!=0) throw new IOException("Unexpected begin segment");
+                if(state!=State.INITIAL || body.length>4) throw new IOException("Unexpected begin segment");
                 state=State.SEGMENT;
             }
             case 0x71 -> {
@@ -56,6 +56,10 @@ class IocaDecoder implements IocaParameterReader.Listener {
             case 0x94 -> {
                 if(state!=State.CONTENT || size!=null || content!=null) throw new IOException("Unexpected image size");
                 size=IocaImageSize.read(body);
+            }
+            case 0x97 -> {
+                if (state!=State.CONTENT || content!=null || body.length!=1 || body[0]!=0)
+                    throw new IOException("Unsupported retired image LUT identifier");
             }
             case 0x95 -> {
                 if(state!=State.CONTENT || encoding!=null || content!=null) throw new IOException("Unexpected image encoding");

@@ -66,17 +66,19 @@ pattern, orientation and positioning fields.
 
 AfpPageReader accepts named BRS resources in a BRG before the documents.
 Types 40, 41 and 42 (hex) hold a font character set, code page and coded
-font respectively. Each name must match the inner envelope. The first MCF
+font respectively. The BRS name selects the resource. The inner begin and end names must match each other. Resource-local sequence numbers and descriptive NOPs do not change the font. The first MCF
 reference resolves the inline pair before external mappings. An incomplete
 inline pair fails. Caches last for one read. Encoded fields count against
 the document byte limit. Raster decoding and placements consume pixels.
 
 For Type 1 outlines the supported subset of AFPC-0007-06 (printed pages
 146–168) uses one filled PFB in FNG, ASCII FNN names, 1000 relative units
-and the FND nominal size. FNI supplies advances. FontBox applies the Type 1
+and the FND nominal size or a mapped height from MCF triplet X'1F'.
+The supported 20-byte descriptor supplies height in twentieths of a point with
+default width. The face cache includes that height. FNI supplies advances. FontBox applies the Type 1
 charstrings and the reader transforms paths with the font matrix. The
-per-read limit of one million path segments counts decoding and placement.
-Both renderers receive the same positioned geometry. The Type 1 profile uses a single zero-degree FNO.
+default per-read limit of one million path segments counts decoding and placement.
+Both renderers receive the same positioned geometry. The Type 1 profile accepts one zero-degree FNO group or four ordered orthogonal groups. It uses zero-degree metrics and rotates during placement.
 
 ## Character rotation and text axes
 

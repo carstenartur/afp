@@ -10,6 +10,70 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory target/viewer
 
 Open [the viewer](http://127.0.0.1:8080/) and select a file. The server delivers static assets only. The worker reads a local Blob in 256 KiB windows and validates the whole field sequence with the ANTLR grammar. The first page appears after indexing. Previous, Next and Go load a single page from its byte range. Closing or replacing a document terminates the worker and releases the font faces.
 
+## Raster output
+
+Use the modules from the same local build. The default `runtime: "auto"`
+tries Wasm GC first and falls back to JavaScript on initialization failure.
+Choose `"js"` or `"wasm"` to require one engine. The handle exposes
+the actual engine as `runtime`. Page numbers start at one.
+
+This example takes a File and an asynchronous consumer. It assumes
+US Letter media at 600 dpi. Derive the dimensions from the page size
+for other inputs. Consume each strip before requesting the next one.
+
+```js
+import {openAfp} from './index.mjs'
+
+async function renderLetter(file, consume) {
+  const doc = await openAfp(file)
+  try {
+    for await (const {top, image} of doc.rasterBands(1, 5100, 6600, 128)) {
+      await consume(top, image)
+    }
+  } finally {
+    doc.close()
+  }
+}
+```
+
+`raster()` returns ImageData for at most four million pixels and can fall
+back to print SVG unless strict mode is set. `rasterBands()` uses the
+shared renderer without that fallback. The page limit is 64 million pixels,
+each dimension is at most 16,384, and a strip must fit four million pixels.
+Discard partial output if a strip fails. `rasterFile(1, 5100, 6600, "png")`
+returns a Blob. Selecting `"pdf"` embeds the raster as an image. Use
+[doc.pdf](pdf.md) for native PDF and optional PDF/A-2b.
+
+## Long documents and shared photos
+
+The index stores two 32-bit integers per page in a growing array, capped
+at 800,000 bytes for the offsets of 100,000 pages. This excludes the
+parser, other resources and temporary copies during growth. After a seek
+the worker reads the requested range in chunks of at most
+256 KiB. For adjacent requests it reads ahead and retains one 256 KiB
+window. It only parses the selected page. Repeated SVG path definitions
+can reuse serialized geometry across pages in the worker, capped at
+2,048 entries and two million path characters per document. Each page
+still contains its own definitions. Each handle dispatches one page at a time
+and waits for the main thread to build the SVG before dispatching another.
+
+The bundled viewers enable `sharedPhotos: true`. The library defaults to
+embedded images for existing integrations. Shared mode needs `blob:` in
+the page's `img-src` content security policy in addition to `data:`. Each
+eligible JPEG is registered once per document as a Blob. Only numeric
+slots pass through the generated SVG. The preview resolves these slots
+to its own object URLs, retaining an image per slot across page changes.
+The limit is 256 slots and eight million compressed bytes. Additional
+images stay inline. Call `close()` or abort the supplied signal to revoke
+URLs. A shared live page depends on its open handle. Use `printSvg()` for
+a standalone copy.
+
+For sequential consumers, `pages(first, last)` is an asynchronous iterator
+over an inclusive one-based range. Both bounds are optional. A new page
+is requested only on demand. Breaking the loop leaves random access
+available. Avoid collecting all SVGs in an array or requesting every page
+with Promise.all as this retains the results in application memory.
+
 ## AFP gallery
 
 [Open the live gallery](https://carstenartur.github.io/afp/). GitHub Pages serves the static viewer and generated samples. On an iPad, tap **Eigene AFP-Datei öffnen** and select a document in Files. The picker allows files with unknown extensions so iPadOS can offer AFP streams. The parser validates the selected content.
@@ -62,6 +126,8 @@ CPI formats 0xFE and 0xFF supply optional Unicode labels. Visible glyph groups u
 
 ## Decoder boundaries
 
+JPEG object containers are a separate case. The index checks the classification, JPEG frame dimensions and byte envelope and retains compressed data. It allows 32 million pixels and 32 million encoded bytes for these resources, with at most 16 million pixels per frame. Each inclusion consumes page bytes. The browser decodes the embedded JPEG in SVG. The worker reuses up to 256 base64 strings with a combined limit of eight million characters. Each exported page remains self-contained. Invalid entropy data may fail at display time.
+
 JPEG input is checked against the IOCA dimensions before createImageBitmap runs. The worker suspends and resumes the TeaVM codec around this call and queues other requests. FaxDecoder implements the run tables and vertical, horizontal and pass operations from [ITU-T T.4](https://www.itu.int/rec/T-REC-T.4-200307-I/en) and [T.6](https://www.itu.int/rec/T-REC-T.6-198811-I/en). Optional uncompressed fax extensions are rejected.
 
 The first strong Unicode direction is resolved outside directional isolates using the build host's Unicode property data. The browser handles subsequent bidi ordering, substitutions and positioning within each run. Font selection rejects missing and ambiguous collection members, link cycles and unsupported embedding rights. See the [OpenType collection format](https://learn.microsoft.com/en-us/typography/opentype/spec/otff).
@@ -82,5 +148,69 @@ Run `python3 tools/teavm/check_pack.py` after building. It executes npm pack loc
 
 1. Run Browser preview on the intended main commit. Wait for Java CI, Chromium, Firefox, WebKit and Safari. Discard archives from incomplete or failing runs.
 2. Download `tested-archive` within three days. Verify `sha256sum --check SHA256SUMS` and compare the digest against the build log. Use this exact tarball without repacking. Review the [notices](provenance.md#browser-distribution).
-3. Confirm npm account access to `@carstenhammer`, that `@carstenhammer/afp@0.1.0-alpha.1` is available and the intended public tag is `alpha`. The dry run cannot validate publishing rights.
+3. Confirm npm account access to `@carstenhammer`, that `@carstenhammer/afp@0.1.0-alpha.2` is available and the intended public tag is `alpha`. The dry run cannot validate publishing rights.
 4. Only after release approval, authenticate for the intended scope and publish the checked tarball with public access and the alpha tag. Verify the registry integrity against npm pack output. For automated publishing configure trusted publishing and provenance separately. This workflow has read-only repository access and never publishes.
+
+## External AFP resources
+
+In the local preview, expand **External AFP resources** before selecting the document. The picker applies to one open operation. Select the files again for the next job.
+
+```js
+const preview = await openAfp(documentFile, {resources: [groupFile, segmentFile]})
+try {
+  container.replaceChildren(await preview.page(1))
+  await waitForClose()
+} finally {
+  container.replaceChildren()
+  preview.close()
+}
+```
+
+The worker reads up to 64 local Blobs totaling 32 MB. Each must contain complete resource groups, named AFP resources, overlays or page segments. The document and resources are indexed separately. The worker never fetches a resource by name. GOCA paths retain their vector geometry and use page-specific clipping identifiers.
+
+For AFP generated with Apache FOP's default line width correction of 2.5,
+use `openAfp(file, {gocaNormalWidthPt: 0.4})` or enter 0.4 under GOCA line
+width before opening the document. Zero or omission selects one graphics
+unit. Positive fallback values range from 0.05 to 3276.75 points. An explicit
+positive normal line width in the graphics descriptor takes precedence.
+
+GOCA supports rotated areas, fit, fill and trim mappings, device-font
+IBM500 text, markers, bilevel images, standard hatch and dot patterns,
+single-image bilevel tiles and selected RGB gradients. The worker scopes
+SVG clip, pattern and gradient identifiers separately for every displayed
+page. Other GOCA font mappings and full-color custom patterns are not
+supported in this preview.
+
+
+### Repeated outlines
+
+On pages with at least 64 marks, identical positioned path objects without
+clips or complex fills share an SVG definition. A local `use` carries the
+placement and accessible label. Each imported page receives its own ID
+prefix. Print serialization converts these references to SVG 1.1 XLink.
+When inspecting page contents, count visible placements separately from
+the paths in `defs`. The interpreter still charges each placement against
+the outline budget.
+
+## Whole-point JPEG compatibility
+
+For comparison with xAFP, use `openAfp(file, {wholePointJpegs: true})`.
+This rounds the origin and size of axis-aligned JPEG placements to
+whole points before display or SVG export. Rotated, mirrored and
+sub-point images retain their original placements. The default is
+`false` so fractional AFP positions remain intact.
+
+The equivalent Java call is `page.withWholePointJpegs()` on a resolved
+PageModel. The returned view shares its image data with the original.
+Placement and sampling are independent choices. For the image-only
+reference checks at 240 dpi the browser test sets
+`svg.style.imageRendering = 'pixelated'` before display. The Java test
+uses `RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR`. Filtered
+sampling is generally preferable for small on-screen previews.
+
+## Local PDF download
+
+Open the document in the local viewer and expand **Export all pages as
+PDF**. Choose a trusted static TrueType fallback for live text. A local
+sRGB ICC profile enables experimental PDF/A-2b. See [PDF output](pdf.md)
+for API examples, restrictions, independent validation and performance.

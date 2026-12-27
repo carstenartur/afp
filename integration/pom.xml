@@ -1,0 +1,12 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>io.github.carstenartur</groupId>
+  <artifactId>document-integration</artifactId>
+  <version>0.1.0-alpha.1</version>
+  <packaging>pom</packaging>
+  <modules>
+    <module>../document-core</module>
+    <module>..</module>
+    <module>${postscript.dir}</module>
+  </modules>
+</project>
