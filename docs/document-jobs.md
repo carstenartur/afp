@@ -1,6 +1,6 @@
 # Portable document jobs
 
-Use the paired `dev/shared-jobs` source builds of AFP and JavaPostScript.
+Use the paired `dev/portable-svg` source builds of AFP and JavaPostScript.
 The optional thin build uses the local reactor version
 `io.github.carstenartur:document-core:0.1.0-alpha.2-SNAPSHOT`. The two
 standalone builds bundle identical Java sources. Do not mix the two
@@ -98,3 +98,76 @@ scopes, renderer limits on caches and PDF output, and a process or worker
 limit. These accounting units do not estimate total memory. In particular
 font tables, codec scratch space, clipping masks and JVM or browser overhead
 are outside the destination band byte cap.
+
+## Portable SVG pages
+
+Use the paired dev/portable-svg builds. A fresh standalone SVG document
+is delivered for each completed page. Page numbers start at one. Use the
+AFP or PostScript source from the examples above.
+
+```java
+var memory = new MemoryBudget(64L << 20);
+var target = new io.github.carstenartur.document.svg.SvgTarget(memory,
+    (number, svg) -> Files.writeString(directory.resolve("page-" + number + ".svg"), svg));
+DocumentJob.run(pages, target, DocumentJob.Limits.DEFAULT);
+```
+
+Files written before a later error remain with the caller. Stage files in
+a temporary directory when publication must be atomic. Each output is a
+standalone image with a point-sized viewport. Paths, transforms, nested
+clips, RGB and alpha, dashes, reusable outlines, JPEG and straight RGBA
+images are supported. Extended axial and zero-inner-radius radial gradients
+require both ends padded and the radial focus inside the outer circle.
+Unsupported shading and print paints fail. A zero-width stroke becomes a
+one-device-pixel non-scaling SVG stroke. Browser font substitution can
+change logical text. Fonts are not embedded. Use the native viewer for
+specialized typography, AFP labels, patterns and color glyph composition.
+
+The generated AFP TeaVM API exposes
+`renderPortableSvg(number, codePage, partners, normalWidth, rounded, reply)`
+after openDocument. Use the existing viewer parameters. The callback
+receives an error or one SVG. The JavaPostScript raw modules expose
+`renderPortableSvg(source, budget, widthPt, heightPt, (number, svg) => …)`
+and return the number of pages. Both paths use the same Java sink.
+The default viewers and published npm APIs are unchanged.
+
+## Memory accounting
+
+A single-threaded MemoryBudget can be passed to SvgTarget and as the last
+argument to RasterTarget. Its leases resize atomically and release on
+close. Inspect used(), available() and peak() in bytes. Optional caches
+can decline a reservation. Required storage fails when it cannot fit.
+
+* SVG charges four bytes per output UTF-16 unit for builder and result,
+  plus the PNG payload and a two-byte estimate per temporary Base64
+  character. The default allowance is 64 MiB. It releases the reservation
+  when the page callback returns or throws. References to repeated glyphs
+  and JPEGs remain local to each page.
+* RasterTarget charges the ARGB strip and up to two decoded JPEGs.
+  When the second photo cannot fit, only the current photo is kept.
+  Leave room for decoding when choosing the strip limit. A required
+  image that cannot fit fails before requesting compressed data.
+* The native AFP browser preview shares 20,000,000 bytes between retained
+  glyph path strings, JPEG strings and shared photo slots. Exhaustion
+  disables additional caching while preserving inline rendering.
+* Array headers, spare capacity, decoder workspaces, source resources,
+  font tables, parser and browser heaps and caller-retained output are
+  outside these payload estimates. Existing PDF limits remain separate.
+
+## Regression check
+
+Build both TeaVM outputs and generate the AFP gallery with tools/teavm/samples.py.
+With Playwright, Pillow, Chromium and Ghostscript installed run from AFP:
+
+```sh
+CHROME_BIN=/path/to/chromium python integration/check-svg.py ../JavaPostScript/target/browser
+```
+
+The check compares JS and Wasm canvas pixels on two PostScript pages and
+both AFP travel tickets. It verifies both embedded AFP images against
+the source PNG, plus placement probes. This is not a full AFP printer
+comparison. On Chromium 138 the two PostScript fixtures rendered at
+600 dpi with 0% and 0.04343% mean RGB error against Ghostscript. The
+corresponding relative ink errors were 0% and 0.24190%. The four JS
+outputs matched their Wasm counterparts pixel for pixel. These checks
+are separate from the historical raster corpus.

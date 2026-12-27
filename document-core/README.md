@@ -107,3 +107,8 @@ the AFP interpreter, so this check cannot establish fidelity to a printer.
 PDF/A-2b is an output target. Validate each final file independently, especially
 when using a custom profile or new content producer. See the AFP PDF guide and
 JavaPostScript document-core guide for reproducible checks.
+
+The [document job guide](../docs/document-jobs.md#portable-svg-pages)
+covers standalone SVG pages, the single-array PNG encoder, and shared
+memory accounting for cooperating targets. The Java 21 core remains
+independent of AFP, PostScript and browser packages.

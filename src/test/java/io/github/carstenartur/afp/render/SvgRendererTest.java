@@ -65,4 +65,19 @@ class SvgRendererTest {
         assertFalse(standalone.toString().contains("data-afp-photo"));
         assertTrue(standalone.toString().contains("href='data:image/jpeg;base64,AA=='"));
     }
+
+    @Test void cacheRefusalRetainsTheImageAndReleasesSlots()throws Exception {
+        var memory=new io.github.carstenartur.document.MemoryBudget(1);
+        var sent=new java.util.ArrayList<byte[]>();
+        try(var photos=new SvgWriter.JpegCache(memory,sent::add);
+            var outlines=new SvgWriter.OutlineCache(memory)){
+            var output=new StringWriter();
+            new SvgWriter(output,RasterImages::png,p->"",photos,outlines).render(new PageModel(10,10,
+                    List.of(new PageModel.Jpeg(1,1,new byte[]{1}),new PageModel.Jpeg(1,1,new byte[]{2}))));
+            assertEquals(1,sent.size());
+            assertEquals(1,memory.used());
+            assertTrue(output.toString().contains("href='data:image/jpeg;base64,Ag=='"));
+        }
+        assertEquals(0,memory.used());
+    }
 }

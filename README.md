@@ -17,12 +17,12 @@ The supported subset covers text, images, fonts, overlays, page segments and GOC
 
 The [0.1.0-alpha.2 candidate](docs/releases/0.1.0-alpha.2.md) is a source build. The gallery and registry may still serve alpha.1.
 
-[Portable document jobs](docs/document-jobs.md) connect both interpreters to PDF and banded raster output with shared limits.
+[Portable document jobs](docs/document-jobs.md) connect both interpreters to PDF, standalone SVG pages and banded raster output with shared limits.
 
 ## Development build
 
 This branch includes [document-core](document-core/README.md), a Java 21
-library shared with [JavaPostScript](https://github.com/carstenartur/JavaPostScript/tree/dev/shared-jobs).
+library shared with [JavaPostScript](https://github.com/carstenartur/JavaPostScript/tree/dev/portable-svg).
 AFP still builds on JDK 25. The browser worker can run JavaScript or
 WebAssembly GC. Use [raster bands](docs/browser-rendering.md#raster-output)
 for high-resolution pages. The [600 dpi measurements](docs/raster-600.md)
@@ -45,7 +45,7 @@ covers PS and EPS. Use the [AFP results](docs/raster-600.md) for AFP inputs.
 Run the following in a POSIX shell with JDK 25 and Maven on PATH.
 
 ```sh
-git clone --branch dev/streaming-baseline https://github.com/carstenartur/afp.git
+git clone --branch dev/portable-svg https://github.com/carstenartur/afp.git
 cd afp
 mvn -B verify org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
 java -cp "target/classes:$(cat target/classpath.txt)" examples/RenderAfp.java

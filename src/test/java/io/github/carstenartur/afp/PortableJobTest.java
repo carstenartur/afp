@@ -46,4 +46,15 @@ class PortableJobTest {
         assertSame(failure,assertThrows(IOException.class,()->DocumentJob.run(
                 new AfpPageReader().source(input),page->{throw failure;},DocumentJob.Limits.DEFAULT)));
     }
+
+    @Test void independentSvgPerPage()throws IOException {
+        var pages=new ArrayList<String>();
+        var svg=new io.github.carstenartur.document.svg.SvgTarget((n,s)->{
+            assertEquals(pages.size()+1,n);
+            pages.add(s);
+        });
+        DocumentJob.run(new AfpPageReader().source(new ByteArrayInputStream(twoPages())),svg,DocumentJob.Limits.DEFAULT);
+        assertEquals(2,pages.size());
+        for(String s:pages)assertTrue(s.startsWith("<svg ") && s.endsWith("</svg>"));
+    }
 }

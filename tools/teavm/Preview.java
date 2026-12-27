@@ -63,7 +63,11 @@ public class Preview {
     }
 
     @JSExport public static void openDocument(Slice source,int count,ResourceSlice resources,Register register,Measure measure,Jpeg jpeg,Direction direction,Glyph painter,Vertical vertical,Photo share,Reply callback) {
-        photos=share==null ? new SvgWriter.JpegCache() : new SvgWriter.JpegCache(bytes->{
+        if(photos!=null)photos.close();
+        if(outlines!=null)outlines.close();
+        var cacheBudget=new io.github.carstenartur.document.MemoryBudget(20_000_000);
+        outlines=new SvgWriter.OutlineCache(cacheBudget);
+        photos=new SvgWriter.JpegCache(cacheBudget,share==null ? null : bytes->{
             var data=new Uint8Array(bytes.length);
             for (int i=0;i<bytes.length;i++) data.set(i,(short)(bytes[i]&255));
             share.add(data);
@@ -168,6 +172,22 @@ public class Preview {
             } catch(Exception e){ callback.done(message(e),null); }
         }).start();
     }
+    /** Standalone portable SVG for one indexed page. No external viewer slots. */
+    @JSExport public static void renderPortableSvg(int number,String codePage,Uint8Array partners,
+            double normalWidth,boolean rounded,Reply callback) {
+        new Thread(()->{
+            String[] result=new String[1];
+            try {
+                var svg=new io.github.carstenartur.document.svg.SvgTarget((n,value)->result[0]=value);
+                io.github.carstenartur.document.DocumentJob.run(
+                        sink->render(number,codePage,partners,normalWidth,true,rounded,sink),
+                        svg,io.github.carstenartur.document.DocumentJob.Limits.DEFAULT);
+                if(result[0]==null)throw new IOException("Missing page");
+            } catch(Exception failure) { callback.done(message(failure),null); return; }
+            callback.done(null,result[0]);
+        }).start();
+    }
+
     @JSExport public static void renderPage(int number,String codePage,Uint8Array partners,double normalWidth,boolean print,boolean wholePointJpegs,Reply callback) {
         new Thread(()->{
             try { callback.done(null,render(number,codePage,partners,normalWidth,print,wholePointJpegs,null)); }
@@ -264,7 +284,6 @@ public class Preview {
 
     private static int open(Slice source,int count,ResourceSlice resources,Register register,Measure measure,Direction direction,Glyph painter) throws IOException {
         index=null;
-        outlines=new SvgWriter.OutlineCache();
         file=source;
         if (count<0 || count>64) throw new IOException("Resource file count limit");
         var streams=new InputStream[count];

@@ -1,5 +1,6 @@
 package io.github.carstenartur.afp.render;
 
+import io.github.carstenartur.document.MemoryBudget;
 import java.io.IOException;
 import java.io.Writer;
 import java.util.Objects;
@@ -11,14 +12,15 @@ public final class SvgWriter implements PageRenderer {
         byte[] encode(PageModel.Image image) throws IOException;
     }
     /** Reuse base64 data across sequential pages. Bound both retained text and entry count. */
-    public static final class JpegCache {
+    public static final class JpegCache implements AutoCloseable {
+        private final MemoryBudget.Lease retained;
         private final java.util.IdentityHashMap<PageModel.Jpeg,String> encoded=new java.util.IdentityHashMap<>();
         private int chars;
         private final java.util.IdentityHashMap<PageModel.Jpeg,Integer> slots=new java.util.IdentityHashMap<>();
         private final java.util.function.Consumer<byte[]> receiver;
         private int sharedBytes;
 
-        public JpegCache() { receiver=null; }
+        public JpegCache() { this(new MemoryBudget(16_000_000),null); }
 
         /**
          * Worker transport only. Emit a numeric data-afp-photo slot instead of an href
@@ -26,15 +28,31 @@ public final class SvgWriter implements PageRenderer {
          * Slots stay valid for the document lifetime and are never reassigned.
          */
         public JpegCache(java.util.function.Consumer<byte[]> receiver) {
-            this.receiver=Objects.requireNonNull(receiver);
+            this(new MemoryBudget(24_000_000),Objects.requireNonNull(receiver));
+        }
+
+        public JpegCache(MemoryBudget budget, java.util.function.Consumer<byte[]> receiver) {
+            retained=budget.lease();
+            this.receiver=receiver;
+        }
+
+        @Override public void close() {
+            slots.clear();
+            encoded.clear();
+            retained.close();
         }
 
         private Integer share(PageModel.Jpeg jpeg) {
             if (receiver==null) return null;
             Integer slot=slots.get(jpeg);
-            if (slot==null && slots.size()<256 && jpeg.byteCount()<=8_000_000-sharedBytes) {
+            if (slot==null && slots.size()<256 && jpeg.byteCount()<=8_000_000-sharedBytes
+                    && retained.resize(2L*chars+sharedBytes+jpeg.byteCount())) {
                 slot=slots.size();
-                receiver.accept(jpeg.bytes());
+                try { receiver.accept(jpeg.bytes()); }
+                catch(RuntimeException | Error failure) {
+                    retained.require(2L*chars+sharedBytes);
+                    throw failure;
+                }
                 slots.put(jpeg,slot);
                 sharedBytes+=jpeg.byteCount();
             }
@@ -49,16 +67,23 @@ public final class SvgWriter implements PageRenderer {
                 if (chars+data.length()>8_000_000 || encoded.size()>=256) {
                     encoded.clear();
                     chars=0;
+                    retained.require(sharedBytes);
                 }
-                encoded.put(jpeg,data);
-                chars+=data.length();
+                if(retained.resize(sharedBytes+2L*(chars+data.length()))) {
+                    encoded.put(jpeg,data);
+                    chars+=data.length();
+                }
             }
             return data;
         }
     }
 
     /** Bounded per-document cache for repeated immutable glyph outlines. */
-    public static final class OutlineCache {
+    public static final class OutlineCache implements AutoCloseable {
+        private final MemoryBudget.Lease retained;
+        public OutlineCache(){this(new MemoryBudget(4_000_000));}
+        public OutlineCache(MemoryBudget budget){retained=budget.lease();}
+        @Override public void close(){paths.clear();retained.close();}
         private final java.util.IdentityHashMap<PageModel.Path,String> paths=new java.util.IdentityHashMap<>();
         private int chars;
 
@@ -66,7 +91,8 @@ public final class SvgWriter implements PageRenderer {
             String result=paths.get(path);
             if (result==null) {
                 result=pathData(path.segments());
-                if (paths.size()<2048 && result.length()<=2_000_000-chars) {
+                if (paths.size()<2048 && result.length()<=2_000_000-chars
+                        && retained.resize(2L*(chars+result.length()))) {
                     chars+=result.length();
                     paths.put(path,result);
                 }

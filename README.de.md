@@ -10,11 +10,11 @@ Mit dieser Java-25-Bibliothek kannst du AFP-Druckdaten seitenweise untersuchen u
 
 Der [Kandidat 0.1.0-alpha.2](docs/releases/0.1.0-alpha.2.md) wird aus den Quellen gebaut. Galerie und npm können noch alpha.1 ausliefern.
 
-[Gemeinsame Dokumentenverarbeitung](docs/document-jobs.md) mit JavaPostScript, Ausgabeprofilen und Ressourcenlimits.
+[Gemeinsame Dokumentenverarbeitung](docs/document-jobs.md) mit JavaPostScript für PDF, einzelne SVG-Seiten und Rasterstreifen mit gemeinsamen Speichergrenzen.
 
 ## Entwicklungsstand
 
-Der Zweig `dev/streaming-baseline` enthält die mit JavaPostScript gemeinsam
+Der Zweig `dev/portable-svg` enthält die mit JavaPostScript gemeinsam
 genutzte Bibliothek [document-core](document-core/README.md). Sie ist mit
 Java 21 baubar. Für AFP selbst wird Java 25 benötigt. Die veröffentlichte
 Galerie und das npm-Paket können einen älteren Stand zeigen.
@@ -40,7 +40,7 @@ Die [AFP-Tests](docs/raster-600.md) nutzen einen eigenen Bestand.
 Für einen neuen lokalen Checkout benötigst du Git, JDK 25 und Maven 3.9 oder neuer. Wenn du bereits im Projektverzeichnis dieses Zweigs bist, beginne mit dem Maven-Befehl.
 
 ```sh
-git clone --branch dev/streaming-baseline https://github.com/carstenartur/afp.git
+git clone --branch dev/portable-svg https://github.com/carstenartur/afp.git
 cd afp
 mvn -B verify org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
 java -cp "target/classes:$(cat target/classpath.txt)" examples/RenderAfp.java
