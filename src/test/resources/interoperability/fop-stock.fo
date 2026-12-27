@@ -1,0 +1,22 @@
+<fo:root xmlns:fo="http://www.w3.org/1999/XSL/Format">
+  <fo:layout-master-set>
+    <fo:simple-page-master master-name="label" page-width="288pt" page-height="432pt">
+      <fo:region-body/>
+    </fo:simple-page-master>
+    <fo:simple-page-master master-name="card" page-width="360pt" page-height="216pt">
+      <fo:region-body/>
+    </fo:simple-page-master>
+  </fo:layout-master-set>
+  <fo:page-sequence master-reference="label">
+    <fo:flow flow-name="xsl-region-body">
+      <fo:block-container absolute-position="absolute" left="18pt" top="36pt"
+          width="180pt" height="72pt" border="3pt solid black"><fo:block/></fo:block-container>
+    </fo:flow>
+  </fo:page-sequence>
+  <fo:page-sequence master-reference="card">
+    <fo:flow flow-name="xsl-region-body">
+      <fo:block-container absolute-position="absolute" left="72pt" top="108pt"
+          width="216pt" height="36pt" border="3pt solid black"><fo:block/></fo:block-container>
+    </fo:flow>
+  </fo:page-sequence>
+</fo:root>

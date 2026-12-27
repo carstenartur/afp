@@ -712,3 +712,32 @@ The two image checks now run the JVM with a 256 MiB heap limit before
 launching a fresh browser for each input. All three sequential commands
 passed. Default placement retained the previous three scores on all
 35 reference pages to four decimal places.
+
+## Mixed stock and external corpus, 27 December 2026
+
+The [stock fixture](../src/test/resources/interoperability/fop-stock.fo)
+changes from a 4 × 6 inch label to a 5 × 3 inch card. Apache FOP 2.11
+creates separate AFP and PDF files. The [check](../tools/check-stock.sh)
+renders AFP with strict resources and compares the frame on each page to
+Poppler at 72 dpi, compositing transparent black over white. It checks page
+order, exact dimensions, nonempty ink and every thresholded pixel. Both
+pages had 1,548 dark pixels and zero differences. This isolates geometry
+and buffer resizing. It does not measure color or font fidelity.
+
+Run from the root with Java 25 and Poppler installed.
+
+```sh
+mvn -B compile org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+mvn -B -f tools/fop-runtime/pom.xml org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -Dmdep.outputFile="$PWD/target/fop.cp"
+bash tools/check-stock.sh "$(cat target/fop.cp)" "target/classes:$(cat target/classpath.txt)"
+```
+
+The same pinned afplib tree used on 26 December was checked locally against
+AFP cdbf2d5. All 12 raw round trips matched the source SHA-256 digests
+(238 fields). Strict page reading delivered one page each for start and
+ende, with 45 and 37 marks respectively. The empty hello stream yielded
+zero pages. Of the nine other inputs without Begin Page fields, five were
+rejected at document structure checks, two at overlay name checks, one at
+form attributes and one at resource group validation. These inputs include
+standalone resources and fragments. Field preservation alone says nothing
+about visual fidelity. No upstream files are included.
