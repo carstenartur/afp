@@ -1,6 +1,6 @@
 # Document Core
 
-`io.github.carstenartur:document-core:0.1.0-alpha.1` is a standalone MIT Java 21
+`io.github.carstenartur:document-core:0.1.0-alpha.2-SNAPSHOT` is a standalone MIT Java 21
 library with no runtime Maven dependencies. It can be built from this directory
 alone with `mvn verify` or installed locally with `mvn install`. The sources
 originate in AFP and JavaPostScript (including revision ec052966 of the latter).
@@ -18,7 +18,7 @@ mvn -f integration/pom.xml -Ddocument.core.jar -Dpostscript.dir=../../JavaPostSc
 This reactor builds one copy of the core and uses that artifact for both
 interpreters. For separate thin builds first run `mvn -f document-core/pom.xml install`
 here, then `mvn -Ddocument.core.jar clean verify` in each consumer.
-The coordinate is a release candidate. No package registry is required.
+The coordinate is a local development snapshot. No package registry is required.
 
 Each standalone build compiles a copy of the core. Use the reactor when
 combining the libraries so only one copy of the shared classes is loaded.
@@ -26,6 +26,8 @@ The source of record is this repository. When synchronizing JavaPostScript,
 compare the Git tree for document-core/src/main/java in both checkouts,
 including its font, raster, desktop and PDF packages. Keep its MIT notice.
 AFP preview and JavaPostScript TeaVM consume only reachable portable code.
+
+See [portable document jobs](../docs/document-jobs.md) for the synchronous driver, target capabilities and limits.
 
 ## Ownership and limits
 

@@ -10,6 +10,8 @@ Mit dieser Java-25-Bibliothek kannst du AFP-Druckdaten seitenweise untersuchen u
 
 Der [Kandidat 0.1.0-alpha.2](docs/releases/0.1.0-alpha.2.md) wird aus den Quellen gebaut. Galerie und npm können noch alpha.1 ausliefern.
 
+[Gemeinsame Dokumentenverarbeitung](docs/document-jobs.md) mit JavaPostScript, Ausgabeprofilen und Ressourcenlimits.
+
 ## Entwicklungsstand
 
 Der Zweig `dev/streaming-baseline` enthält die mit JavaPostScript gemeinsam

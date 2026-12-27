@@ -222,8 +222,9 @@ public class Preview {
             try {
                 var out=chunks(chunk);
                 var pdf=new io.github.carstenartur.document.pdf.PdfDocument(out,copy(font),copy(profile),copy(id),128L<<20);
-                for(int n=first;n<=last;n++)render(n,codePage,partners,width,true,rounded,pdf);
-                pdf.finish();
+                io.github.carstenartur.document.DocumentJob.run(sink -> {
+                    for(int n=first;n<=last;n++)render(n,codePage,partners,width,true,rounded,sink);
+                },pdf,io.github.carstenartur.document.DocumentJob.Limits.DEFAULT);
                 reply.done(null,"");
             } catch(Exception e){reply.done(message(e),null);}
         }).start();

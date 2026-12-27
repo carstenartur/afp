@@ -486,6 +486,15 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
         sampleImage(w,h,argb,null,false);
     }
 
+    @Override public void pixels(int w,int h,int[] argb,boolean interpolate) throws IOException {
+        if (!interpolate) {
+            pixels(w,h,argb);
+            return;
+        }
+        if ((long)w*h != argb.length) throw new IOException("Invalid pixel count");
+        samples(w,h,i -> argb[i],true);
+    }
+
     @Override public void samples(int w,int h,java.util.function.IntUnaryOperator source,
                                   boolean interpolate)throws IOException{
         sampleImage(w,h,null,source,interpolate);

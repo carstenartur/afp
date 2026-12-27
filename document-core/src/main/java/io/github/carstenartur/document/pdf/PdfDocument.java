@@ -2,13 +2,14 @@ package io.github.carstenartur.document.pdf;
 
 // Adapted from JavaPostScript PdfRenderer and PdfArchive, MIT, Copyright (c) 2026 Carsten Hammer.
 import io.github.carstenartur.document.Page;
+import io.github.carstenartur.document.DocumentJob;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /** Streaming PDF 1.7 output. Discard partial output on failure. The caller owns the stream. */
-public final class PdfDocument implements Page.Sink {
+public final class PdfDocument implements DocumentJob.Target {
     private static final int MAX_OBJECTS = 500000;
     private final PdfObjects objects;
     final boolean archival;
@@ -147,7 +148,17 @@ public final class PdfDocument implements Page.Sink {
         return font.encode(text);
     }
 
-    public void finish() throws IOException {
+    @Override public DocumentJob.Capabilities capabilities() {
+        return new DocumentJob.Capabilities(font != null, true, !archival, true, false);
+    }
+
+    @Override public void abort() {
+        failed = true;
+        photos.clear();
+        symbols.clear();
+    }
+
+    @Override public void finish() throws IOException {
         if (finished || failed) throw new IllegalStateException("PDF finished");
         if (!objects.hasPages()) throw new IllegalStateException("PDF without pages");
         finished = true;

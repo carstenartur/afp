@@ -17,10 +17,12 @@ The supported subset covers text, images, fonts, overlays, page segments and GOC
 
 The [0.1.0-alpha.2 candidate](docs/releases/0.1.0-alpha.2.md) is a source build. The gallery and registry may still serve alpha.1.
 
+[Portable document jobs](docs/document-jobs.md) connect both interpreters to PDF and banded raster output with shared limits.
+
 ## Development build
 
 This branch includes [document-core](document-core/README.md), a Java 21
-library shared with [JavaPostScript](https://github.com/carstenartur/JavaPostScript/tree/dev/document-core-217).
+library shared with [JavaPostScript](https://github.com/carstenartur/JavaPostScript/tree/dev/shared-jobs).
 AFP still builds on JDK 25. The browser worker can run JavaScript or
 WebAssembly GC. Use [raster bands](docs/browser-rendering.md#raster-output)
 for high-resolution pages. The [600 dpi measurements](docs/raster-600.md)
