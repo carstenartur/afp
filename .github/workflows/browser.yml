@@ -17,8 +17,8 @@ jobs:
   preview:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '25'
@@ -41,19 +41,19 @@ jobs:
           npm install --ignore-scripts --no-audit --no-fund ../carstenhammer-afp-*.tgz typescript@5.9.3
           cp ../../tools/teavm/consumer.mts .
           node_modules/.bin/tsc --strict --module nodenext --target es2022 --noEmit consumer.mts
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: afp-demo
           path: target/viewer/
           retention-days: 14
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: preview-consumer
           path: target/consumer/
           retention-days: 1
       - run: cd target && sha256sum carstenhammer-afp-*.tgz | tee SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tested-archive
           path: |
@@ -74,12 +74,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: preview-consumer
           path: target/consumer
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - if: matrix.browser != 'safari'
@@ -96,8 +96,8 @@ jobs:
     needs: compatibility
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: afp-demo
           path: target/viewer
@@ -109,7 +109,7 @@ jobs:
           trap 'kill "$!"' EXIT
           python3 tools/teavm/test_tablet.py http://127.0.0.1:8836/afp/
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: target/site/afp
 
@@ -127,7 +127,7 @@ jobs:
     outputs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5
         id: deployment
 
   live-tablet:
@@ -136,8 +136,8 @@ jobs:
     env:
       SITE_URL: ${{ needs.deploy.outputs.url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: afp-demo
           path: target/viewer
@@ -153,13 +153,13 @@ jobs:
     env:
       SITE_URL: ${{ needs.deploy.outputs.url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: python -m pip install pillow
       - run: python tools/teavm/test_ipad.py "$SITE_URL"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ipad-safari
