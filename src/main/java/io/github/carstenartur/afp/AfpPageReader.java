@@ -2,6 +2,7 @@ package io.github.carstenartur.afp;
 
 import java.io.IOException;
 import java.io.InputStream;
+import io.github.carstenartur.document.DocumentJob;
 import java.io.UncheckedIOException;
 import io.github.carstenartur.afp.render.DocumentReader;
 import io.github.carstenartur.afp.render.PageRenderer;
@@ -119,6 +120,17 @@ public final class AfpPageReader implements DocumentReader {
         namedFonts=source.namedFonts;
         limits=source.limits;
         rasterFonts=source.rasterFonts;
+    }
+
+    /** Borrow the input for one synchronous portable document job. */
+    public DocumentJob.Source source(InputStream input) {
+        return source(input,AfpResourceLibrary.EMPTY,0);
+    }
+
+    public DocumentJob.Source source(InputStream input, AfpResourceLibrary resources, double normalWidthPt) {
+        java.util.Objects.requireNonNull(input);
+        java.util.Objects.requireNonNull(resources);
+        return sink -> read(input,PageRenderer.to(sink),resources,normalWidthPt);
     }
 
     @Override public void read(InputStream input, PageRenderer receiver) throws IOException {

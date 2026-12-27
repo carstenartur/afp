@@ -1,18 +1,45 @@
 package io.github.carstenartur.document.font;
 
+import io.github.carstenartur.document.MemoryBudget;
+
 /** Validated Unicode cmap with lazily allocated blocks for non-contiguous planes. */
-public final class UnicodeCmap {
-    private final char[][] blocks = new char[0x1100][];
+
+public final class UnicodeCmap implements AutoCloseable {
+    private char[][] blocks;
+    private final MemoryBudget.Lease storage;
+    private long bytes=8L*0x1100;
 
     public UnicodeCmap(byte[] table) {
-        decode(table, 0x110000, (code, glyph) -> {
-            int block = code >>> 8;
-            if (blocks[block] == null) blocks[block] = new char[256];
-            blocks[block][code & 255] = (char)glyph;
-        });
+        this(table,new MemoryBudget(3L<<20));
+    }
+
+    public UnicodeCmap(byte[] table,MemoryBudget memory) {
+        storage=memory.lease();
+        try {
+            storage.require(bytes);
+            blocks=new char[0x1100][];
+            decode(table,0x110000,this::put);
+        } catch(RuntimeException | Error failure) {
+            storage.close();
+            throw failure;
+        }
+    }
+    private void put(int code,int glyph) {
+        int block = code >>> 8;
+        if (blocks[block] == null) {
+            storage.require(bytes+512);
+            bytes+=512;
+            blocks[block] = new char[256];
+        }
+        blocks[block][code & 255] = (char)glyph;
+    }
+    @Override public void close() {
+        blocks=null;
+        storage.close();
     }
 
     public int glyph(int code) {
+        if(blocks==null)throw new IllegalStateException("Closed cmap");
         if (!Character.isValidCodePoint(code)) return 0;
         var block = blocks[code >>> 8];
         return block == null ? 0 : block[code & 255];

@@ -16,3 +16,5 @@
 *.ttc
 *.pfb
 /document-core/target/
+/pdf-input/target/
+/pcl-input/target/

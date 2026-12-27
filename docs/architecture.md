@@ -21,6 +21,8 @@ flowchart TD
     O --> P[PDF and PDF/A-2b]
 ```
 
+[Portable document jobs](document-jobs.md) connect both interpreters to PDF and banded raster output with shared limits.
+
 ## Framing and structure
 
 StructuredField preserves uninterpreted bodies and header values. Its writer can round-trip complete raw fields. AfpParser translates field identifiers into grammar tokens, disables parse tree construction and dispatches events synchronously. An unknown field can be preserved at the framing layer and still be rejected during semantic interpretation.

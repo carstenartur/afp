@@ -5,6 +5,8 @@ The JVM and the TeaVM worker use the same Java code. No print dialog,
 external renderer or SVG conversion is needed. The feature requires a
 source build until a release includes it.
 
+[Portable document jobs](document-jobs.md) connect both interpreters to PDF and banded raster output with shared limits.
+
 ## Export on the JVM
 
 After building the project, set AFP_CP to the compiled classes and the
@@ -67,7 +69,7 @@ validator and visual review remain essential.
 ## Reuse decisions
 
 Build the [shared library](../document-core/README.md) with the matching
-[JavaPostScript branch](https://github.com/carstenartur/JavaPostScript/tree/dev/document-core-217).
+[JavaPostScript branch](https://github.com/carstenartur/JavaPostScript/tree/dev/shared-jobs).
 The integration example below expects the PostScriptPage class from this branch.
 
 | Component | Decision and evidence |

@@ -2,6 +2,7 @@ package io.github.carstenartur.document.raster;
 
 import io.github.carstenartur.document.Page;
 import java.io.IOException;
+import io.github.carstenartur.document.MemoryBudget;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.function.Supplier;
@@ -117,9 +118,16 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
 
     public static void renderBands(Page page,int width,int height,int rows,Jpeg jpeg,TextPainter text,
                                    BandSink sink) throws IOException {
+        renderBands(page,width,height,rows,jpeg,text,sink,null);
+    }
+
+    private MemoryBudget.Lease photos;
+    static void renderBands(Page page,int width,int height,int rows,Jpeg jpeg,TextPainter text,
+                            BandSink sink,MemoryBudget.Lease photos) throws IOException {
         rows=Math.min(rows,height);
         checkBand(width,height,0,rows);
         var target=new RasterPage(page,width,rows);
+        target.photos=photos;
         target.decoder=jpeg;
         target.painter=text;
         for(int top=0;top<height;top+=rows){
@@ -486,6 +494,15 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
         sampleImage(w,h,argb,null,false);
     }
 
+    @Override public void pixels(int w,int h,int[] argb,boolean interpolate) throws IOException {
+        if (!interpolate) {
+            pixels(w,h,argb);
+            return;
+        }
+        if ((long)w*h != argb.length) throw new IOException("Invalid pixel count");
+        samples(w,h,i -> argb[i],true);
+    }
+
     @Override public void samples(int w,int h,java.util.function.IntUnaryOperator source,
                                   boolean interpolate)throws IOException{
         sampleImage(w,h,null,source,interpolate);
@@ -615,12 +632,17 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
             int[] hit=key!=null && key==otherKey && otherWidth==w && other!=null &&
                     other.length==w*h ? other : null;
             boolean keep=lastKey!=null && decoded!=null && decoded.length+w*h<=6*1024*1024;
+            if(photos!=null && !photos.resize(4L*(w*h+(keep?decoded.length:0)))){
+                keep=false;
+                if(!photos.resize(4L*w*h))throw new IOException("JPEG exceeds available raster memory");
+            }
             other=keep?decoded:null;
             otherKey=keep?lastKey:null;
             otherWidth=lastWidth;
             decoded=null;
             lastKey=null;
             decoded=hit!=null?hit:decoder.decode(source.get(),w,h);
+            if(decoded==null || decoded.length!=w*h)throw new IOException("Unexpected JPEG dimensions");
             lastKey=key;
             lastWidth=w;
         }

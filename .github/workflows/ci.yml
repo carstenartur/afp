@@ -26,7 +26,7 @@ jobs:
           test -s /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
           test -s /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf
       - run: /usr/bin/python3 tools/make-test-font.py
-      - run: mvn --batch-mode -Dafp.test.harfBuzz=true verify dependency:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+      - run: mvn --batch-mode -Dafp.test.harfBuzz=true verify org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
       - name: Check documentation and render the quick start
         run: |
           python3 tools/check-docs.py

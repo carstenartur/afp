@@ -200,6 +200,8 @@ public record PageModel(double width, double height, List<Mark> marks) {
             argb = argb.clone();
         }
         @Override public int[] argb() { return argb.clone(); }
+        /** Read one row-major pixel without exposing the backing array. */
+        public int pixel(int index) { return argb[index]; }
     }
 
     private static void finite(double... values) {

@@ -2,7 +2,7 @@ import io.github.carstenartur.afp.AfpPageReader;
 import io.github.carstenartur.afp.AfpResourceLibrary;
 import io.github.carstenartur.afp.model.DocumentLimits;
 import io.github.carstenartur.afp.model.FontResource;
-import io.github.carstenartur.afp.render.PageRenderer;
+import io.github.carstenartur.document.DocumentJob;
 import io.github.carstenartur.document.pdf.PdfDocument;
 
 import io.github.carstenartur.document.desktop.SrgbProfile;
@@ -40,8 +40,7 @@ public class AfpPdf {
             try (var in = Files.newInputStream(Path.of(args[0]));
                     var out = new BufferedOutputStream(Files.newOutputStream(tmp))) {
                 var pdf = new PdfDocument(out, font, profile, id, 512L << 20);
-                reader.read(in, PageRenderer.to(pdf), AfpResourceLibrary.EMPTY, 0.4);
-                pdf.finish();
+                DocumentJob.run(reader.source(in,AfpResourceLibrary.EMPTY,0.4),pdf,DocumentJob.Limits.DEFAULT);
             }
             Files.move(tmp, dest);
         } finally {

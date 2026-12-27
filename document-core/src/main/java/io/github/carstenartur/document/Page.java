@@ -5,6 +5,11 @@ import java.util.List;
 
 /** Synchronous display list in points, top-left origin. Resources are borrowed during replay. */
 public interface Page {
+    /** Optional logical data, separate from display-list replay. */
+    default io.github.carstenartur.document.structure.Structure structure() {
+        return io.github.carstenartur.document.structure.Structure.NONE;
+    }
+
     double width();
 
     double height();
