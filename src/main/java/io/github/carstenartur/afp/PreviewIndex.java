@@ -23,10 +23,12 @@ public final class PreviewIndex {
     record Font(String alias,double size,int rotation) {}
     private final Fonts fonts;
     private final DocumentBudget resources=new DocumentBudget(8_000_000,32_000_000);
+    final FormResources forms=new FormResources(resources);
+    private final JpegResources photos=new JpegResources(new DocumentBudget(32_000_000,32_000_000));
     private final InlineFonts inline=new InlineFonts(resources,this::outline);
     private int outlines;
-    private FocaFace outline(InputStream input,FocaCodePageResource page,DocumentBudget budget) throws IOException {
-        return FocaOutline.read(input,page,(pfb,points)->{
+    private FocaFace outline(InputStream input,FocaCodePageResource page,DocumentBudget budget,int height) throws IOException {
+        return FocaOutline.read(input,page,height,(pfb,points)->{
             if (++outlines>64) throw new IOException("Type 1 face limit");
             budget.reserveEncodedBytes(pfb.length);
             String alias="PFB"+outlines;
@@ -54,12 +56,17 @@ public final class PreviewIndex {
     private final Map<String,List<String>> links=new HashMap<>();
     private final Map<String,String> aliases=new HashMap<>();
     private final Map<String,PageModel.Image> images=new HashMap<>();
-    private final List<Range> pages=new ArrayList<>();
+    // Two primitive words per page. Allocate a Range only on random access.
+    private int[] offsets=new int[128];
+    private int pageCount;
 
     private final RasterCodec jpeg;
     private PreviewIndex(Fonts fonts,RasterCodec jpeg) { this.fonts=fonts; this.jpeg=jpeg; }
-    public int count() { return pages.size(); }
-    public Range page(int index) { return pages.get(index); }
+    public int count() { return pageCount; }
+    public Range page(int index) {
+        if (index<0 || index>=pageCount) throw new IndexOutOfBoundsException();
+        return new Range(offsets[index*2],offsets[index*2+1]);
+    }
 
     static ImageObjectReader image(DocumentBudget budget,RasterCodec jpeg) {
         var codecs=new HashMap<IocaImageEncoding,RasterCodec>();
@@ -81,8 +88,9 @@ public final class PreviewIndex {
         return name.toString();
     }
 
-    PageModel.Image include(byte[] b,PageGeometry geometry,DocumentBudget budget) throws IOException {
+    PageModel.Mark include(byte[] b,PageGeometry geometry,DocumentBudget budget) throws IOException {
         var include=ImageInclude.read(b,geometry,key(b));
+        if (include.jpeg()) return photos.place(include,budget);
         var source=images.get(include.name());
         if (source==null) throw new IOException("Unknown image resource");
         budget.reserveRaster(source.pixelWidth(),source.pixelHeight());
@@ -96,7 +104,7 @@ public final class PreviewIndex {
                 case CodedFontMapping.CodedFontReference coded -> coded.name();
                 case CodedFontMapping.CharacterSetReference pair -> pair.characterSet()+"/"+pair.codePage();
             };
-            var face=inline.resolve(key);
+            var face=inline.resolve(key,entry.getValue() instanceof CodedFontMapping.CharacterSetReference pair ? pair.height() : 0);
             int angle=ref.rotation()==null?0:ref.rotation();
             if (unicode.containsKey(entry.getKey()) || raster.containsKey(entry.getKey()))
                 throw new IOException("Duplicate font identifier");
@@ -141,8 +149,17 @@ public final class PreviewIndex {
     }
 
     public static PreviewIndex read(InputStream input,Fonts fonts,RasterCodec jpeg) throws IOException {
+        return read(input, fonts, jpeg, AfpResourceLibrary.EMPTY);
+    }
+
+    public static PreviewIndex read(InputStream input, Fonts fonts, RasterCodec jpeg,
+                                    AfpResourceLibrary external) throws IOException {
         var result=new PreviewIndex(fonts,jpeg);
-        new AfpParser().parse(input,result.new Scanner());
+        // Keep document seek offsets independent of external resource byte counts.
+        var scanner=result.new Scanner();
+        external.apply(scanner);
+        scanner.offset=0;
+        new AfpParser().parse(input,scanner);
         if (result.count()==0) throw new IOException("No pages in input");
         return result;
     }
@@ -170,23 +187,29 @@ public final class PreviewIndex {
                 if (id==0xd3a8af) start=offset;
                 offset+=field.encodedLength();
                 if (id==0xd3a9af) {
-                    if (pages.size()>=100000 || offset-start>16*1024*1024) throw new IOException("Preview page limit");
-                    pages.add(new Range(start,offset-start));
+                    if (pageCount>=100000 || offset-start>16*1024*1024) throw new IOException("Preview page limit");
+                    if (pageCount*2==offsets.length)
+                        offsets=Arrays.copyOf(offsets,Math.min(200000,offsets.length*2));
+                    offsets[pageCount*2]=start;
+                    offsets[pageCount*2+1]=offset-start;
+                    pageCount++;
                 }
-                if (id==0xd3a8c6 || group!=null) resourceField(field);
+                field=forms.route(field);
+                if (field!=null && (id==0xd3a8c6 || group!=null)) resourceField(field);
             } catch (IOException e) { throw new UncheckedIOException(e); }
         }
 
         private void resourceField(StructuredField field) throws IOException {
             byte[] b=field.body();
+            if (photos.accept(field,field.identifier()==0xd3a8ce || field.identifier()==0xd3a9ce ? key(b) : null)) return;
             if (foca && field.identifier()!=0xd3a9ce) {
                 inline.append(field);
                 return;
             }
             switch (field.identifier()) {
-                case 0xd3a8c6 -> group=key(b);
+                case 0xd3a8c6 -> group=b.length==0 ? "" : key(b);
                 case 0xd3a9c6 -> {
-                    if (!key(b).equals(group)) throw new IOException("Resource group mismatch");
+                    if (!(b.length==0 ? "" : key(b)).equals(group)) throw new IOException("Resource group mismatch");
                     group=null;
                 }
                 case 0xd3a8ce -> {

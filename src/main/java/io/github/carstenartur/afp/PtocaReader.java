@@ -9,11 +9,14 @@ public final class PtocaReader {
     private PtocaReader() {}
 
     public interface Listener {
+        default void textColor(int argb) throws IOException {}
         /** Before a control other than TRN. A split code unit must be complete here. */
         default void endTransparentRun() throws IOException {}
         default void variableSpaceIncrement(int coordinate) throws IOException {
             if (coordinate != 0) throw new IOException("Nonzero variable space increment unsupported: " + coordinate);
         }
+        default void baselineIncrement(int units) throws IOException { throw new IOException("Unsupported SBI"); }
+        default void nextLine() throws IOException { throw new IOException("Unsupported BNL"); }
         default void inlineMargin(int coordinate) throws IOException {
             throw new IOException("Inline margin unsupported by listener");
         }
@@ -106,6 +109,21 @@ public final class PtocaReader {
             if (runs!=null && function!=0x6a) runs.flush(listener);
             if ((function&0xfe)!=0xda) listener.endTransparentRun();
             switch (function & 0xfe) {
+                case 0x80 -> listener.textColor(GocaColor.process(payload,parameterOffset,parameterLength,false));
+                case 0x74 -> {
+                    if ((parameterLength!=2 && parameterLength!=3) || coordinate(payload,parameterOffset,2)!=0)
+                        throw new IOException("Unsupported text color");
+                    listener.textColor(0xff000000);
+                }
+                case 0xd0 -> {
+                    int units=coordinate(payload,parameterOffset,parameterLength);
+                    if (units>32767) throw new IOException("Negative baseline increment");
+                    listener.baselineIncrement(units);
+                }
+                case 0xd8 -> {
+                    if (parameterLength!=0) throw new IOException("Invalid BNL");
+                    listener.nextLine();
+                }
                 case 0xc0 -> listener.inlineMargin(coordinate(payload, parameterOffset, parameterLength));
                 case 0xc4 -> listener.variableSpaceIncrement(coordinate(payload, parameterOffset, parameterLength));
                 case 0xf8 -> { /* NOP: parameter data is ignored by definition. */ }

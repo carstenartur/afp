@@ -4,23 +4,48 @@
 [![FOP interoperability](https://github.com/carstenartur/afp/actions/workflows/fop-interoperability.yml/badge.svg?event=pull_request)](https://github.com/carstenartur/afp/actions/workflows/fop-interoperability.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Read Advanced Function Presentation print streams in Java, inspect their structure and render supported pages to SVG or Java2D. Each page is delivered as it becomes available. A caller can inspect the first page without retaining the rest of the job.
+Read Advanced Function Presentation print streams in Java, inspect their structure and render supported pages to [PDF or PDF/A-2b](docs/pdf.md), SVG or Java2D. Each page is delivered as it becomes available. A caller can inspect the first page without retaining the rest of the job.
 
 **Status** · Experimental Java 25 library · Maven 3.9+ · Build from source.
-The supported subset covers text, selected image formats and font resources. Validate output against an independent reference before using it for print or archival decisions. [Check compatibility](docs/user-guide.md#compatibility) before processing a new document family.
+The supported subset covers text, images, fonts, overlays, page segments and GOCA paths. Callers can supply [external AFP resources](docs/user-guide.md#supply-an-afp-resource-library). Validate output against an independent reference before using it for print or archival decisions. [Check compatibility](docs/user-guide.md#compatibility) before processing a new document family.
 
 [User guide](docs/user-guide.md) · [Developer guide](docs/developer-guide.md) · [Design and evidence](docs/README.md) · [Security](SECURITY.md) · [Deutsch](README.de.md)
 
 **[Open the live AFP gallery](https://carstenartur.github.io/afp/)** · [Try the AFP gallery with three samples or your own file](docs/browser-rendering.md#afp-gallery)
+
+[npm @carstenhammer/afp](https://www.npmjs.com/package/@carstenhammer/afp) · [Zenodo · All versions](https://doi.org/10.5281/zenodo.25653171)
+
+The [0.1.0-alpha.2 candidate](docs/releases/0.1.0-alpha.2.md) is a source build. The gallery and registry may still serve alpha.1.
+
+## Development build
+
+This branch includes [document-core](document-core/README.md), a Java 21
+library shared with [JavaPostScript](https://github.com/carstenartur/JavaPostScript/tree/dev/document-core-217).
+AFP still builds on JDK 25. The browser worker can run JavaScript or
+WebAssembly GC. Use [raster bands](docs/browser-rendering.md#raster-output)
+for high-resolution pages. The [600 dpi measurements](docs/raster-600.md)
+cover memory, throughput and pixel comparisons on specific inputs.
+
+The gallery and npm links above may point to earlier builds. The commands
+below select the source branch described here.
+
+### Standalone or combined Java build
+
+For AFP alone run `mvn -B clean verify` with Java 25. The default artifact
+contains the common rendering classes. To use both interpreters on the
+same classpath, follow the [joint reactor instructions](document-core/README.md#building-the-consumers).
+This builds two thin JARs and one shared core without a registry download.
+The [PostScript comparison](https://github.com/carstenartur/JavaPostScript/pull/217)
+covers PS and EPS. Use the [AFP results](docs/raster-600.md) for AFP inputs.
 
 ## Render your first page
 
 Run the following in a POSIX shell with JDK 25 and Maven on PATH.
 
 ```sh
-git clone https://github.com/carstenartur/afp.git
+git clone --branch dev/streaming-baseline https://github.com/carstenartur/afp.git
 cd afp
-mvn -B verify dependency:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+mvn -B verify org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
 java -cp "target/classes:$(cat target/classpath.txt)" examples/RenderAfp.java
 ```
 

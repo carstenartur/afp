@@ -36,7 +36,7 @@ final class DataObjectFonts {
     }
 
     void field(StructuredField field) throws IOException {
-        if (field.flags()!=0 || field.reserved()!=0) throw new IOException("Unsupported font object header");
+        if (field.flags()!=0) throw new IOException("Unsupported font object header");
         byte[] b=field.body();
         switch (field.identifier()) {
             case 0xd3a892 -> {

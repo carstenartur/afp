@@ -45,4 +45,24 @@ class SvgRendererTest {
             assertThrows(IOException.class, () -> new SvgRenderer(new StringWriter()).render(page));
         }
     }
+
+    @Test void workerSlotsStayStableAndOverflowIsSelfContained() throws Exception {
+        var sent=new java.util.ArrayList<byte[]>();
+        var cache=new SvgWriter.JpegCache(sent::add);
+        var marks=new java.util.ArrayList<PageModel.Mark>();
+        for (int i=0;i<257;i++) marks.add(new PageModel.Jpeg(1,1,new byte[]{(byte)i}));
+        var first=new StringWriter();
+        new SvgWriter(first,RasterImages::png,p->"",cache).render(new PageModel(10,10,marks));
+        assertEquals(256,sent.size());
+        assertTrue(first.toString().contains("data-afp-photo='255'"));
+        assertTrue(first.toString().contains("href='data:image/jpeg;base64,AA=='"));
+        var next=new StringWriter();
+        new SvgWriter(next,RasterImages::png,p->"",cache).render(new PageModel(10,10,List.of(marks.getFirst())));
+        assertTrue(next.toString().contains("data-afp-photo='0'"));
+        assertEquals(256,sent.size());
+        var standalone=new StringWriter();
+        new SvgRenderer(standalone).render(new PageModel(10,10,List.of(marks.getFirst())));
+        assertFalse(standalone.toString().contains("data-afp-photo"));
+        assertTrue(standalone.toString().contains("href='data:image/jpeg;base64,AA=='"));
+    }
 }

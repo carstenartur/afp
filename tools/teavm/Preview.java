@@ -1,8 +1,10 @@
 import io.github.carstenartur.afp.render.PageModel;
+import io.github.carstenartur.document.raster.RasterPage;
 import java.util.ArrayList;
 import java.util.List;
 import io.github.carstenartur.afp.PreviewReader;
 import io.github.carstenartur.afp.PreviewIndex;
+import io.github.carstenartur.afp.AfpResourceLibrary;
 import io.github.carstenartur.afp.render.SvgWriter;
 import io.github.carstenartur.afp.model.RasterPixels;
 import java.io.*;
@@ -15,6 +17,7 @@ import org.teavm.jso.typedarrays.Uint8Array;
 
 /** One indexed file per dedicated worker. */
 public class Preview {
+    @JSFunctor public interface ResourceSlice extends JSObject { Uint8Array read(int index,int start,int length); }
     @JSFunctor public interface Slice extends JSObject { Uint8Array read(int start,int length); }
     @JSFunctor public interface Register extends JSObject { String add(String alias,Uint8Array data); }
     @JSFunctor public interface Measure extends JSObject { double width(String alias,double size,String text); }
@@ -37,6 +40,7 @@ public class Preview {
     private static native String nfc(String text);
 
     @JSFunctor public interface Pixels extends JSObject { void done(Uint8Array bytes); }
+    @JSFunctor public interface Photo extends JSObject { void add(Uint8Array bytes); }
     @JSFunctor public interface Jpeg extends JSObject { void decode(Uint8Array data,int width,int height,Pixels result); }
     @JSFunctor public interface Reply extends JSObject { void done(String error,String value); }
 
@@ -46,7 +50,7 @@ public class Preview {
         decoder.decode(data,width,height,result::complete);
     }
 
-    private static RasterPixels jpeg(byte[] bytes,int width,int height,int max) throws IOException {
+    private static int[] jpeg(byte[] bytes,int width,int height,int max) throws IOException {
         if (bytes.length<4 || (bytes[0]&255)!=255 || (bytes[1]&255)!=216 || (long)width*height>max)
             throw new IOException("Invalid JPEG input");
         var input=new Uint8Array(bytes.length);
@@ -55,26 +59,181 @@ public class Preview {
         if (pixels==null || pixels.getLength()!=4*width*height) throw new IOException("Invalid JPEG data or dimensions");
         var rgb=new int[width*height];
         for (int i=0;i<rgb.length;i++) rgb[i]=0xff000000|(pixels.get(4*i)<<16)|(pixels.get(4*i+1)<<8)|pixels.get(4*i+2);
-        return new RasterPixels(width,height,rgb);
+        return rgb;
     }
 
-    @JSExport public static void openDocument(Slice source,Register register,Measure measure,Jpeg jpeg,Direction direction,Glyph painter,Vertical vertical,Reply callback) {
+    @JSExport public static void openDocument(Slice source,int count,ResourceSlice resources,Register register,Measure measure,Jpeg jpeg,Direction direction,Glyph painter,Vertical vertical,Photo share,Reply callback) {
+        photos=share==null ? new SvgWriter.JpegCache() : new SvgWriter.JpegCache(bytes->{
+            var data=new Uint8Array(bytes.length);
+            for (int i=0;i<bytes.length;i++) data.set(i,(short)(bytes[i]&255));
+            share.add(data);
+        });
+        nextStrip=null;
+        cachedPage=null;
         layout=vertical;
         decoder=jpeg;
         new Thread(()->{
-            try { callback.done(null,Integer.toString(open(source,register,measure,direction,painter))); }
+            try { callback.done(null,Integer.toString(open(source,count,resources,register,measure,direction,painter))); }
             catch (Exception e) { callback.done(message(e),null); }
         }).start();
     }
-    @JSExport public static void renderPage(int number,String codePage,Uint8Array partners,Reply callback) {
+    @JSFunctor public interface TileSink extends JSObject {
+        void done(int x,int y,int width,int height,Uint8Array rgba);
+    }
+    @JSFunctor public interface TextTile extends JSObject {
+        void draw(String family,String text,double size,int color,double a,double b,double c,double d,
+                  double x,double y,TileSink result);
+    }
+    private static RasterPage.TextPainter textPainter(TextTile host){
+        return (family,text,size,color,a,b,c,d,x,y)->{
+            RasterPage.Tile[] result=new RasterPage.Tile[1];
+            host.draw(family,text,size,color,a,b,c,d,x,y,(left,top,w,h,rgba)->{
+                if(w<0 || h<0 || (long)w*h>4_000_000 || rgba.getLength()!=4*w*h)return;
+                int[] argb=new int[w*h];
+                for(int i=0;i<argb.length;i++){
+                    int j=i*4;
+                    argb[i]=(rgba.get(j+3)<<24)|(rgba.get(j)<<16)|(rgba.get(j+1)<<8)|rgba.get(j+2);
+                }
+                result[0]=new RasterPage.Tile(left,top,w,h,argb);
+            });
+            return result[0];
+        };
+    }
+
+    // Code page and font partners are fixed for the lifetime of the worker.
+    private static io.github.carstenartur.document.Page cachedPage;
+    private static int cachedNumber;
+    private static double cachedWidth;
+    private static boolean cachedRounded;
+
+    private static io.github.carstenartur.document.Page prepare(int number,String codePage,Uint8Array partners,
+            double normalWidth,boolean rounded)throws IOException {
+        if(cachedPage==null || cachedNumber!=number || cachedWidth!=normalWidth || cachedRounded!=rounded){
+            nextStrip=null;
+            cachedPage=null;
+            io.github.carstenartur.document.Page[] result=new io.github.carstenartur.document.Page[1];
+            render(number,codePage,partners,normalWidth,true,rounded,page->result[0]=page);
+            if(result[0]==null)throw new IOException("Missing page");
+            cachedNumber=number;
+            cachedWidth=normalWidth;
+            cachedRounded=rounded;
+            cachedPage=result[0];
+        }
+        return cachedPage;
+    }
+
+    @org.teavm.jso.JSBody(params={"out","n"},script="""
+            if (!(out instanceof Uint32Array) || out.length !== n) throw Error('Expected one word per pixel');
+            return new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+            """)
+    private static native boolean littleEndian(org.teavm.jso.JSObject out,int n);
+
+    @org.teavm.jso.JSBody(params={"out","i","a","b","c","d","e","f","g","h"},script="""
+            out[i]=a;out[i+1]=b;out[i+2]=c;out[i+3]=d;
+            out[i+4]=e;out[i+5]=f;out[i+6]=g;out[i+7]=h;
+            """)
+    private static native void put(org.teavm.jso.JSObject out,int i,int a,int b,int c,int d,int e,int f,int g,int h);
+
+    private static RasterPage.BandReader.PixelBlock destination(org.teavm.jso.JSObject out,int size){
+        boolean little=littleEndian(out,size);
+        return (i,n,a,b,c,d,e,f,g,h)->{
+            // The final partial block ends at the exact typed array boundary.
+            if(little)put(out,i,a,b,c,d,e,f,g,h);
+            else put(out,i,Integer.reverseBytes(a),Integer.reverseBytes(b),Integer.reverseBytes(c),Integer.reverseBytes(d),
+                    Integer.reverseBytes(e),Integer.reverseBytes(f),Integer.reverseBytes(g),Integer.reverseBytes(h));
+        };
+    }
+
+    // Keep at most one scratch raster between consecutive calls on the worker.
+    private record Strip(RasterPage.BandReader reader,int top,int rows) {}
+    private static Strip nextStrip;
+
+    @JSExport public static void streamRgba(int number,String codePage,Uint8Array partners,
+            double normalWidth,boolean rounded,int width,int height,int fullHeight,int top,TextTile text,JSObject out,Reply callback) {
         new Thread(()->{
-            try { callback.done(null,render(number,codePage,partners)); }
+            try {
+                var page=prepare(number,codePage,partners,normalWidth,rounded);
+                var pending=nextStrip;
+                nextStrip=null;
+                // The text painter is bound to the tile dimensions of its first call.
+                var reader=pending!=null && pending.top()==top && pending.rows()==height &&
+                        pending.reader().fits(width,fullHeight,height) ? pending.reader() :
+                        new RasterPage.BandReader(page,width,fullHeight,height,
+                        (bytes,w,h)->jpeg(bytes,w,h,4_000_000),textPainter(text));
+                reader.packed(top,height,destination(out,width*height));
+                if(fullHeight-top>=2*height)nextStrip=new Strip(reader,top+height,height);
+                callback.done(null,"");
+            } catch(UnsupportedOperationException unsupported) {
+                callback.done("Unsupported raster: "+message(unsupported),null);
+            } catch(Exception e){ callback.done(message(e),null); }
+        }).start();
+    }
+    @JSExport public static void renderPage(int number,String codePage,Uint8Array partners,double normalWidth,boolean print,boolean wholePointJpegs,Reply callback) {
+        new Thread(()->{
+            try { callback.done(null,render(number,codePage,partners,normalWidth,print,wholePointJpegs,null)); }
             catch (Exception e) { callback.done(message(e),null); }
         }).start();
     }
+    @org.teavm.jso.JSBody(params={"data","length"},script="return data.subarray(0,length);")
+    private static native Uint8Array slice(Uint8Array data,int length);
+    private static byte[] copy(Uint8Array source) {
+        if(source==null)return null;
+        byte[] data=new byte[source.getLength()];
+        for(int i=0;i<data.length;i++)data[i]=(byte)source.get(i);
+        return data;
+    }
+
+    private static OutputStream chunks(Photo chunk){
+        return new OutputStream(){
+                    private Uint8Array buffer=new Uint8Array(65536);
+                    private int used;
+                    @Override public void write(int b){
+                        buffer.set(used++,(short)(b&255));
+                        if(used==65536)flush();
+                    }
+                    @Override public void flush(){
+                        if(used==0)return;
+                        // Both worker sinks synchronously copy into an immutable Blob.
+                        chunk.add(slice(buffer,used));
+                        used=0;
+                    }
+                };
+    }
+
+    @JSExport public static void exportRaster(int number,String codePage,Uint8Array partners,
+            double normalWidth,boolean rounded,int width,int height,int rows,boolean pdf,TextTile text,
+            Photo chunk,Reply reply) {
+        new Thread(()->{
+            try {
+                var page=prepare(number,codePage,partners,normalWidth,rounded);
+                var encoder=new io.github.carstenartur.document.pdf.RasterExport(width,height,rows,
+                        (bytes,w,h)->jpeg(bytes,w,h,4_000_000),textPainter(text));
+                if(pdf)encoder.pdf(page,chunks(chunk));
+                else encoder.png(page,chunks(chunk));
+                reply.done(null,"");
+            } catch(Exception e){reply.done(message(e),null);}
+        }).start();
+    }
+
+    /** Transfer completed chunks to the worker. Never build a document-sized TeaVM array. */
+    @JSExport public static void exportPdf(int first,int last,String codePage,Uint8Array partners,double width,
+            boolean rounded,Uint8Array font,Uint8Array profile,Uint8Array id,Photo chunk,Reply reply) {
+        new Thread(()->{
+            try {
+                var out=chunks(chunk);
+                var pdf=new io.github.carstenartur.document.pdf.PdfDocument(out,copy(font),copy(profile),copy(id),128L<<20);
+                for(int n=first;n<=last;n++)render(n,codePage,partners,width,true,rounded,pdf);
+                pdf.finish();
+                reply.done(null,"");
+            } catch(Exception e){reply.done(message(e),null);}
+        }).start();
+    }
+
     private static String message(Exception e) { return e.getMessage()==null?"Invalid AFP document":e.getMessage(); }
 
     private static PreviewIndex index;
+    private static SvgWriter.JpegCache photos;
+    private static SvgWriter.OutlineCache outlines;
     private static Slice file;
 
     private static final class Window extends InputStream {
@@ -102,9 +261,17 @@ public class Preview {
         }
     }
 
-    private static int open(Slice source,Register register,Measure measure,Direction direction,Glyph painter) throws IOException {
+    private static int open(Slice source,int count,ResourceSlice resources,Register register,Measure measure,Direction direction,Glyph painter) throws IOException {
         index=null;
+        outlines=new SvgWriter.OutlineCache();
         file=source;
+        if (count<0 || count>64) throw new IOException("Resource file count limit");
+        var streams=new InputStream[count];
+        for (int i=0;i<count;i++) {
+            int id=i;
+            streams[i]=new Window((start,length)->resources.read(id,start,length));
+        }
+        var library=AfpResourceLibrary.read(streams);
         index=PreviewIndex.read(new Window(source),new PreviewIndex.Fonts() {
             @Override public String normalize(String text) { return nfc(text); }
             @Override public boolean rtl(String text) { return direction.rtl(text); }
@@ -146,7 +313,7 @@ public class Preview {
             @Override public double measure(String alias,double size,String run) {
                 return alias.startsWith("Vertical")?vertical(alias.substring(8),size,run):measure.width(alias,size,run);
             }
-        },Preview::jpeg);
+        },(data,w,h,max)->new RasterPixels(w,h,jpeg(data,w,h,max)),library);
         return index.count();
     }
 
@@ -196,21 +363,31 @@ public class Preview {
         return marks;
     }
 
-    private static String render(int number,String codePage,Uint8Array partners) throws IOException {
+    private static String render(int number,String codePage,Uint8Array partners,double normalWidth,boolean print,boolean wholePointJpegs,io.github.carstenartur.document.Page.Sink pdf) throws IOException {
         if (index==null || number<1 || number>index.count()) throw new IOException("Unknown page");
         var range=index.page(number-1);
         var input=new Window((start,length)->file.read(range.start()+start,Math.min(length,range.length()-start)));
         var writer=new StringWriter();
         var labels=new java.util.IdentityHashMap<PageModel.Positioned,String>();
         var options=new PreviewReader.Options() {
+            @Override public double gocaNormalWidthPt() { return normalWidth; }
             @Override public int doubleBytePartner(int id) { return partners.get(id); }
+            @Override public void relocated(PageModel.Positioned original, PageModel.Positioned placed) {
+                String label = labels.remove(original);
+                if (label != null) labels.put(placed, label);
+            }
             @Override public void label(PageModel.Positioned mark,String unicode) {
                 // XML 1.0 cannot carry every Unicode scalar. Keep such mappings in the resource only.
                 if (unicode.chars().noneMatch(c->c<32 && c!=9 && c!=10 && c!=13 || c==65534 || c==65535))
                     labels.put(mark,unicode);
             }
         };
-        new PreviewReader(codePage,10,6).read(input,page->new SvgWriter(writer,Png::encode,labels::get).render(page),index,options);
+        new PreviewReader(codePage,10,6).read(input,page->{
+            var view=wholePointJpegs ? page.withWholePointJpegs() : page;
+            if(pdf!=null) pdf.accept(new io.github.carstenartur.afp.render.DocumentPage(view));
+            else new SvgWriter(writer,Png::encode,labels::get,print ? new SvgWriter.JpegCache() : photos,outlines)
+                .render(view);
+        },index,options);
         return writer.toString();
     }
 }

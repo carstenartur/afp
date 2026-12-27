@@ -22,14 +22,19 @@ final class FocaOutline implements FocaFace {
     interface Factory { Painter open(byte[] pfb,double points) throws IOException; }
     interface Painter { PageModel.Mark paint(String label) throws IOException; }
 
-    static FocaOutline read(InputStream input,FocaCodePageResource page,Factory factory) throws IOException {
+    static FocaOutline read(InputStream input,FocaCodePageResource page,int height,Factory factory) throws IOException {
         var names=new ByteArrayOutputStream();
         var patterns=new ByteArrayOutputStream();
         Map<Integer,byte[]> fields=new HashMap<>();
+        int indexes=0;
         StructuredField f;
         while ((f=StructuredField.read(input))!=null) {
             byte[] b=f.body();
             switch (f.identifier()) {
+                case 0xd38c89 -> {
+                    // Only the zero-degree metrics are used. Placement rotates the outlines.
+                    if (indexes++==0) fields.put(f.identifier(),b);
+                }
                 case 0xd3ab89 -> names.write(b,0,b.length);
                 case 0xd3ee89 -> patterns.write(b,0,b.length);
                 default -> {
@@ -40,10 +45,12 @@ final class FocaOutline implements FocaFace {
         byte[] ctrl=fields.get(0xd3a789), desc=fields.get(0xd3a689), orient=fields.get(0xd3ae89);
         if (ctrl==null || desc==null || orient==null || !fields.containsKey(0xd3ac89) || !fields.containsKey(0xd38c89) || ctrl.length!=42 || ctrl[0]!=1 || ctrl[2]!=0 || ctrl[3]!=0 || ctrl[4]!=2 || ctrl[5]!=2 || u16(ctrl,6)!=1000 || u16(ctrl,8)!=1000
                 || ctrl[14]!=26 || ctrl[20]!=22 || ctrl[21]!=0 || ctrl[35]!=12
-                || desc.length!=80 || orient.length!=26 || u16(orient,2)!=0 || orient[12]!=0
-                || fields.get(0xd3ac89).length!=22 || fields.containsKey(0xd3a289))
+                || desc.length!=80 || (indexes!=1 && indexes!=4) || orient.length!=26*indexes || u16(orient,2)!=0 || (orient[12]&~8)!=0
+                || fields.get(0xd3ac89).length!=22*indexes || fields.containsKey(0xd3a289))
             throw new IOException("Unsupported outline font control or orientation");
-        double points=u16(desc,36)/10.0;
+        for (int i=1;i<indexes;i++) if (u16(orient,26*i+2)!=i*0x2d00)
+            throw new IOException("Invalid outline orientation order");
+        double points=height>0 ? height/20.0 : u16(desc,36)/10.0;
         if (points<=0 || points>3276.7) throw new IOException("Invalid outline point size");
         double scale=points/1000;
         var face=new FocaOutline(page,scale*u16(orient,8));

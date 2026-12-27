@@ -6,7 +6,6 @@ import io.github.carstenartur.afp.render.PageRenderer;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.HashMap;
 import java.nio.ByteBuffer;
@@ -31,18 +30,18 @@ public record PreviewReader(String codePage, double size, double advance) implem
 
     /** Explicit document profile. Unpaired fonts retain their native fixed width. */
     public interface Options {
+        default double gocaNormalWidthPt() { return 0; }
         default int doubleBytePartner(int localId) { return 0; }
+        default void relocated(PageModel.Positioned original, PageModel.Positioned placed) {}
         default void label(PageModel.Positioned mark,String unicode) {}
     }
 
     public void read(InputStream input,PageRenderer receiver,PreviewIndex index,Options options) throws IOException {
+        double normalWidth=options.gocaNormalWidthPt();
+        GocaReader.checkWidth(normalWidth);
         var listener=new AfpListener() {
-            private final PageEnvironment environment=new PageEnvironment();
-            private final List<PageModel.Mark> marks=new ArrayList<>();
+            private PageInterpreter<Bindings> page;
             private PreviewText text;
-            private final HashMap<Integer,PreviewIndex.Font> selected=new HashMap<>();
-            private final HashMap<Integer,FocaFace> raster=new HashMap<>();
-            private ImageObjectReader image;
             private DocumentBudget budget;
             private PtxStream stream;
             private int depth,fields,controls;
@@ -52,25 +51,26 @@ public record PreviewReader(String codePage, double size, double advance) implem
             }
             @Override public void endPageGroup() { depth--; }
             @Override public void beginPage() {
-                environment.beginPage();
-                marks.clear();
                 controls=0;
-                selected.clear();
-                raster.clear();
                 budget=new DocumentBudget(4_000_000,12_000_000);
+                page = new PageInterpreter<>(index == null ? null : index.forms, budget, normalWidth,
+                        (id,data,start,length)->{
+                            if (id!=0) throw new IOException("Unresolved GOCA character set "+id);
+                            var text=new StringBuilder(length);
+                            for (int i=start;i<start+length;i++) text.append(codePage.charAt(data[i]&255));
+                            return new GocaText.Run(text.toString(),"monospace",size,advance);
+                        }, Bindings::new, () -> index == null ? PreviewIndex.image(budget,null) : index.image(budget),
+                        options::relocated);
             }
             @Override public void field(StructuredField field) {
                 try {
                     if (++fields>250000) throw new IOException("Preview field limit");
                     if (field.flags()!=0) throw new IOException("Unsupported field flags in preview");
+                    if (page != null && page.accept(field, this::field)) return;
                     switch (field.identifier()) {
-                        case 0xd3a8c9 -> environment.beginEnvironment();
-                        case 0xd3a6af -> environment.descriptor(field);
-                        case 0xd3b19b -> environment.textDescriptor(field.body());
-                        case 0xd3a9c9 -> environment.endEnvironment();
                         case 0xd3a89b -> {
-                            if (!environment.ready()) throw new IOException("Missing preview page geometry");
-                            text=new PreviewText(environment.textGeometry(),index,selected,raster,budget,options);
+                            if (!page.environment.ready()) throw new IOException("Missing preview page geometry");
+                            text=new PreviewText(page.environment.textGeometry(),index,page.fonts.selected,page.fonts.raster,budget,options);
                             stream=new PtxStream(text);
                         }
                         case 0xd3ee9b -> {
@@ -82,44 +82,41 @@ public record PreviewReader(String codePage, double size, double advance) implem
                         case 0xd3a99b -> {
                             stream.finish();
                             text.checkShift();
-                            marks.addAll(text.resolvedMarks());
+                            page.marks.addAll(text.resolvedMarks());
                             stream=null;
                             text=null;
                         }
                         case 0xd3ab8a -> {
-                            if (index!=null) index.mapRaster(field.body(),raster,selected);
+                            if (index!=null) index.mapRaster(field.body(),page.fonts.raster,page.fonts.selected);
                         }
                         case 0xd3abc3 -> {
                             if (index==null) throw new IOException("Missing resource index");
-                            index.map(field.body(),selected);
-                            for (int id:raster.keySet()) if (selected.containsKey(id)) throw new IOException("Duplicate font ID");
+                            index.map(field.body(),page.fonts.selected);
+                            for (int id:page.fonts.raster.keySet()) if (page.fonts.selected.containsKey(id)) throw new IOException("Duplicate font ID");
                         }
-                        case 0xd3a8fb -> image=index==null?PreviewIndex.image(budget,null):index.image(budget);
-                        case 0xd3a9fb -> {
-                            marks.add(image.finish());
-                            image=null;
-                        }
-                        case 0xd3a8c7,0xd3a6c3,0xd3acc3,0xd3a66b,0xd3ac6b,0xd3abfb,0xd3a6fb,0xd3a9c7,0xd3eefb ->
-                            image.field(field);
                         case 0xd3afc3 -> {
-                            if (index==null || !environment.ready()) throw new IOException("Missing image context");
-                            marks.add(index.include(field.body(),environment.geometry(),budget));
+                            if (index==null || !page.environment.ready()) throw new IOException("Missing image context");
+                            page.marks.add(index.include(field.body(),page.environment.geometry(),budget));
                         }
-                        case 0xd3a8a8,0xd3a9a8,0xd3a8ad,0xd3a9ad,0xd3a8af,0xd3a9af -> { }
+                        case 0xd3a8a8,0xd3a9a8,0xd3a8ad,0xd3a9ad,0xd3a8af,0xd3a9af,0xd3eeee,0xd3a090 -> { }
                         default -> throw new IOException("Unsupported preview field "+Integer.toHexString(field.identifier()));
                     }
                 } catch (IOException e) { throw new UncheckedIOException(e); }
             }
             @Override public void endPage() {
-                var geometry=environment.geometry();
-                environment.endPage();
-                try { receiver.render(new PageModel(geometry.width(),geometry.height(),marks)); }
+                try { receiver.render(page.finish()); }
                 catch (IOException e) { throw new UncheckedIOException(e); }
+                page = null;
             }
         };
         var parser=new AfpParser();
         if (index==null) parser.parse(input,listener);
         else parser.parsePage(input,listener);
+    }
+
+    private static final class Bindings {
+        final HashMap<Integer,PreviewIndex.Font> selected = new HashMap<>();
+        final HashMap<Integer,FocaFace> raster = new HashMap<>();
     }
 
     private final class PreviewText extends TextPlacement {
@@ -185,10 +182,10 @@ public record PreviewReader(String codePage, double size, double advance) implem
             }
             if (bidi==32 && glyphs==32) { transparentData(data); return; }
             if (glyphs!=1 || strike!=null || index==null) throw new IOException("UCT requires indexed Unicode text");
-            unicode(data,flags,bidi,alternate);
+            unicode(data,flags,bidi,alternate,false);
         }
 
-        private void unicode(byte[] data,int flags,int bidi,int alternate) throws IOException {
+        private void unicode(byte[] data,int flags,int bidi,int alternate,boolean transparent) throws IOException {
             if (inline==null || baseline==null) throw new IOException("Missing Unicode position");
             String run=StandardCharsets.UTF_16BE.newDecoder().decode(ByteBuffer.wrap(data)).toString();
             if ((flags&128)==0) run=index.normalize(run);
@@ -202,7 +199,13 @@ public record PreviewReader(String codePage, double size, double advance) implem
             var font=active==null?new PreviewIndex.Font("sans-serif",size,0):active;
             // Keep the entire run intact for native bidi resolution, substitutions and mark placement.
             String isolated=(rtl?"\u2067":"\u2066")+run+"\u2069";
-            double width=index.measure(font,isolated);
+            // TRN uses nominal advances. Keep complex and vertical runs intact.
+            boolean nominal=transparent && font.rotation()==0 && run.length()<=128;
+            for (int i=0;nominal && i<run.length();i++) nominal=run.charAt(i)>=32 && run.charAt(i)<=126;
+            double width=0;
+            if (nominal) {
+                for (int i=0;i<run.length();i++) width+=index.measure(font,run.substring(i,i+1));
+            } else width=index.measure(font,isolated);
             if (!Double.isFinite(width) || width<0) throw new IOException("Invalid browser advance");
             boolean useAlternate=rtl && (flags&64)!=0;
             if (useAlternate && (flags&32)==0 && alternate<0) throw new IOException("Invalid absolute UCT position");
@@ -210,7 +213,7 @@ public record PreviewReader(String codePage, double size, double advance) implem
             double x=useAlternate?target-width:target;
             boolean vertical=font.rotation()%180!=0;
             if (font.rotation()==90 || font.rotation()==180) x+=width;
-            var mark=new PageModel.Text(x,baseline,isolated,vertical?"Vertical"+font.alias():font.alias(),font.size(),0xff000000);
+            var mark=new PageModel.Text(x,baseline,isolated,vertical?"Vertical"+font.alias():font.alias(),font.size(),0xff000000,nominal);
             if (font.rotation()==0) addMark(mark);
             else {
                 var rotation=io.github.carstenartur.afp.model.Transform.rotation(font.rotation(),x,baseline);
@@ -247,7 +250,7 @@ public record PreviewReader(String codePage, double size, double advance) implem
                 if (glyph.mask() instanceof PageModel.Image image) budget.reserveRaster(image.pixelWidth(),image.pixelHeight());
                 if (glyph.mask() instanceof PageModel.Path path) budget.reserveOutlineSegments(path.segments().size());
                 var move=new io.github.carstenartur.afp.model.Transform(1,0,0,1,inline,baseline);
-                var mark=new PageModel.Positioned(glyph.mask(),io.github.carstenartur.afp.model.GraphicsState.INITIAL
+                var mark=new PageModel.Positioned(tint(glyph.mask()),io.github.carstenartur.afp.model.GraphicsState.INITIAL
                         .concatenate(glyphTransform(baseline).compose(move)));
                 String unicode=face.unicode(code);
                 if (!unicode.isEmpty()) {
@@ -269,7 +272,7 @@ public record PreviewReader(String codePage, double size, double advance) implem
                 }
                 return;
             }
-            if (active!=null) { unicode(data,0,2,0); return; }
+            if (active!=null) { unicode(data,0,2,0,true); return; }
             var value=new StringBuilder(data.length);
             for (byte b:data) value.append(codePage.charAt(b&255));
             logicalText(value.toString(),"monospace",size,run->OptionalDouble.of(run.length()*advance));

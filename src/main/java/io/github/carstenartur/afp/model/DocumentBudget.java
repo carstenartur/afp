@@ -5,9 +5,13 @@ import java.io.IOException;
 /** Per-read cumulative resource budget. Not shared between document reads. */
 public final class DocumentBudget {
     private final long maxPixels,maxEncodedBytes;
-    private int remainingOutlineSegments=1_000_000;
+    private int remainingOutlineSegments;
     private long pixels,encodedBytes;
     public DocumentBudget(long maxPixels,long maxEncodedBytes) {
+        this(maxPixels,maxEncodedBytes,1_000_000);
+    }
+    DocumentBudget(long maxPixels,long maxEncodedBytes,int maxOutlineSegments) {
+        remainingOutlineSegments=maxOutlineSegments;
         if(maxPixels<=0 || maxEncodedBytes<=0) throw new IllegalArgumentException("Invalid document budget");
         this.maxPixels=maxPixels; this.maxEncodedBytes=maxEncodedBytes;
     }

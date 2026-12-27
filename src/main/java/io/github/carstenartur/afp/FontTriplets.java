@@ -62,6 +62,10 @@ final class FontTriplets {
                         }
                     } else throw new IOException("Unexpected font identifier");
                 }
+                case 0x50 -> {
+                    if (kind!=0xde || n!=6 || u16(b,p+2)!=0x7200 || u16(b,p+4)!=0x7200)
+                        throw new IOException("Unsupported font encoding");
+                }
                 case 0x8b -> {
                     if (kind!=0xde || size!=-1 || n!=16 || u16(b,p+2)!=0x20 || u16(b,p+6)!=0
                             || u16(b,p+8)%0x2d00!=0 || u16(b,p+8)>0x8700 || u16(b,p+10)!=3 || u16(b,p+12)!=1 || u16(b,p+14)!=0)

@@ -1,0 +1,107 @@
+# Document Core
+
+`io.github.carstenartur:document-core:0.1.0-alpha.1` is a standalone MIT Java 21
+library with no runtime Maven dependencies. It can be built from this directory
+alone with `mvn verify` or installed locally with `mvn install`. The sources
+originate in AFP and JavaPostScript (including revision ec052966 of the latter).
+Each interpreter owns its input, resource scopes and print policy.
+
+## Building the consumers
+
+Use JDK 25 for both interpreters. With sibling checkouts of afp and JavaPostScript,
+run the following from the AFP checkout. The path is relative to integration/pom.xml.
+
+```sh
+mvn -f integration/pom.xml -Ddocument.core.jar -Dpostscript.dir=../../JavaPostScript verify
+```
+
+This reactor builds one copy of the core and uses that artifact for both
+interpreters. For separate thin builds first run `mvn -f document-core/pom.xml install`
+here, then `mvn -Ddocument.core.jar clean verify` in each consumer.
+The coordinate is a release candidate. No package registry is required.
+
+Each standalone build compiles a copy of the core. Use the reactor when
+combining the libraries so only one copy of the shared classes is loaded.
+The source of record is this repository. When synchronizing JavaPostScript,
+compare the Git tree for document-core/src/main/java in both checkouts,
+including its font, raster, desktop and PDF packages. Keep its MIT notice.
+AFP preview and JavaPostScript TeaVM consume only reachable portable code.
+
+## Ownership and limits
+
+| Package | Shared behavior | Consumer responsibility |
+|---|---|---|
+| document | Page replay, paths, strokes, clipping, images and text | Interpret coordinates and resolve resources |
+| font | Unicode cmap formats 0, 4, 6, 10, 12 and 13, Type 1 charstring tokens, fixed-instance variation metrics and bounded TrueType fitting | FOCA mappings, PostScript font dictionaries, shaping, font embedding permissions |
+| raster | MSB-first T.4/T.6, sequential/progressive JPEG, 4×4 polygon scan conversion and page rasterization | Choose codecs and enforce document budgets. The portable JPEG decoder caps input and output samples at one million each |
+| desktop | ImageIO JPEG, CCITT strip reader, sRGB checks and AWT adapters | Supply trusted color profiles, RGB or straight ARGB surfaces and fallbacks |
+| pdf | PdfDocument for neutral pages, PdfObjects for both native and portable output, shared XMP, output intent, file ID, page tree and xref | Supply fresh identifiers, validate color policy and discard partial output on exceptions |
+
+Use one mutable writer and scan converter per stream or destination. Polygon
+coordinates increase upward. Unsupported paths return false before drawing.
+AFP exposes this path through Java2DRenderer.renderRgb for opaque fills. The
+ordinary Graphics2D path still handles transparency, patterns and transformed marks.
+The desktop package requires java.desktop. ScanConverter and RasterPage use
+java.base and also compile with TeaVM. RasterPage replays filled contours,
+cubic curves, affine strokes with caps, joins, miter limits and dash phase,
+nested winding or even-odd clips, sRGB gradients
+and transformed images onto up to four million white-backed pixels.
+Desktop callers keep the 64-vertex fast path with Java2D fallback.
+The portable page sink admits up to 3,456 path commands and 3,072 flattened
+vertices. Sparse contours use an edge-count preflight to bound scanline sorting.
+Use the host callbacks for text and JPEG. Unsupported operations abort the page.
+
+### High-resolution replay
+
+Use `RasterPage.renderBands(page,4960,7015,128,sink)` on an immutable,
+repeatable page. The sink receives the first output row, the number of valid
+rows and a borrowed ARGB array. Consume it synchronously. Discard partial
+output after an exception. Each strip replays the page with a translated
+viewport. Width and height are limited to 16,384, the page to 64 million
+pixels and each strip to four million. The 4×4 sample mask uses two bytes per
+pixel for strokes. Clip masks have a separate 32 MB budget. Text and JPEG
+host callbacks are available through rgbaBand. Embedded resources, host
+buffers and any output retained by the consumer add to working memory.
+
+For direct file output instantiate `io.github.carstenartur.document.pdf.RasterExport`
+with width, height and strip height, then call `png(page,output)` or
+`pdf(page,output)`. Pass JPEG and text callbacks to the five-argument
+constructor for pages needing host resources. RGB rows are compressed as one
+zlib stream. PNG uses multiple IDAT chunks. The single-image PDF uses an
+indirect length so that the writer needs no image-sized buffer or seek.
+Use PdfDocument for vector PDF and PDF/A. See [600 dpi verification](../docs/raster-600.md).
+
+From the AFP checkout after the joint build, run the following with JDK 25
+and adjust the path to the sibling checkout as needed.
+
+```sh
+java -Xmx64m -cp 'target/classes:document-core/target/classes:../JavaPostScript/target/classes' tools/MeasureRaster.java 128 512
+```
+
+The probe measures equivalent AFP and PostScript display lists with 24 dashed
+cubic strokes, 4,960 × 7,015 pixels at 600 dpi. Three warm-ups precede five
+measurements. Medians include a grayscale checksum and exclude parsing.
+The full-page control used the same code in a local test build with the
+four-million-pixel strip guard raised to 64 million. All runs used the same
+512 MiB heap ceiling. Both adapters also passed with 64 MiB in strip mode.
+
+| Rows | AFP ms | PostScript ms | AFP allocated MiB | PostScript allocated MiB |
+| ---: | ---: | ---: | ---: | ---: |
+| 7015 | 163 | 159 | 199.48 | 199.48 |
+| 512 | 153 | 143 | 14.95 | 15.01 |
+| 128 | 152 | 162 | 4.09 | 4.29 |
+
+All grayscale CRC32 values were 99783234. Allocations are per-thread totals
+from ThreadMXBean. Peak process memory and end-to-end throughput on other
+workloads can differ. These timings are local observations.
+
+Run tools/teavm/test_raster.py after building the AFP consumer. The optional
+tools/teavm/check_raster_corpus.py takes AFP paths and a --pdf-dir with matching
+files named input.afp.pdf. It reports direct coverage, SVG fallback, blank pages
+and the mean absolute RGB channel difference against MuPDF at 600 × 800.
+The comparison uses the JVM export as a consistency check. Both outputs share
+the AFP interpreter, so this check cannot establish fidelity to a printer.
+
+PDF/A-2b is an output target. Validate each final file independently, especially
+when using a custom profile or new content producer. See the AFP PDF guide and
+JavaPostScript document-core guide for reproducible checks.

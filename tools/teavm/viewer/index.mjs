@@ -35,14 +35,38 @@ async function probe() {
   } catch { return true }
 }
 
+async function rasterFromSvg(svg,width,height) {
+  svg.setAttribute('width',String(width))
+  svg.setAttribute('height',String(height))
+  svg.setAttribute('preserveAspectRatio','none')
+  const url=URL.createObjectURL(new Blob([serializePrint(svg)],{type:'image/svg+xml'}))
+  try {
+    const image=new Image()
+    image.src=url
+    await image.decode()
+    const canvas=document.createElement('canvas')
+    canvas.width=width
+    canvas.height=height
+    const ctx=canvas.getContext('2d')
+    ctx.fillStyle='white'
+    ctx.fillRect(0,0,width,height)
+    ctx.drawImage(image,0,0,width,height)
+    return ctx.getImageData(0,0,width,height)
+  } finally { URL.revokeObjectURL(url) }
+}
+
 function serializePrint(svg) {
   for (const text of svg.querySelectorAll('text')) {
     if (text.getAttribute('font-family')?.includes('AFPEmbedded'))
       throw new Error('Print SVG requires outlines for embedded text')
   }
+  for (const use of svg.querySelectorAll('use')) {
+    use.setAttributeNS('http://www.w3.org/1999/xlink','xlink:href',use.getAttribute('href'))
+    use.removeAttribute('href')
+  }
   for (const image of svg.querySelectorAll('image')) {
     const href = image.getAttribute('href')
-    if (!href.startsWith('data:image/png;base64,')) throw new Error('Unexpected print image')
+    if (!href.startsWith('data:image/png;base64,') && !href.startsWith('data:image/jpeg;base64,')) throw new Error('Unexpected print image')
     image.setAttributeNS('http://www.w3.org/1999/xlink','xlink:href',href)
     image.removeAttribute('href')
   }
@@ -56,13 +80,53 @@ function upright(node) {
   node.style.fontFeatureSettings = '"vert" 1'
 }
 
-function pageElement(svg, prefix, variationSettings, palette) {
+function pageElement(svg, prefix, variationSettings, palette, photos) {
   const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement
   if (root.localName !== 'svg') throw new Error('Invalid preview output')
+  const clipPrefix = 'p' + crypto.randomUUID().replaceAll('-', '')
+  const references = new Map()
   for (const node of root.querySelectorAll('*')) {
-    if (!['line', 'text', 'image', 'g', 'path'].includes(node.localName)) throw new Error('Unexpected page element')
-    if (node.localName === 'image' && !/^data:image\/(?:png|svg\+xml);base64,/.test(node.getAttribute('href')))
-      throw new Error('Expected isolated image')
+    if (!['line', 'text', 'image', 'g', 'path', 'use', 'defs', 'clipPath', 'pattern', 'linearGradient', 'radialGradient', 'stop'].includes(node.localName)) throw new Error('Unexpected page element')
+    if (node.localName === 'path' && node.id) {
+      if (!/^glyph[0-9]+$/.test(node.id)) throw new Error('Invalid outline identifier')
+      references.set('#' + node.id, '#' + clipPrefix + node.id)
+      node.id = clipPrefix + node.id
+    }
+    if (node.localName === 'use') {
+      const href = node.getAttribute('href')
+      const target = references.get(href)
+      if (!target || node.hasAttributeNS('http://www.w3.org/1999/xlink','href')) throw new Error('Invalid outline reference')
+      node.setAttribute('href', target)
+    }
+    if (['pattern', 'linearGradient', 'radialGradient'].includes(node.localName)) {
+      if (!/^tile[0-9]+$/.test(node.id)) throw new Error('Invalid pattern identifier')
+      node.id = clipPrefix + node.id
+    }
+    if (node.getAttribute('fill')?.startsWith('url(')) {
+      const match = /^url\(#(tile[0-9]+)\)$/.exec(node.getAttribute('fill'))
+      if (!match) throw new Error('Invalid pattern reference')
+      node.setAttribute('fill', 'url(#' + clipPrefix + match[1] + ')')
+    }
+    if (node.localName === 'clipPath') {
+      if (!/^clip[0-9]+$/.test(node.id)) throw new Error('Invalid clip identifier')
+      node.id = clipPrefix + node.id
+    }
+    if (node.hasAttribute('clip-path')) {
+      const match = /^url\(#(clip[0-9]+)\)$/.exec(node.getAttribute('clip-path'))
+      if (!match) throw new Error('Invalid clip reference')
+      node.setAttribute('clip-path', 'url(#' + clipPrefix + match[1] + ')')
+    }
+    if (node.localName === 'image') {
+      const slot=node.getAttribute('data-afp-photo')
+      if (slot!==null) {
+        if (!/^(0|[1-9][0-9]{0,2})$/.test(slot) || !photos[Number(slot)] ||
+            node.hasAttribute('href') || node.hasAttributeNS('http://www.w3.org/1999/xlink','href'))
+          throw new Error('Invalid shared photo')
+        node.setAttribute('href',photos[Number(slot)].src)
+        node.removeAttribute('data-afp-photo')
+      } else if (!/^data:image\/(?:png|jpeg|svg\+xml);base64,/.test(node.getAttribute('href')))
+        throw new Error('Expected isolated image')
+    }
     let family = node.getAttribute('font-family')
     if (node.localName === 'text') {
       node.style.whiteSpace = 'pre'
@@ -76,11 +140,19 @@ function pageElement(svg, prefix, variationSettings, palette) {
     }
     if (family?.startsWith('AFPEmbedded')) node.setAttribute('font-family', family.split(',').map(name => prefix + name).join(','))
   }
-  return document.importNode(root, true)
+  return document.adoptNode(root)
 }
 
 /** Index a Blob without uploading it. Keep the handle alive while displaying its pages. */
-export function openAfp(file, {signal, variations = {}, palette = 0, mixedFonts = []} = {}) {
+export function openAfp(file, {runtime="auto",signal, resources = [], gocaNormalWidthPt = 0, variations = {}, palette = 0, mixedFonts = [], sharedPhotos = false, wholePointJpegs = false} = {}) {
+  if (!['auto','js','wasm'].includes(runtime)) return Promise.reject(new TypeError('Invalid AFP runtime'))
+  if (typeof wholePointJpegs !== 'boolean') return Promise.reject(new TypeError('Expected boolean wholePointJpegs'))
+  if (!Array.isArray(resources) || resources.length > 64 || resources.some(r => !(r instanceof Blob))
+      || resources.reduce((size,r) => size + r.size, 0) > 32000000)
+    return Promise.reject(new TypeError('Expected at most 64 local AFP resource files totaling 32 MB'))
+  if (!Number.isFinite(gocaNormalWidthPt) || gocaNormalWidthPt < 0 ||
+      (gocaNormalWidthPt > 0 && gocaNormalWidthPt < 0.05) || gocaNormalWidthPt > 3276.75)
+    return Promise.reject(new TypeError('Invalid GOCA normal width'))
   const partners = new Uint8Array(256)
   const valid = id => Number.isInteger(id) && id>0 && id<=253
   if (!Array.isArray(mixedFonts) || mixedFonts.length>253) return Promise.reject(new TypeError('Invalid mixed fonts'))
@@ -100,14 +172,29 @@ export function openAfp(file, {signal, variations = {}, palette = 0, mixedFonts 
     const worker = new Worker(new URL('./worker.mjs', import.meta.url), {type:'module'})
     const prefix = 'afp' + crypto.randomUUID().replaceAll('-', '')
     const faces = []
+    const photos = []
+    let photoBytes=0
     let style
     const pending = new Map()
     let serial = 0, closed = false
+    // A worker can produce pages faster than the main thread builds the DOM.
+    // Send only one page request at a time, keeping queued work as small descriptors.
+    function dispatch() {
+      if (closed || !pending.size) return
+      const {message}=pending.values().next().value
+      try { worker.postMessage(message) }
+      catch (error) { close(error) }
+    }
     function close(error = new DOMException('Preview closed', 'AbortError')) {
       if (closed) return
       closed = true
       signal?.removeEventListener('abort', abort)
       worker.terminate()
+      for (const photo of photos) {
+        URL.revokeObjectURL(photo.src)
+        photo.removeAttribute('src')
+      }
+      photos.length=0
       style?.remove()
       for (const face of faces) document.fonts.delete(face)
       for (const request of pending.values()) request.reject(error)
@@ -120,6 +207,18 @@ export function openAfp(file, {signal, variations = {}, palette = 0, mixedFonts 
     worker.onerror = () => close(new Error('Cannot run AFP worker'))
     worker.onmessage = async ({data}) => {
       if (closed) return
+      if (data.photo) {
+        if (!sharedPhotos || !(data.photo instanceof Blob) || data.photo.type!=='image/jpeg' ||
+            photos.length>=256 || (photoBytes+=data.photo.size)>8000000)
+          return close(new Error('Invalid photo registration'))
+        try {
+          // Keep the decoded resource available across page replacements.
+          const image=new Image()
+          image.src=URL.createObjectURL(data.photo)
+          photos.push(image)
+        } catch (error) { close(error) }
+        return
+      }
       if (data.paint) {
         try {
           const bytes=compose(data.words,data.pixels,()=>{},true)
@@ -147,11 +246,18 @@ export function openAfp(file, {signal, variations = {}, palette = 0, mixedFonts 
       }
       if (data.id) {
         const request = pending.get(data.id)
-        pending.delete(data.id)
+        if (!request) return close(new Error('Unexpected page response'))
         try {
           if (data.error) throw new Error(data.error)
-          request.resolve(pageElement(data.svg, prefix, variationSettings, palette))
+          if (data.encoded) request.resolve(data.encoded)
+          else if (request.message.raster) {
+            const {width,height}=request.message.raster
+            request.resolve(new ImageData(data.rgba,width,height))
+          } else if (request.message.pdf) request.resolve(data.pdf)
+          else request.resolve(pageElement(data.svg, prefix, variationSettings, palette, photos))
         } catch (error) { request.reject(error) }
+        pending.delete(data.id)
+        dispatch()
         return
       }
       try {
@@ -168,28 +274,69 @@ export function openAfp(file, {signal, variations = {}, palette = 0, mixedFonts 
             faces.map(face => face.family).join(',') + ';base-palette:' + palette + '}'
           document.head.append(style)
         }
-        function render(number, portable) {
+        function render(number, portable, print=false, pdf=null, raster=null) {
           if (closed) return Promise.reject(new Error('Preview closed'))
           if (!Number.isInteger(number) || number < 1 || number > data.count)
             return Promise.reject(new RangeError('Page out of range'))
           return new Promise((resolvePage, rejectPage) => {
             const id = ++serial
-            pending.set(id, {resolve:resolvePage, reject:rejectPage})
-            worker.postMessage({id, number, partners, portable})
+            const message={id, number, pdf, raster, partners, portable, print, gocaNormalWidthPt, wholePointJpegs}
+            pending.set(id, {message, resolve:resolvePage, reject:rejectPage})
+            if (pending.size===1) dispatch()
           })
         }
         resolve({
+          runtime: data.runtime,
           pageCount: data.count,
           close: abort,
+          async rasterFile(number,width,height,format='png',rows=128) {
+            if (!['png','pdf'].includes(format) ||
+                ![width,height,rows].every(v=>Number.isInteger(v)&&v>0&&v<=16384) ||
+                width*height>64000000 || width*Math.min(height,rows)>4000000)
+              throw new RangeError('Invalid raster export')
+            return render(number,true,true,null,{width,height,format,rows})
+          },
+          async *rasterBands(number,width,height,rows=128) {
+            if (![width,height,rows].every(v=>Number.isInteger(v)&&v>0&&v<=16384) ||
+                width*height>64000000 || width*Math.min(height,rows)>4000000)
+              throw new RangeError('Invalid raster bands')
+            for (let top=0;top<height;top+=rows) {
+              const raster={width,height:Math.min(height-top,rows),fullHeight:height,top}
+              yield {top,image:await render(number,true,true,null,raster)}
+            }
+          },
+          async raster(number,width,height,{strict=false}={}) {
+            if (![width,height].every(x=>Number.isInteger(x)&&x>0&&x<=16384) || width*height>4000000)
+              throw new RangeError('Invalid raster size')
+            try { return await render(number,true,true,null,{width,height}) }
+            catch(error) {
+              if (strict || !error.message.startsWith('Unsupported raster: ')) throw error
+              return rasterFromSvg(await render(number,true,true),width,height)
+            }
+          },
           async page(number) {
             return render(number, await (portableMode ??= probe()))
           },
+          async *pages(first=1,last=data.count) {
+            if (!Number.isInteger(first) || !Number.isInteger(last) ||
+                first<1 || last>data.count || first>last) throw new RangeError('Invalid page range')
+            const portable=await (portableMode ??= probe())
+            for (let n=first;n<=last;n++) yield await render(n,portable)
+          },
+          async pdf({first=1,last=data.count,font=null,srgbProfile=null}={}) {
+            if (!Number.isInteger(last) || last<first || last>data.count)
+              throw new RangeError('Invalid PDF page range')
+            for (const resource of [font,srgbProfile])
+              if (resource!==null && (!(resource instanceof Uint8Array) || resource.length>16777216))
+                throw new TypeError('Expected a local font or profile up to 16 MiB')
+            return render(first,true,true,{last,font,srgbProfile})
+          },
           async printSvg(number) {
-            return serializePrint(await render(number,true))
+            return serializePrint(await render(number,true,true))
           }
         })
       } catch (error) { close(error) }
     }
-    try { worker.postMessage({file,axes,palette,variationSettings}) } catch (error) { close(error) }
+    try { worker.postMessage({runtime,file,resources,axes,palette,variationSettings,sharedPhotos}) } catch (error) { close(error) }
   })
 }

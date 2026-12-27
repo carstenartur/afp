@@ -47,7 +47,7 @@ final class PageFontResources {
             if (selected.containsKey(entry.getKey()) || local.containsKey(entry.getKey()))
                 throw new IOException("Duplicate local font mapping: "+entry.getKey());
             int angle=entry.getValue().rotation()==null ? 0 : entry.getValue().rotation();
-            FocaFace raster=inline==null ? null : inline.resolve(key);
+            FocaFace raster=inline==null ? null : inline.resolve(key,entry.getValue() instanceof CodedFontMapping.CharacterSetReference pair ? pair.height() : 0);
             if (raster==null) raster=rasterFonts.get(key);
             if (raster!=null) {
                 selected.put(entry.getKey(),raster.atRotation(angle));

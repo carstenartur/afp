@@ -9,7 +9,7 @@ Use a JDK 25 installation with the desktop module and Maven 3.9 or later. A grap
 On Windows PowerShell, from the repository root, use the platform classpath separator.
 
 ```powershell
-mvn -B verify dependency:build-classpath "-DincludeScope=runtime" "-Dmdep.outputFile=target/classpath.txt"
+mvn -B verify org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath "-DincludeScope=runtime" "-Dmdep.outputFile=target/classpath.txt"
 $dependencies = (Get-Content -Raw target/classpath.txt).Trim()
 java -cp "target/classes;$dependencies" examples/RenderAfp.java
 ```
@@ -30,7 +30,7 @@ Run `mvn install` in this checkout, then add the following dependency to the con
 <dependency>
   <groupId>io.github.carstenartur</groupId>
   <artifactId>afp</artifactId>
-  <version>0.1.0-alpha.1</version>
+  <version>0.1.0-alpha.2</version>
 </dependency>
 ```
 
@@ -161,6 +161,33 @@ Keep native libraries current and process unfamiliar fonts in an isolated worker
 
 The [complete example](../examples/RenderAfp.java) shows stream ownership and one writer per SVG. For Java2D, pass a `Java2DRenderer` constructed with your graphics context. One point is 1/72 inch. Scale by `dpi / 72.0` for raster output and dispose your graphics context. Rotate resolved content with `page.rotated(degrees, pivotX, pivotY)`. Positive angles are clockwise and the viewport stays fixed.
 
+## Supply an AFP resource library
+
+Select resource files explicitly. The library stores immutable fields and can be reused with several jobs. Each reader resolves the resources in a fresh document context. Close the input streams after loading. A resource name never triggers a file or network lookup.
+
+```java
+import io.github.carstenartur.afp.AfpPageReader;
+import io.github.carstenartur.afp.AfpResourceLibrary;
+import io.github.carstenartur.afp.render.PageRenderer;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+class ExternalResources {
+    static void render(Path job, Path group, Path segment, PageRenderer output) throws IOException {
+        AfpResourceLibrary library;
+        try (var first = Files.newInputStream(group); var second = Files.newInputStream(segment)) {
+            library = AfpResourceLibrary.read(first, second);
+        }
+        try (var input = Files.newInputStream(job)) {
+            new AfpPageReader().read(input, output, library);
+        }
+    }
+}
+```
+
+Supply complete MO:DCA resource groups, named resource envelopes, standalone overlays or page segments. Use FontLibrary for raw font files. Resource streams cannot contain document pages. The library accepts at most 64 streams, 100,000 fields and 32,000,000 encoded bytes including synthesized group envelopes. Structural parsing occurs at load time. Duplicate names, unresolved references and unsupported content can fail when the reader indexes or renders the job.
+
 ## Compatibility
 
 | Input | Supported behavior | Boundary |
@@ -169,7 +196,9 @@ The [complete example](../examples/RenderAfp.java) shows stream ownership and on
 | PTOCA | Positioning, rules, orthogonal axes, selected TRN, UCT and GLC controls | No arbitrary printer control emulation |
 | FOCA | Single-byte code pages, raster strikes, selected Type 1 outlines | No general double-byte FOCA support |
 | TrueType and OpenType | Embedded or supplied fonts, collections, direct links, vertical metrics, selected Java GSUB features and optional HarfBuzz UCT shaping, variable axes and COLR/CPAL layers | Font-specific features vary. See [details](foca-resource-architecture.md) |
-| Images | Selected IOCA objects and image resources | Unsupported compression and placement can fail |
+| Images | Selected IOCA objects, named image segments and JPEG object containers | Unsupported compression and placement can fail |
+| Page segments | Inline and external BPS/EPS, optional MPS, signed IPS offsets on pages and overlays | Zero object offsets, no IPS triplets or IOB page segments |
+| GOCA | Lines, curves, boxes, markers, text, images, patterned areas and gradients | Absolute GPS windows with four mappings. See [graphics coverage](#graphics-coverage) |
 | Output | SVG, Java2D and page inspection | Glyph outlines and raster masks are not selectable text. No PDF writer |
 
 ## Troubleshooting
@@ -182,4 +211,47 @@ The [complete example](../examples/RenderAfp.java) shows stream ownership and on
 | Resource limit exceeded | Check decoded dimensions and repeated placements. Raise limits only after inspecting a trusted job. |
 | Empty or clipped output | Verify coordinates, viewport and page count. Test the synthetic sample first. |
 
-The default per-read budget covers 100 million raster pixels and 64 million encoded bytes. Additional limits apply to outlines, chains and shaping. These bounds do not cap JVM heap or CPU time. Isolate processing of unknown files. See [security guidance](../SECURITY.md).
+The default per-read budget covers 100 million raster pixels and 64 million encoded bytes. The default outline budget is one million segments, including repeated placements. For the pinned large xAFP inputs the JVM check uses `new DocumentLimits(100_000_000L, 64_000_000L, 8_000_000)`. Increase limits only for trusted inputs. For repeated photographs, pass one `Java2DRenderer.PhotoCache` to successive Java2D renderers within a document. It retains up to 256 decoded JPEGs totaling at most 16 million pixels. RasterRenderSession shares this cache between pages. Without an explicit interpolation hint, the renderer filters strongly reduced JPEGs in successive half-size steps. The cache keeps a single resolution per photograph and decodes the original again when needed for zooming.
+
+For a fixed pixel viewport use `new Java2DRenderer(graphics, photos).renderFitted(page, width, height)`. It centers the page with uniform scaling like SVG’s default xMidYMid meet. This matters when exact paper dimensions fall between pixels. For a fixed physical scale continue to set the Graphics2D transform and call `render(page)`.
+
+Additional limits apply to chains and shaping. These bounds do not cap JVM heap or CPU time. Isolate processing of unknown files. See [security guidance](../SECURITY.md).
+
+### GOCA device width
+
+For Apache FOP's default 2.5 line width correction, use
+`reader.read(input, renderer, library, 0.4)` with an AfpPageReader and
+an AfpResourceLibrary (EMPTY if unused). The fourth argument supplies a
+fallback in points. A positive normal width in the descriptor wins.
+The existing three-argument overload uses one graphics unit. Choose the
+profile from the producer settings. AFP line multipliers alone do not
+identify a producer.
+
+### Graphics coverage
+
+Object areas support position and trim, scale to fit (default), center and
+trim, and asymmetric scale to fill. Origin offsets, axis rotation and
+clipping compose with page segment or overlay placement. A legacy zero
+mapping is accepted for exact-size windows. The GPS resolution must be
+equal on both axes. Both ten-inch and ten-centimetre bases are supported.
+
+- Text uses the configured device font on the JVM and the IBM500 preview
+  font in the browser. The JVM can also use explicitly resolved local
+  FontResource entries. Unresolved GOCA character sets fail. Cell placement
+  assumes a 0.6 em advance on Java unless a cell size is specified. Font
+  appearance and marker shape are device dependent.
+- Bilevel images use transparent background and one padded row per GIMD.
+  Standard dotted and hatch fills use an eight-pixel tile with preview
+  spacing. Custom patterns currently require one bilevel image covering
+  the exact tile window. Arbitrary nested drawing content and full-color
+  pattern definitions are unsupported.
+- Linear and concentric point-to-ellipse radial gradients accept 8-bit RGB
+  stops in strictly increasing order inside the endpoints. Both ends must
+  specify the same pad, repeat or reflect mode. Two moving circles, hard
+  stops, separate spread modes and palette-based spot colors remain open.
+- Device CMYK is approximate without a printer profile. The preview
+  assumes black default ink and white medium. Attribute changes within
+  area boundaries and more complex resource mappings remain restricted.
+
+The [external checks](external-afp-corpus.md#large-graphics-checks) describe
+which comparisons use original files, extracted objects or generated AFP.

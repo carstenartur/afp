@@ -14,7 +14,10 @@ public final class CodedFontMapping {
     public record CodedFontReference(String name,Integer rotation) implements Reference {
         public CodedFontReference(String name) { this(name,null); }
     }
-    public record CharacterSetReference(String characterSet, String codePage, Integer rotation) implements Reference {
+    public record CharacterSetReference(String characterSet, String codePage, Integer rotation, int height) implements Reference {
+        public CharacterSetReference(String characterSet,String codePage,Integer rotation) {
+            this(characterSet,codePage,rotation,0);
+        }
         /** @deprecated Triplet 0x26 identifies character rotation. Use rotation() in degrees. */
         @Deprecated public Integer section() { return rotation==null ? null : 0; }
     }
@@ -43,7 +46,7 @@ public final class CodedFontMapping {
             int end=offset+length;
             String name=null, characterSet=null, codePage=null;
             Integer rotation=null;
-            int id=-1;
+            int id=-1,height=0;
             for (int p=offset+2;p<end;) {
                 int n=u(body,p);
                 if (n<2 || n>end-p) throw new IOException("Invalid mapping triplet length");
@@ -68,6 +71,15 @@ public final class CodedFontMapping {
                             default -> throw new IOException("Unsupported font name type");
                         }
                     }
+                    case 0x1f -> {
+                        if (n!=20 || height!=0 || u(body,p+2)!=5 || u(body,p+3)!=5
+                                || u(body,p+8)!=5 || u(body,p+19)!=0x60)
+                            throw new IOException("Unsupported font descriptor");
+                        for (int j=6;j<19;j++) if (j!=8 && body[p+j]!=0)
+                            throw new IOException("Unsupported font scaling");
+                        height=(u(body,p+4)<<8)|u(body,p+5);
+                        if (height==0 || height>32767) throw new IOException("Invalid mapped height");
+                    }
                     case 0x26 -> {
                         if (n!=4 || rotation!=null || u(body,p+3)!=0 || u(body,p+2)%45!=0 || u(body,p+2)>135)
                             throw new IOException("Unsupported resource rotation triplet");
@@ -81,11 +93,12 @@ public final class CodedFontMapping {
                 }
                 p+=n;
             }
+            if (height!=0 && name!=null) throw new IOException("Unsupported coded font scaling");
             Reference reference;
             if (name!=null && characterSet==null && codePage==null)
                 reference=new CodedFontReference(name,rotation);
             else if (name==null && characterSet!=null && codePage!=null)
-                reference=new CharacterSetReference(characterSet,codePage,rotation);
+                reference=new CharacterSetReference(characterSet,codePage,rotation,height);
             else throw new IOException("Incomplete or mixed font mapping");
             if (id<1 || id>253 || result.putIfAbsent(id,reference)!=null)
                 throw new IOException("Invalid or duplicate coded font mapping");

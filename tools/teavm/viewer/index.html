@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src data:; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src data: blob:; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'">
 <title>AFP · Local preview</title>
 <style>
   body { margin:0; background:#e9eef2; color:#183448; font:1rem/1.5 system-ui }
@@ -28,9 +28,27 @@
     <label>Single-byte ID <input id="single" inputmode="numeric" size="3" maxlength="3"></label>
     <label>Double-byte ID <input id="double" inputmode="numeric" size="3" maxlength="3"></label>
   </details>
-  <input type="file" accept=".afp" aria-label="Open AFP file">
+  <details>
+    <summary>External AFP resources</summary>
+    <p>Select resource files before opening the document. They apply to the next file only.</p>
+    <label>Resource groups, overlays or page segments <input type="file" multiple id="resources"></label>
+  </details>
+  <details>
+    <summary>GOCA line width</summary>
+    <label>Normal width in points (blank for one graphics unit, 0.4 for Apache FOP) <input id="gocaWidth" inputmode="decimal"></label>
+  </details>
+  <input type="file" id="document" accept=".afp" aria-label="Open AFP file">
   <button id="cancel" disabled>Close</button>
   <form hidden><button type="button" id="previous">Previous</button> <label>Page <input type="number" min="1" value="1" required></label> <button>Go</button> <button type="button" id="next">Next</button></form>
+  <details id="export" hidden>
+    <summary>Export all pages as PDF</summary>
+    <p>For live text choose an embeddable static TrueType font. Outlined letters stay graphics.
+      Add a trusted sRGB display profile for PDF/A-2b and validate the result before archiving.</p>
+    <p><label>Fallback font <input type="file" id="pdf-font" accept=".ttf"></label></p>
+    <p><label>Optional sRGB profile <input type="file" id="pdf-icc" accept=".icc,.icm"></label></p>
+    <button type="button" id="pdf">Download PDF</button>
+    <span id="pdf-status" role="status"></span>
+  </details>
   <output aria-live="polite">Choose an AFP file.</output>
 </header>
 <main></main>

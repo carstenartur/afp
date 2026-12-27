@@ -7,9 +7,9 @@ import io.github.carstenartur.afp.model.DocumentBudget;
 
 final class Type1Face {
     private Type1Face() {}
-    static FocaFace read(InputStream input,FocaCodePageResource page,DocumentBudget budget) throws IOException {
+    static FocaFace read(InputStream input,FocaCodePageResource page,DocumentBudget budget,int height) throws IOException {
         try {
-            return FocaOutline.read(input,page,(pfb,points)->{
+            return FocaOutline.read(input,page,height,(pfb,points)->{
                 var font=Type1Font.createWithPFB(pfb);
                 if (font.getPaintType()!=0) throw new IOException("Unsupported stroked font");
                 var m=font.getFontMatrix();

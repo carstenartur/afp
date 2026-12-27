@@ -1,0 +1,8 @@
+<fo:root xmlns:fo="http://www.w3.org/1999/XSL/Format">
+<fo:layout-master-set><fo:simple-page-master master-name="sheet" page-width="612pt" page-height="792pt" margin="36pt"><fo:region-body/></fo:simple-page-master></fo:layout-master-set>
+<fo:page-sequence master-reference="sheet"><fo:flow flow-name="xsl-region-body"><fo:block line-height="144pt"><fo:instream-foreign-object>
+<svg xmlns="http://www.w3.org/2000/svg" width="216pt" height="144pt" viewBox="0 0 216 144">
+<rect x="10" y="12" width="70" height="46" fill="#2255cc"/>
+<path d="M12,110 L40,80 L68,110 L96,80" fill="none" stroke="#cc2222" stroke-width="2"/>
+<ellipse cx="153" cy="50" rx="40" ry="25" fill="#228844"/>
+</svg></fo:instream-foreign-object></fo:block></fo:flow></fo:page-sequence></fo:root>
