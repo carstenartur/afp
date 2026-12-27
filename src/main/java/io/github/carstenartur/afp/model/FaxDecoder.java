@@ -7,8 +7,12 @@ public final class FaxDecoder implements RasterCodec {
     private final io.github.carstenartur.document.raster.FaxDecoder decoder;
 
     public FaxDecoder(Mode mode) {
+        this(mode,new io.github.carstenartur.document.MemoryBudget(Long.MAX_VALUE));
+    }
+
+    public FaxDecoder(Mode mode,io.github.carstenartur.document.MemoryBudget memory) {
         decoder = new io.github.carstenartur.document.raster.FaxDecoder(
-                io.github.carstenartur.document.raster.FaxDecoder.Mode.valueOf(mode.name()));
+                io.github.carstenartur.document.raster.FaxDecoder.Mode.valueOf(mode.name()),memory);
     }
 
     @Override public RasterPixels decode(byte[] encoded,int width,int height,int maxPixels) throws IOException {

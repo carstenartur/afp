@@ -6,6 +6,8 @@
   <packaging>pom</packaging>
   <modules>
     <module>../document-core</module>
+    <module>../pcl-input</module>
+    <module>../pdf-input</module>
     <module>..</module>
     <module>${postscript.dir}</module>
   </modules>

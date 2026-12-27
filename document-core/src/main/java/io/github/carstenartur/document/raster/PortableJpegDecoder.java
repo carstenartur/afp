@@ -1,11 +1,16 @@
 package io.github.carstenartur.document.raster;
 
 import java.util.Arrays;
+import io.github.carstenartur.document.MemoryBudget;
 
 /** Sequential and progressive 8-bit Huffman JPEG decoding without java.desktop.
  *  Entropy decoding, successive approximation and separable IDCT are portable.
  *  Arithmetic coding, lossless JPEG and higher precision frames are rejected. */
 public final class PortableJpegDecoder {
+    private final MemoryBudget memory;
+    public PortableJpegDecoder(){ this(new MemoryBudget(24L<<20)); }
+    public PortableJpegDecoder(MemoryBudget memory){ this.memory=java.util.Objects.requireNonNull(memory); }
+
     private static final int[] ZIGZAG={0,1,8,16,9,2,3,10,17,24,32,25,18,11,4,5,
         12,19,26,33,40,48,41,34,27,20,13,6,7,14,21,28,35,42,49,56,57,50,43,36,29,22,
         15,23,30,37,44,51,58,59,52,45,38,31,39,46,53,60,61,54,47,55,62,63};
@@ -19,7 +24,13 @@ public final class PortableJpegDecoder {
     public byte[] decode(byte[] jpeg,int width,int height,int components,int colorTransform){
         if(width<1||height<1||(components!=1&&components!=3&&components!=4)||(long)width*height>1_000_000/components||jpeg.length>1_000_000)
             throw new IllegalArgumentException("limitcheck: portable JPEG");
-        return new Scan(jpeg,width,height,components,colorTransform).decode();
+        try(var bytes=memory.lease()) {
+            // Reserve output plus fixed scratch for Huffman, quantization and IDCT tables.
+            bytes.require(65536L+(long)width*height*components);
+            var scan=new Scan(jpeg,width,height,components,colorTransform);
+            scan.bytes=bytes;
+            return scan.decode();
+        }
     }
     private static final class Huffman {
         private final int[] first=new int[17], count=new int[17], offset=new int[17], symbols;
@@ -44,6 +55,7 @@ public final class PortableJpegDecoder {
         Component(){Arrays.fill(levels,-1);}
     }
     private static final class Scan {
+        private MemoryBudget.Lease bytes;
         private final byte[] jpeg;
         private final int width,height,components,transform;
         private final int[][] quant=new int[4][];
@@ -101,6 +113,8 @@ public final class PortableJpegDecoder {
             for(var c:frame){
                 c.stride=mx*c.h*8;c.rows=my*c.v*8;
                 if((allocated+=(long)c.stride*c.rows)>4_000_000)throw new IllegalArgumentException("limitcheck: JPEG plane");
+                // Progressive coefficients coexist with the reconstructed planes.
+                bytes.require(65536L+(long)width*height*components+allocated*(progressive?5L:1L));
                 c.coefficients=new int[progressive?c.stride*c.rows:64];
                 if(!progressive)c.plane=new byte[c.stride*c.rows];
                 c.validWidth=(width*c.h+maxH-1)/maxH;c.validHeight=(height*c.v+maxV-1)/maxV;

@@ -15,10 +15,16 @@ class ContractsTest {
                 .putInt(0x1f680).putInt(0x1f681).putInt(12).array();
         int[] bytes=new int[256];
         UnicodeCmap.decodeBytes(cmap,bytes);
-        var unicode=new UnicodeCmap(cmap);
+        var memory=new MemoryBudget(8*0x1100+1024);
+        assertThrows(IllegalStateException.class,()->new UnicodeCmap(cmap,new MemoryBudget(8*0x1100+512)));
+        var unicode=new UnicodeCmap(cmap,memory);
+        assertEquals(0,memory.available());
         for(int i=0;i<256;i++) assertEquals(bytes[i],unicode.glyph(i));
         assertEquals(7,bytes[67]);
         assertEquals(13,unicode.glyph(0x1f681));
+        unicode.close();
+        assertEquals(0,memory.used());
+        assertThrows(IllegalStateException.class,()->unicode.glyph(65));
         cmap[51]=(byte)255;
         cmap[50]=(byte)255;
         assertThrows(IllegalArgumentException.class,()->new UnicodeCmap(cmap));
@@ -40,5 +46,23 @@ class ContractsTest {
         assertThrows(IllegalStateException.class,()->writer.finish(null));
         assertThrows(IllegalStateException.class,writer::reserve);
         assertThrows(IllegalStateException.class,()->writer.finish(null));
+    }
+
+    @Test void decoderScratchIsReturnedEvenOnFailure() throws Exception {
+        var budget=new MemoryBudget(76);
+        var fax=new io.github.carstenartur.document.raster.FaxDecoder(
+                io.github.carstenartur.document.raster.FaxDecoder.Mode.GROUP4,budget);
+        assertEquals(8,fax.decode(new byte[]{(byte)128},8,1,16).length);
+        assertEquals(76,budget.peak());
+        assertThrows(java.io.IOException.class,()->fax.decode(new byte[0],8,1,16));
+        assertThrows(java.io.IOException.class,()->fax.decode(new byte[0],9,1,16));
+        assertEquals(0,budget.used());
+        var jpeg=new io.github.carstenartur.document.raster.PortableJpegDecoder(budget);
+        assertThrows(IllegalStateException.class,()->jpeg.decode(new byte[0],1,1,3,-1));
+        assertEquals(0,budget.used());
+        var large=new MemoryBudget(100000);
+        var invalid=new io.github.carstenartur.document.raster.PortableJpegDecoder(large);
+        assertThrows(IllegalArgumentException.class,()->invalid.decode(new byte[0],1,1,3,-1));
+        assertEquals(0,large.used());
     }
 }

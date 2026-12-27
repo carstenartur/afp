@@ -1,6 +1,6 @@
 # Portable document jobs
 
-Use the paired `dev/portable-svg` source builds of AFP and JavaPostScript.
+Use the paired `dev/channel-adapters` source builds of AFP and JavaPostScript.
 The optional thin build uses the local reactor version
 `io.github.carstenartur:document-core:0.1.0-alpha.2-SNAPSHOT`. The two
 standalone builds bundle identical Java sources. Do not mix the two
@@ -101,7 +101,7 @@ are outside the destination band byte cap.
 
 ## Portable SVG pages
 
-Use the paired dev/portable-svg builds. A fresh standalone SVG document
+Use the paired dev/channel-adapters builds. A fresh standalone SVG document
 is delivered for each completed page. Page numbers start at one. Use the
 AFP or PostScript source from the examples above.
 
@@ -171,3 +171,58 @@ comparison. On Chromium 138 the two PostScript fixtures rendered at
 corresponding relative ink errors were 0% and 0.24190%. The four JS
 outputs matched their Wasm counterparts pixel for pixel. These checks
 are separate from the historical raster corpus.
+
+## Additional channels
+
+The integration reactor includes two optional JVM modules. Neither adds
+a dependency to the shared core. Build from the AFP checkout with a sibling
+JavaPostScript checkout on the same development branch.
+
+```sh
+mvn -f integration/pom.xml -Ddocument.core.jar -Dpostscript.dir=../../JavaPostScript verify
+```
+
+```java
+var memory = new MemoryBudget(256L << 20);
+var input = new io.github.carstenartur.document.pdf.PdfSource(bytes, 600, 200, memory);
+var svg = new SvgTarget(memory, (number, page) -> store(number, page));
+DocumentJob.run(input, svg, DocumentJob.Limits.DEFAULT);
+```
+
+The pdf-input module uses Apache PDFBox 3.0.8. PdfSource borrows immutable
+input bytes and renders one RGB surface per page at the requested resolution.
+The crop box and rotation determine its dimensions. Page replay sends horizontal
+strips into the chosen target. An SVG will contain embedded pictures. There is
+no preservation of PDF paths, tagged order, annotations as interactive objects
+or signatures. Encrypted documents and nonstandard user units are rejected.
+PDFBox's own parsing, decompression, resource caches and text processing sit
+outside MemoryBudget. Use a resource-limited process for untrusted input.
+Large pages can exceed the output target's separate limits.
+
+```java
+var input = new io.github.carstenartur.document.pcl.PclTextSource("\033EHello\r\nWorld\r\f");
+var reflow = new io.github.carstenartur.document.fo.FoTarget(writer, true);
+DocumentJob.run(input, reflow, DocumentJob.Limits.DEFAULT);
+```
+
+pcl-input is an experimental ASCII text profile with an explicit Letter
+device, 80 columns, 63 lines, CR, LF, FF and boundary reset. It rejects
+other controls, graphics commands, automatic wrapping and font selection.
+Overprinting has no unambiguous logical text. Form feed retains the column.
+
+Page.structure() offers immutable nodes, page-local IDs, provenance and an
+order declaration. The AFP adapter exposes resolved text in source order.
+SemanticNode.portable() separately maps logical roles from AFP events.
+PostScript maps supported encoded text runs. PDF exposes mapped glyphs before
+layout inference. No adapter claims verified reading order from paint order.
+The FO target emits reflowable A4 text. It accepts known reading order by
+default. Set the second argument to true only to allow source order.
+Unsupported roles, missing content and invalid XML characters fail the job.
+Discard partial output on failure. The target does not infer paragraphs,
+tables or spaces from drawing coordinates.
+
+UnicodeCmap charges a block directory and populated blocks to a supplied
+MemoryBudget. Close retained maps after use. Fax and portable JPEG decoders
+reserve sample and scratch storage during decoding. The JPEG table allowance
+is an estimate. Callers account for returned arrays after the decoder returns.
+The budget describes participating payloads and excludes VM overhead.

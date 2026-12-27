@@ -1,5 +1,7 @@
 # AFP for Java
 
+Working branch · [PDF input, PCL text, logical content and XSL-FO](docs/document-jobs.md#additional-channels) are available in the integration build.
+
 [![Java CI](https://github.com/carstenartur/afp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/carstenartur/afp/actions/workflows/ci.yml)
 [![FOP interoperability](https://github.com/carstenartur/afp/actions/workflows/fop-interoperability.yml/badge.svg?event=pull_request)](https://github.com/carstenartur/afp/actions/workflows/fop-interoperability.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -22,7 +24,7 @@ The [0.1.0-alpha.2 candidate](docs/releases/0.1.0-alpha.2.md) is a source build.
 ## Development build
 
 This branch includes [document-core](document-core/README.md), a Java 21
-library shared with [JavaPostScript](https://github.com/carstenartur/JavaPostScript/tree/dev/portable-svg).
+library shared with [JavaPostScript](https://github.com/carstenartur/JavaPostScript/tree/dev/channel-adapters).
 AFP still builds on JDK 25. The browser worker can run JavaScript or
 WebAssembly GC. Use [raster bands](docs/browser-rendering.md#raster-output)
 for high-resolution pages. The [600 dpi measurements](docs/raster-600.md)
@@ -45,7 +47,7 @@ covers PS and EPS. Use the [AFP results](docs/raster-600.md) for AFP inputs.
 Run the following in a POSIX shell with JDK 25 and Maven on PATH.
 
 ```sh
-git clone --branch dev/portable-svg https://github.com/carstenartur/afp.git
+git clone --branch dev/channel-adapters https://github.com/carstenartur/afp.git
 cd afp
 mvn -B verify org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
 java -cp "target/classes:$(cat target/classpath.txt)" examples/RenderAfp.java

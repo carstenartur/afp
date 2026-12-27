@@ -106,6 +106,12 @@ public final class DocumentJob {
                     private void check() {
                         if (!busy || pages != number || failed) throw new IllegalStateException("Expired page");
                     }
+                    public io.github.carstenartur.document.structure.Structure structure() {
+                        check();
+                        var value=page.structure();
+                        spend(value.units());
+                        return value;
+                    }
                     public double width() { check(); return page.width(); }
                     public double height() { check(); return page.height(); }
                     public void replay(Canvas canvas) throws IOException {

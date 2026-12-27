@@ -8,6 +8,15 @@ import java.util.List;
 
 /** Zero-copy view of the existing public display list for format-independent sinks. */
 public record DocumentPage(PageModel model) implements Page {
+    @Override public io.github.carstenartur.document.structure.Structure structure() {
+        var runs=new java.util.ArrayList<String>();
+        for(var mark:model.marks()) {
+            while(mark instanceof PageModel.Positioned positioned)mark=positioned.mark();
+            if(mark instanceof PageModel.Text text)runs.add(text.value());
+        }
+        return io.github.carstenartur.document.structure.Structure.mapped(runs);
+    }
+
     @Override
     public double width() {
         return model.width();

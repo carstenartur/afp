@@ -2,12 +2,18 @@ package io.github.carstenartur.document.raster;
 
 import java.io.IOException;
 import java.util.Arrays;
+import io.github.carstenartur.document.MemoryBudget;
 
 /** Portable MSB-first T.4 (1D or mixed) and T.6 (2D) decoding of a single fax strip. */
 public final class FaxDecoder {
     public enum Mode { GROUP3, MIXED, GROUP4 }
     private final Mode mode;
-    public FaxDecoder(Mode mode) { this.mode=java.util.Objects.requireNonNull(mode); }
+    private final MemoryBudget memory;
+    public FaxDecoder(Mode mode) { this(mode,new MemoryBudget(Long.MAX_VALUE)); }
+    public FaxDecoder(Mode mode,MemoryBudget memory) {
+        this.mode=java.util.Objects.requireNonNull(mode);
+        this.memory=java.util.Objects.requireNonNull(memory);
+    }
 
     // ITU-T T.4 tables 2 and 3. Entries 0..63 terminate a run, then multiples of 64.
     private static final String LONG="00000001000 00000001100 00000001101 000000010010 000000010011 "
@@ -91,6 +97,13 @@ public final class FaxDecoder {
     public int[] decode(byte[] encoded,int width,int height,int maxPixels) throws IOException {
         if (width<1 || height<1 || width>65535 || (long)width*height>maxPixels)
             throw new IOException("Invalid fax dimensions");
+        try(var bytes=memory.lease()) {
+            if(!bytes.resize(4L*((long)width*height+width+3)))throw new IOException("Fax memory limit");
+            return strip(encoded,width,height);
+        }
+    }
+
+    private int[] strip(byte[] encoded,int width,int height) throws IOException {
         var bits=new Bits(encoded);
         int[] pixels=new int[width*height];
         Arrays.fill(pixels,0xffffffff);
