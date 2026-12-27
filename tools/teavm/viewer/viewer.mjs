@@ -93,6 +93,9 @@ input.onchange = async () => {
   const picker = document.querySelector('#resources')
   const resources = Array.from(picker.files)
   picker.value = ''
+  const profile = document.querySelector('#cmyk')
+  const cmykProfile = profile.files[0]
+  profile.value = ''
   stop('Indexing document…')
   const active = controller = new AbortController()
   cancel.disabled = false
@@ -100,7 +103,7 @@ input.onchange = async () => {
     const single = document.querySelector('#single').value.trim()
     const double = document.querySelector('#double').value.trim()
     const mixedFonts = single || double ? [{singleByte:Number(single), doubleByte:Number(double)}] : []
-    const doc = await openAfp(file, {sharedPhotos:true, signal:active.signal, resources, mixedFonts,
+    const doc = await openAfp(file, {sharedPhotos:true, signal:active.signal, cmykProfile, resources, mixedFonts,
       gocaNormalWidthPt:Number(document.querySelector('#gocaWidth').value.replace(',', '.'))})
     if (active.signal.aborted) return
     handle = doc

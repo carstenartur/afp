@@ -7,7 +7,7 @@ site = Path('target/site/afp')
 site.mkdir(parents=True,exist_ok=False)
 for name in ['index.mjs','demo.mjs','viewer.mjs','worker.mjs','preview.mjs','preview-runtime.mjs','preview.wasm','fonts.mjs',
              'colr.mjs','direction.mjs','cp500.mjs','vector.mjs','portable.mjs',
-             'fonts.wasm','LICENSE','NOTICE']:
+             'icc.mjs','icc.wasm','fonts.wasm','LICENSE','NOTICE']:
     shutil.copyfile(source/name,site/name)
 shutil.copytree(source/'licenses',site/'licenses')
 (site/'samples').mkdir()

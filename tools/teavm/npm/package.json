@@ -6,6 +6,6 @@
   "repository": {"type":"git", "url":"git+https://github.com/carstenartur/afp.git"},
   "type": "module",
   "exports": {".": {"types":"./index.d.ts", "import":"./index.mjs"}},
-  "files": ["index.d.ts", "index.mjs", "worker.mjs", "fonts.wasm", "fonts.mjs", "colr.mjs", "vector.mjs", "portable.mjs", "direction.mjs", "cp500.mjs", "preview.mjs", "preview-runtime.mjs", "preview.wasm", "NOTICE", "licenses"],
+  "files": ["index.d.ts", "index.mjs", "worker.mjs", "icc.mjs", "icc.wasm", "fonts.wasm", "fonts.mjs", "colr.mjs", "vector.mjs", "portable.mjs", "direction.mjs", "cp500.mjs", "preview.mjs", "preview-runtime.mjs", "preview.wasm", "NOTICE", "licenses"],
   "publishConfig": {"access":"public", "tag":"alpha"}
 }

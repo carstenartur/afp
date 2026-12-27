@@ -61,7 +61,12 @@ public final class PreviewIndex {
     private int pageCount;
 
     private final RasterCodec jpeg;
-    private PreviewIndex(Fonts fonts,RasterCodec jpeg) { this.fonts=fonts; this.jpeg=jpeg; }
+    private final CmykTransform cmyk;
+    private PreviewIndex(Fonts fonts,RasterCodec jpeg,CmykTransform cmyk) {
+        this.fonts=fonts;
+        this.jpeg=jpeg;
+        this.cmyk=cmyk;
+    }
     public int count() { return pageCount; }
     public Range page(int index) {
         if (index<0 || index>=pageCount) throw new IndexOutOfBoundsException();
@@ -69,17 +74,23 @@ public final class PreviewIndex {
     }
 
     static ImageObjectReader image(DocumentBudget budget,RasterCodec jpeg) {
+        return image(budget,jpeg,null);
+    }
+
+    private static ImageObjectReader image(DocumentBudget budget,RasterCodec jpeg,CmykTransform cmyk) {
         var codecs=new HashMap<IocaImageEncoding,RasterCodec>();
         codecs.put(new IocaImageEncoding(3,1),BilevelRaster.codec(true));
         codecs.put(new IocaImageEncoding(0x80,1),new FaxDecoder(FaxDecoder.Mode.GROUP3));
         codecs.put(new IocaImageEncoding(0x81,1),new FaxDecoder(FaxDecoder.Mode.MIXED));
         codecs.put(new IocaImageEncoding(0x82,1),new FaxDecoder(FaxDecoder.Mode.GROUP4));
         if (jpeg!=null) codecs.put(new IocaImageEncoding(0x83,1),jpeg);
-        return new ImageObjectReader(budget,new IocaDecoder(new RasterLimits(12_000_000,4_000_000),
-                new RasterCodecRegistry<>(codecs)));
+        var decoder=new IocaDecoder(new RasterLimits(12_000_000,4_000_000),
+                new RasterCodecRegistry<>(codecs));
+        decoder.cmyk(cmyk);
+        return new ImageObjectReader(budget,decoder);
     }
 
-    ImageObjectReader image(DocumentBudget budget) { return image(budget,jpeg); }
+    ImageObjectReader image(DocumentBudget budget) { return image(budget,jpeg,cmyk); }
 
     private static String key(byte[] b) throws IOException {
         if (b.length<8) throw new IOException("Missing resource name");
@@ -154,7 +165,13 @@ public final class PreviewIndex {
 
     public static PreviewIndex read(InputStream input, Fonts fonts, RasterCodec jpeg,
                                     AfpResourceLibrary external) throws IOException {
-        var result=new PreviewIndex(fonts,jpeg);
+        return read(input,fonts,jpeg,external,null);
+    }
+
+    /** Use the same optional CMYK conversion for external resources and page images. */
+    public static PreviewIndex read(InputStream input, Fonts fonts, RasterCodec jpeg,
+                                    AfpResourceLibrary external,CmykTransform cmyk) throws IOException {
+        var result=new PreviewIndex(fonts,jpeg,cmyk);
         // Keep document seek offsets independent of external resource byte counts.
         var scanner=result.new Scanner();
         external.apply(scanner);

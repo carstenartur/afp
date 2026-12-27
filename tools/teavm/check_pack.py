@@ -8,14 +8,14 @@ import tarfile
 root = Path('target/viewer')
 metadata, = json.loads(subprocess.check_output(
     ['npm', 'pack', '--json', '--ignore-scripts', '--pack-destination', '..'], cwd=root))
-expected = {'package.json', 'index.d.ts', 'index.mjs', 'worker.mjs', 'fonts.mjs', 'colr.mjs', 'vector.mjs', 'portable.mjs', 'fonts.wasm', 'licenses/FreeType.txt', 'preview.mjs','preview-runtime.mjs','preview.wasm', 'direction.mjs', 'cp500.mjs',
+expected = {'package.json', 'index.d.ts', 'index.mjs', 'worker.mjs', 'icc.mjs', 'fonts.mjs', 'colr.mjs', 'vector.mjs', 'portable.mjs', 'icc.wasm','licenses/LittleCMS.txt','fonts.wasm', 'licenses/FreeType.txt', 'preview.mjs','preview-runtime.mjs','preview.wasm', 'direction.mjs', 'cp500.mjs',
             'LICENSE', 'NOTICE', 'README.md', 'licenses/Unicode.txt', 'licenses/ANTLR.txt', 'licenses/Apache-2.0.txt'}
 with tarfile.open(Path('target') / metadata['filename']) as archive:
     assert {member.name for member in archive} == {'package/' + path for path in expected}
     consumer = Path('target/consumer')
     consumer.mkdir(exist_ok=True)
     for path in expected:
-        source = root if path in {'fonts.wasm','licenses/FreeType.txt','preview.mjs','preview-runtime.mjs','preview.wasm', 'direction.mjs', 'cp500.mjs'} else Path('tools/teavm/viewer' if path.endswith('.mjs') else 'tools/teavm/npm')
+        source = root if path in {'icc.wasm','licenses/LittleCMS.txt','fonts.wasm','licenses/FreeType.txt','preview.mjs','preview-runtime.mjs','preview.wasm', 'direction.mjs', 'cp500.mjs'} else Path('tools/teavm/viewer' if path.endswith('.mjs') else 'tools/teavm/npm')
         original = Path('LICENSE') if path == 'LICENSE' else source / path
         assert archive.extractfile('package/' + path).read() == original.read_bytes(), path
         # Include every notice when moving the unpacked package between CI hosts.

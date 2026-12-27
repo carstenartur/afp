@@ -130,8 +130,12 @@ function windowedSource(file, reader) {
   }
 }
 
-async function open({runtime,file,resources,axes,palette,variationSettings,sharedPhotos}) {
+async function open({runtime,file,cmykProfile,resources,axes,palette,variationSettings,sharedPhotos}) {
   const loaded=await initialize(runtime)
+  if (cmykProfile) {
+    const {createCmykTransform}=await import("./icc.mjs")
+    loaded.api.setCmykTransform(await createCmykTransform(cmykProfile))
+  }
   ;({openDocument, renderPage, streamRgba, exportRaster, exportPdf}=loaded.api)
   renderer = await engine(axes,palette,retry)
   if (!(file instanceof Blob) || file.size > 0x7fffffff) throw new Error('Expected a file smaller than 2 GiB')

@@ -62,6 +62,25 @@ public class Preview {
         return rgb;
     }
 
+    @JSFunctor public interface Color extends JSObject { Uint8Array convert(Uint8Array packed); }
+    private static Color nextColor;
+    @JSExport public static void setCmykTransform(Color color) { nextColor=color; }
+
+    private static int[] convert(Color color,byte[][] planes,int width,int height) throws IOException {
+        var rgb=new int[width*height];
+        for (int start=0;start<rgb.length;start+=16384) {
+            int count=Math.min(16384,rgb.length-start);
+            var input=new Uint8Array(4*count);
+            for (int i=0;i<count;i++)
+                for (int c=0;c<4;c++) input.set(4*i+c,(short)(planes[c][start+i]&255));
+            var bytes=color.convert(input);
+            if (bytes==null || bytes.getLength()!=3*count) throw new IOException("CMYK ICC conversion failed");
+            for (int i=0;i<count;i++)
+                rgb[start+i]=0xff000000|(bytes.get(3*i)<<16)|(bytes.get(3*i+1)<<8)|bytes.get(3*i+2);
+        }
+        return rgb;
+    }
+
     @JSExport public static void openDocument(Slice source,int count,ResourceSlice resources,Register register,Measure measure,Jpeg jpeg,Direction direction,Glyph painter,Vertical vertical,Photo share,Reply callback) {
         if(photos!=null)photos.close();
         if(outlines!=null)outlines.close();
@@ -76,8 +95,10 @@ public class Preview {
         cachedPage=null;
         layout=vertical;
         decoder=jpeg;
+        Color color=nextColor;
+        nextColor=null;
         new Thread(()->{
-            try { callback.done(null,Integer.toString(open(source,count,resources,register,measure,direction,painter))); }
+            try { callback.done(null,Integer.toString(open(source,count,resources,register,measure,direction,painter,color))); }
             catch (Exception e) { callback.done(message(e),null); }
         }).start();
     }
@@ -282,7 +303,7 @@ public class Preview {
         }
     }
 
-    private static int open(Slice source,int count,ResourceSlice resources,Register register,Measure measure,Direction direction,Glyph painter) throws IOException {
+    private static int open(Slice source,int count,ResourceSlice resources,Register register,Measure measure,Direction direction,Glyph painter,Color color) throws IOException {
         index=null;
         file=source;
         if (count<0 || count>64) throw new IOException("Resource file count limit");
@@ -333,7 +354,8 @@ public class Preview {
             @Override public double measure(String alias,double size,String run) {
                 return alias.startsWith("Vertical")?vertical(alias.substring(8),size,run):measure.width(alias,size,run);
             }
-        },(data,w,h,max)->new RasterPixels(w,h,jpeg(data,w,h,max)),library);
+        },(data,w,h,max)->new RasterPixels(w,h,jpeg(data,w,h,max)),library,
+                color==null ? null : (planes,w,h)->convert(color,planes,w,h));
         return index.count();
     }
 

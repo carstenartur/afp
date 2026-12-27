@@ -7,6 +7,7 @@ import shutil
 import subprocess
 from threading import Thread
 from playwright.sync_api import sync_playwright, expect
+from icc_fixture import fixture as icc_fixture
 
 
 def field(tag, data=b''):
@@ -319,6 +320,8 @@ def check_composites(tab):
 
 
 doc = field('d3a8a8') + page('AFP & <1>') + page('Second') + field('d3a9a8')
+icc_fixture(field)
+
 # Synthetic fonts only. The same bytes travel to the macOS Safari job.
 for kind in ['linear','radial','sweep','nested','solid','text']:
     font = (Path('target/solid.ttf').read_bytes() if kind in ('solid','text')
@@ -353,6 +356,12 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
         def load(data, message):
             tab.locator('#document').set_input_files({'name':'test.afp', 'mimeType':'application/octet-stream', 'buffer':data})
             expect(tab.locator('output')).to_contain_text(message, timeout=30000)
+
+        # Exercise the optional reactor and ensure a rejected profile is consumed once.
+        invalid = (132).to_bytes(4, 'big') + bytes(128)
+        tab.locator('#cmyk').set_input_files(dict(name='bad.icc', mimeType='application/octet-stream', buffer=invalid))
+        load(doc, 'Invalid or unsupported CMYK ICC device profile')
+        assert tab.locator('#cmyk').evaluate('input => input.files.length') == 0
 
         for data, message in [(doc[:-9], 'Invalid AFP structure'), (b'\x5a', 'Truncated field header'),
                               (field('d3a9af'), 'Invalid AFP structure')]:

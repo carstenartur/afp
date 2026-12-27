@@ -144,9 +144,11 @@ function pageElement(svg, prefix, variationSettings, palette, photos) {
 }
 
 /** Index a Blob without uploading it. Keep the handle alive while displaying its pages. */
-export function openAfp(file, {runtime="auto",signal, resources = [], gocaNormalWidthPt = 0, variations = {}, palette = 0, mixedFonts = [], sharedPhotos = false, wholePointJpegs = false} = {}) {
+export function openAfp(file, {runtime="auto",signal, cmykProfile, resources = [], gocaNormalWidthPt = 0, variations = {}, palette = 0, mixedFonts = [], sharedPhotos = false, wholePointJpegs = false} = {}) {
   if (!['auto','js','wasm'].includes(runtime)) return Promise.reject(new TypeError('Invalid AFP runtime'))
   if (typeof wholePointJpegs !== 'boolean') return Promise.reject(new TypeError('Expected boolean wholePointJpegs'))
+  if (cmykProfile !== undefined && (!(cmykProfile instanceof Blob) || cmykProfile.size < 132 || cmykProfile.size > 16777216))
+    return Promise.reject(new TypeError("Expected a CMYK ICC profile of 132 bytes to 16 MiB"))
   if (!Array.isArray(resources) || resources.length > 64 || resources.some(r => !(r instanceof Blob))
       || resources.reduce((size,r) => size + r.size, 0) > 32000000)
     return Promise.reject(new TypeError('Expected at most 64 local AFP resource files totaling 32 MB'))
@@ -337,6 +339,6 @@ export function openAfp(file, {runtime="auto",signal, resources = [], gocaNormal
         })
       } catch (error) { close(error) }
     }
-    try { worker.postMessage({runtime,file,resources,axes,palette,variationSettings,sharedPhotos}) } catch (error) { close(error) }
+    try { worker.postMessage({runtime,file,cmykProfile,resources,axes,palette,variationSettings,sharedPhotos}) } catch (error) { close(error) }
   })
 }

@@ -214,3 +214,42 @@ Open the document in the local viewer and expand **Export all pages as
 PDF**. Choose a trusted static TrueType fallback for live text. A local
 sRGB ICC profile enables experimental PDF/A-2b. See [PDF output](pdf.md)
 for API examples, restrictions, independent validation and performance.
+
+## CMYK conversion and JVM comparison
+
+The document worker loads an isolated Little CMS 2.20 instance when given
+a trusted CMYK profile. The build pins the release archive by SHA-256 and
+compiles the MIT core listed in [icc.sh](../tools/teavm/icc.sh). The package
+includes the upstream notices. No plugins or input profiles are shipped.
+The converter has a 64 MiB linear memory limit and no host file access.
+It processes at most 16,384 pixels per call. Relative colorimetric conversion
+uses the built-in sRGB destination with transform optimization disabled
+to avoid additional lookup table interpolation.
+
+After Maven compilation, the preview build and the package check, run the
+following with a local CMYK profile. Optional arguments after the output
+directory are raw Begin Image through End Image streams in the same order
+for both commands. Set CHROME_BIN for a local Chromium executable.
+
+```sh
+javac -cp target/classes -d target/preview-classes tools/teavm/IccGrid.java tools/teavm/IccReference.java
+java -cp target/classes:target/preview-classes io.github.carstenartur.afp.IccReference "$ICC" target/compare "$BIM"
+python3 tools/teavm/test_icc.py "$ICC" target/compare "$BIM"
+```
+
+On 27 December 2026, Chromium 143 and Java 25 gave the following absolute
+differences per 8-bit RGB channel. Each cell reports mean / maximum.
+The grid compares the converter directly at 17 levels per CMYK channel.
+The image checks compare decoded page PNGs with JVM pixels, including JPEG
+decoding and tile assembly. Both TeaVM runtimes gave the same statistics.
+
+| Local profile | 83,521 grid colors | bim.afp, 711 × 497 | Four tiles, 32 × 24 |
+| --- | --- | --- | --- |
+| default_cmyk.icc | 0.00778 / 1 | 0.00449 / 1 | 0 / 0 |
+| ps_cmyk.icc | 0.00635 / 2 | 0.00242 / 1 | 0 / 0 |
+
+The local Ghostscript profile SHA-256 values were
+`8472fa1493a024b800b67dee9424835ec0c41ab79490200ae8ec4a689fd1b9a9`
+and `020236a6458406743848a12c6be280e54bcd0fd8e2d4bea9c4899410cef98cb2`
+respectively. These measurements cover the tested profiles and digital
+sRGB values. They do not measure display calibration or printed output.
