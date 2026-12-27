@@ -7,6 +7,7 @@ import shutil
 import subprocess
 from threading import Thread
 from playwright.sync_api import sync_playwright, expect
+from icc_fixture import fixture as icc_fixture
 
 
 def field(tag, data=b''):
@@ -319,6 +320,8 @@ def check_composites(tab):
 
 
 doc = field('d3a8a8') + page('AFP & <1>') + page('Second') + field('d3a9a8')
+icc_fixture(field)
+
 # Synthetic fonts only. The same bytes travel to the macOS Safari job.
 for kind in ['linear','radial','sweep','nested','solid','text']:
     font = (Path('target/solid.ttf').read_bytes() if kind in ('solid','text')

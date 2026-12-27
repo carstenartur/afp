@@ -15,6 +15,11 @@ def check_native(browser):
     from io import BytesIO
     from xml.etree import ElementTree
     from PIL import Image
+    icc = browser.execute_script('return window.iccResult')
+    url = browser.execute_script('return window.iccPng')
+    pixel = Image.open(BytesIO(b64decode(url.split(',')[1]))).convert('RGBA').getpixel((10,10))
+    print('ICC', icc, pixel)
+    assert pixel[3] == 255 and all(abs(a-b) <= 3 for a,b in zip(pixel,icc['rgb'])), pixel
     results = browser.execute_script('return window.printResults')
     strip = browser.find_element('css selector','body > div')
     shot = Image.open(BytesIO(strip.screenshot_as_png)).convert('RGB')
@@ -109,6 +114,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
             tab.goto(url)
             expect(tab).to_have_title(re.compile("^(passed|failed)"),timeout=60000)
             assert tab.title()=='passed', tab.title()
+            print('ICC', tab.evaluate('iccResult'))
             if engine=='chromium':
                 for kind,svg in tab.evaluate('printResults').items():
                     Path('target/print-'+kind+'.svg').write_text(svg)

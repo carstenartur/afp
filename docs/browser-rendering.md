@@ -232,7 +232,7 @@ directory are raw Begin Image through End Image streams in the same order
 for both commands. Set CHROME_BIN for a local Chromium executable.
 
 ```sh
-javac -cp target/classes -d target/preview-classes tools/teavm/IccReference.java
+javac -cp target/classes -d target/preview-classes tools/teavm/IccGrid.java tools/teavm/IccReference.java
 java -cp target/classes:target/preview-classes io.github.carstenartur.afp.IccReference "$ICC" target/compare "$BIM"
 python3 tools/teavm/test_icc.py "$ICC" target/compare "$BIM"
 ```
