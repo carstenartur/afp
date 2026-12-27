@@ -9,7 +9,10 @@ class IocaDecoder implements IocaParameterReader.Listener {
     private final io.github.carstenartur.afp.model.RasterCodecRegistry<IocaImageEncoding> codecs;
     private io.github.carstenartur.afp.model.DocumentBudget budget;
     private IocaImageSize size, presentation;
-    private CmykTile tile;
+    private CmykTiles tile;
+    private long offset;
+    private CmykTransform transform;
+    void cmyk(CmykTransform value) { transform=value; }
     void presentation(IocaImageSize descriptor) { presentation=descriptor; }
     private IocaImageEncoding encoding;
     private IocaImageContent content;
@@ -33,17 +36,19 @@ class IocaDecoder implements IocaParameterReader.Listener {
         this.budget=java.util.Objects.requireNonNull(budget);
     }
     @Override public void parameter(int id,byte[] body) throws IOException {
+        long start=offset;
+        offset+=body.length+(id>255?4L:2L);
         if (tile!=null && state==State.CONTENT && id!=0x93) {
-            tile.accept(id,body);
+            tile.accept(id,body,start);
             return;
         }
         switch(id) {
             case 0xfebb -> {
                 if (state!=State.CONTENT || size!=null || encoding!=null || ideSeen || ideStructure!=null
-                        || presentation==null || budget==null || !java.util.Arrays.equals(body,new byte[2]))
+                        || presentation==null || budget==null)
                     throw new IOException("Unsupported tile table");
                 size=presentation;
-                tile=new CmykTile(size,limits,budget);
+                tile=new CmykTiles(body,size,limits,budget,transform);
             }
             case 0x70 -> {
                 if(state!=State.INITIAL || body.length>4) throw new IOException("Unexpected begin segment");

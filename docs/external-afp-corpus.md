@@ -747,8 +747,7 @@ about visual fidelity. No upstream files are included.
 Local evaluation on 27 December 2026 used the [pinned afplib sources](https://github.com/yan74/afplib/tree/770eec9e745199cee5c69fddfaae595defa9e59f/org.afplib/testdata).
 Supply each resource independently to avoid duplicate overlay names.
 
-- C0X00006.afp loads as a standalone font set. A matching code page is
-  still required for actual text. The synthetic FocaRasterFontTest compares
+- C0X00006.afp loads as a standalone font set. See the [Latin font check](#latin-font-check) for actual rendering. The synthetic FocaRasterFontTest compares
   direct and coded mappings with native raster output on both reader paths.
 - cs.afp and repeatingGroupVariableLength.afp index with distinct wrapper
   and inner names. Only the latter has no painting objects. Indexing does
@@ -767,8 +766,8 @@ Supply each resource independently to avoid duplicate overlay names.
   not printer color fidelity.
 
 The [IOCA reference](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/ioca-reference-07.pdf)
-describes Tile Size, IDE Structure and Band Image Data. The supported
-profile uses an empty TOC, zero offset, explicit relative resolution 1 or 2,
+describes Tile Size, IDE Structure and Band Image Data. The original single-tile
+fixture uses an empty TOC, zero offset, explicit relative resolution 1 or 2,
 full coverage, four ordered eight-bit bands and additive component values.
 An empty band represents zero ink. Limits include one million pixels per
 tile and one million encoded bytes per band, plus the image and job budgets.
@@ -776,3 +775,58 @@ The preview approximates each output channel by multiplying the complements
 of the corresponding ink and black. The [MO:DCA mapping](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/modca-reference-10.pdf)
 for position and trim is accepted only when the physical dimensions match
 exactly. CmykTileTest uses generated images and checks malformed input.
+
+## Tile assembly and color checks
+
+The extended IOCA reader supports four ordered grayscale JPEG bands per
+tile. An empty table requires top-down, left-to-right tile order. A populated
+table permits reordered tiles. Entries must be sorted by origin and identify
+the correct Begin Tile offset in the logical segment, independent of IPD
+boundaries. Each entry must match the position, size, resolution and JPEG
+encoding of the corresponding tile. See the Tile Position, Tile Size and
+Tile TOC sections of the [IOCA reference](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/ioca-reference-07.pdf).
+
+The current subset requires a uniformly aligned grid at relative resolution
+1 or 2. Uncovered pixels, overlapping rectangles, mixed resolutions and
+more than 4,096 tiles fail. The assembled raster consumes the document pixel
+budget once. Compressed byte limits apply across all tiles. Only the current
+tile retains JPEG bands. The full output raster and coverage bitmap are
+allocated during assembly.
+
+Local checks on 27 December 2026 used a 32 × 24 image with four rectangles,
+two different row splits, 71-byte IPD chunks and both sequential and reversed
+indexed streams. The three portable preview paths produced identical RGBA
+bytes for the reversed stream. The Java ICC path used the local Ghostscript
+default_cmyk.icc profile (SHA-256
+`8472fa1493a024b800b67dee9424835ec0c41ab79490200ae8ec4a689fd1b9a9`).
+All four test colors matched Pillow ImageCms using relative colorimetric
+conversion to sRGB. For the external bim.afp example the mean absolute RGB
+channel difference was 0.744 and the maximum was 5 on a 0–255 scale.
+Different JPEG decoders and sRGB profiles can affect this end-to-end comparison.
+The same input profile may be supplied with `-Dafp.test.cmyk=/path/to/profile.icc`
+for the local JUnit check. No profile is distributed.
+
+## Latin font check
+
+The sample C0X00006.afp identifies itself as CZH200, Helvetica Latin 1.
+The [IBM font summary](https://www.ibm.com/support/pages/system/files/support/nas/nastech.nsf/0/d955976bc64fa91285257bc1005d3381/%24FILE/IBM%20AFP%20Font%20Collection%20for%20i%20Font%20Summary%20%28G544-5846-03%29.pdf)
+identifies the character set. It does not establish a unique original job encoding.
+For the [local check](../tools/VerifyLatinFont.java), obtain the IBM registry
+tables for [273](https://public.dhe.ibm.com/software/globalization/gcoc/attachments/CP00273.pdf)
+and [500](https://public.dhe.ibm.com/software/globalization/gcoc/attachments/CP00500.pdf).
+Use one text file per table with 191 rows. Each row contains an uppercase
+two-digit hex byte, one space and the eight-character graphic identifier.
+Use the column as the high nibble and the row as the low nibble.
+
+```sh
+mvn compile org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+java -cp "target/classes:$(cat target/classpath.txt)" tools/VerifyLatinFont.java C0X00006.afp 00273.txt 00500.txt
+```
+
+The check constructs temporary FOCA envelopes in memory, selects a 12-point
+outline and renders each repertoire in identifier order plus a text sample
+including German umlauts and sharp S. All 191 identifiers resolved in both
+mappings. The SVG results matched byte for byte. Deliberately interpreting
+German bytes with the international mapping changed the output. These are
+registry-based test mappings. The original job's code page file and usage
+flags were unavailable. The font and registry tables stay outside the repository.

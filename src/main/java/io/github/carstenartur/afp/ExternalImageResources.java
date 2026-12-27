@@ -9,6 +9,7 @@ import io.github.carstenartur.afp.render.PageModel;
 
 /** Print-file-level inline IOCA and FOCA resources; lifetime is one AFP stream. */
 final class ExternalImageResources {
+    private final CmykTransform cmyk;
     private final DocumentBudget budget;
     private final Map<String,PageModel.Image> images=new HashMap<>();
     private final JpegResources photos;
@@ -19,12 +20,19 @@ final class ExternalImageResources {
     private ImageObjectReader reader;
     private PageModel.Image resolved;
 
-    ExternalImageResources(DocumentBudget budget,FontLibrary library,OpenTypeLanguage language) {
+    ExternalImageResources(DocumentBudget budget,FontLibrary library,OpenTypeLanguage language,CmykTransform cmyk) {
+        this.cmyk=cmyk;
         this.budget=budget;
         photos=new JpegResources(budget);
         fonts=new InlineFonts(budget,Type1Face::read);
         objects=new DataObjectFonts(budget,library,language);
     }
+    ImageObjectReader newImage() {
+        var image=new IocaImageReader(16_000_000,true);
+        image.cmyk(cmyk);
+        return new ImageObjectReader(budget,image);
+    }
+
     boolean active() { return group!=null; }
 
     void field(StructuredField field) throws IOException {
@@ -66,7 +74,7 @@ final class ExternalImageResources {
             }
             case 0xd3a8fb -> {
                 if(resource==null || reader!=null || resolved!=null) throw new IOException("Unexpected resource image");
-                imageName=ImageInclude.name(b); reader=new ImageObjectReader(budget,new IocaImageReader(16_000_000,true));
+                imageName=ImageInclude.name(b); reader=newImage();
             }
             case 0xd3a9fb -> {
                 if(reader==null || !ImageInclude.name(b).equals(imageName)) throw new IOException("Mismatched resource image");
