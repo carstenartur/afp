@@ -14,7 +14,10 @@ public final class RasterImages {
     }
 
     public static BufferedImage toBufferedImage(PageModel.Image image) {
-        return toBufferedImage(image.pixelWidth(), image.pixelHeight(), image.argb());
+        var raster=new BufferedImage(image.pixelWidth(),image.pixelHeight(),BufferedImage.TYPE_INT_ARGB);
+        var buffer=(java.awt.image.DataBufferInt)raster.getRaster().getDataBuffer();
+        image.copyPixelsTo(buffer.getData());
+        return raster;
     }
 
     static BufferedImage toBufferedImage(int width, int height, int[] argb) {

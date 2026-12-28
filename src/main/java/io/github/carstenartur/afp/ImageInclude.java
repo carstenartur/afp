@@ -67,7 +67,7 @@ record ImageInclude(String name, ObjectArea area, boolean preserveAspect,boolean
             double nw=image.width()*scale,nh=image.height()*scale;
             x+=(w-nw)/2; y+=(h-nh)/2; w=nw; h=nh;
         }
-        return new PageModel.Image(x,y,w,h,image.pixelWidth(),image.pixelHeight(),image.argb());
+        return image.placed(x,y,w,h);
     }
 
     private static int signed24(byte[] b,int p) {

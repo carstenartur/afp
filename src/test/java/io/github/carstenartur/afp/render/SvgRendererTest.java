@@ -80,4 +80,24 @@ class SvgRendererTest {
         }
         assertEquals(0,memory.used());
     }
+
+    @Test void writesLargeImageDataInBoundedBlocksWithStandardPadding() throws IOException {
+        var image=new PageModel.Image(0,0,1,1,1,1,new int[]{-1});
+        for (int length:new int[]{12287,12288,12289,12290,24576,29000}) {
+            var bytes=new byte[length];
+            new java.util.Random(27).nextBytes(bytes);
+            var text=new StringWriter(){
+                @Override public void write(char[] data,int offset,int size) {
+                    assertTrue(size<=16384);
+                    super.write(data,offset,size);
+                }
+                @Override public void write(String value) {
+                    assertTrue(value.length()<=16384);
+                    super.write(value);
+                }
+            };
+            new SvgWriter(text,ignored->bytes).render(new PageModel(1,1,List.of(image)));
+            assertTrue(text.toString().contains("base64,"+java.util.Base64.getEncoder().encodeToString(bytes)+"\""));
+        }
+    }
 }

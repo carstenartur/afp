@@ -7,6 +7,7 @@ import os
 import shutil
 import sys
 import re
+from external_icc import RENDER, check_external, selenium_render
 
 def check_native(browser):
     # Safari automation can deny canvas extraction. Capture what the browser
@@ -99,6 +100,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
             WebDriverWait(browser,60).until(lambda b:b.title.startswith(('passed','failed')))
             assert browser.title=='passed', browser.title
             check_native(browser)
+            check_external(lambda args: selenium_render(browser,args))
             browser.get(url.replace('compat.html','demo.html'))
             WebDriverWait(browser,30).until(lambda b:b.find_element('css selector','output').text=='Seite 1 von 2')
             browser.find_element('id','next').click()
@@ -115,6 +117,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
             expect(tab).to_have_title(re.compile("^(passed|failed)"),timeout=60000)
             assert tab.title()=='passed', tab.title()
             print('ICC', tab.evaluate('iccResult'))
+            check_external(lambda args: tab.evaluate(RENDER,args))
             if engine=='chromium':
                 for kind,svg in tab.evaluate('printResults').items():
                     Path('target/print-'+kind+'.svg').write_text(svg)

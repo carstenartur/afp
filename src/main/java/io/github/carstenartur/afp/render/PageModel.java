@@ -200,6 +200,14 @@ public record PageModel(double width, double height, List<Mark> marks) {
             argb = argb.clone();
         }
         @Override public int[] argb() { return argb.clone(); }
+        void copyPixelsTo(int[] target) {
+            System.arraycopy(argb,0,target,0,argb.length);
+        }
+        /** Place the same raster without making an intermediate defensive copy. */
+        public Image placed(double left,double top,double w,double h) {
+            if (left==x && top==y && width==w && height==h) return this;
+            return new Image(left,top,w,h,pixelWidth,pixelHeight,argb,vector);
+        }
         /** Read one row-major pixel without exposing the backing array. */
         public int pixel(int index) { return argb[index]; }
     }

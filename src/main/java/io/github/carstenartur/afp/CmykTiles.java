@@ -62,7 +62,9 @@ final class CmykTiles {
             tile.accept(id,body);
             if (tile.closed()) {
                 int[] rgb=tile.pixels(transform);
-                for (int j=0;j<height;j++) System.arraycopy(rgb,j*width,pixels,(y+j)*cols+x,width);
+                if (rgb.length!=width*height) throw new IOException("Invalid CMYK conversion size");
+                if (pixels==null) pixels=rgb;
+                else for (int j=0;j<height;j++) System.arraycopy(rgb,j*width,pixels,(y+j)*cols+x,width);
                 tile=null;
                 next=0x8c;
             }
@@ -105,7 +107,8 @@ final class CmykTiles {
             if (pixels==null) {
                 limits.checkDimensions(cols,rows);
                 budget.reserveRaster(cols,rows);
-                pixels=new int[cols*rows];
+                // A single full-size tile already supplies the complete output buffer.
+                if (width!=cols || height!=rows) pixels=new int[cols*rows];
             }
             for (int j=0;j<height;j++) {
                 int first=(y+j)*cols+x;
