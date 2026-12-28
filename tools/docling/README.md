@@ -1,5 +1,7 @@
 # Local AFP to Docling prototype
 
+[Project home](../../README.md) · [Documentation](../../docs/README.md) · [Comparison with an external file](../../docs/rafptor-comparison.md#interpreting-the-three-pdfs)
+
 This optional adapter uses the existing Java page reader and the
 [DoclingDocument API](https://docling-project.github.io/docling/reference/docling_document/).
 Tested with JDK 25, Maven and Python 3.14. All files in this directory
@@ -8,6 +10,8 @@ installed [docling-core 2.110.0](https://pypi.org/project/docling-core/2.110.0/)
 is MIT licensed. Its dependencies retain their respective licenses. The tests
 generate their own AFP data. No model weights, sample files or external source
 code are bundled.
+
+## Convert an AFP file
 
 From the repository root on Linux or macOS run
 
@@ -38,6 +42,8 @@ The adapter passes the reader's failures through, including a nonzero Java
 exit after earlier successful pages. The
 CLI opens its output only after conversion and refuses to replace a file.
 The corrupt-input test deliberately prints the Java parser error to stderr.
+
+## Use the Python API
 
 To use the result in Python, add this directory to the import path and call
 

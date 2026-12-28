@@ -1,152 +1,98 @@
 # External AFP corpus
 
-See the [Rafptor comparison](rafptor-comparison.md) for the rights review of 34 candidates, results for 20 verified inputs and the offline regression check.
+[Documentation](README.md) · [Rafptor comparison](rafptor-comparison.md) · [Provenance](provenance.md)
 
-Candidate sources (public access does not imply redistribution permission):
+Use this page to reproduce individual checks and interpret the measurements.
+For supported features and limits, start with the [compatibility table](user-guide.md#compatibility).
+The results below apply to the stated fixtures, software versions and configurations.
+A byte-for-byte round trip can succeed for a stream that cannot be rendered as a document.
 
-- https://fileformats.archiveteam.org/wiki/AFP — linked zipped AFP sample.
-- https://readafp.com/inspect-sample/goca_demo — GOCA example, 677 bytes, 31 fields.
-- https://readafp.com/inspect-sample/overlay_demo — overlay example, 716 bytes, 21 fields.
-- https://github.com/yan74/afplib — samples and test data candidates.
-- https://github.com/afpdev/alpheusafpparser — test_dir candidate; repository GPL-3.0.
-- https://www.afpconsortium.org/freeafptools.html — independent tools directory.
+## Results at a glance
 
-Before importing each binary, establish exact source URL and revision, fixture-specific
-license, SHA-256, expected page count and supported feature categories. Do not copy
-fixtures of uncertain provenance into the repository. Keep external downloads
-opt-in, bounded and checksum-verified. Record parser rejection separately from
-rendering differences; never silently skip unsupported content.
+| Question | Observed result | Details |
+| --- | --- | --- |
+| Do field and page counts match an independent parser? | All 20 verified files matched the published Rafptor audits, with 404 fields and three source pages. Seventeen inputs had no pages. | [Input list and offline check](rafptor-comparison.md) |
+| Can the reader render the afplib print jobs? | `start.afp` and `ende.afp` each produced one page. An independent decoder recovered all 34 digits from both Data Matrix symbols on three rendering paths. | [Form and overlay checks](#form-and-overlay-follow-up) |
+| Does the renderer handle a change in sheet size? | At 72 dpi both generated FOP pages matched the reference frame pixel for pixel after thresholding. | [Mixed stock](#mixed-stock-and-external-corpus-27-december-2026) |
+| Does a font identify the original text encoding? | Both code pages 273 and 500 resolved the same 191 glyph identifiers. Decoding the same bytes with the wrong mapping changed the output. | [Latin font check](#latin-font-check) |
+| Do CMYK previews agree across browsers? | For `bim.afp` and two profiles, all six browser and runtime combinations agreed per profile. The largest difference from the JVM was one level per 8-bit RGB channel. | [macOS ICC regression](browser-rendering.md#manual-icc-regression-on-macos) |
+| How does the reader handle long jobs? | Separate experiments measure sequential rendering, shared photos and indexed page access. | [Multi-thousand-page checks](#multi-thousand-page-browser-checks) and [tablet profiles](#indexed-access-and-tablet-profiles) |
 
-Apache FOP generated fixtures complement rather than replace existing public files.
-The linked candidate binaries above are separate from CI-generated FOP fixtures.
+For graphics, see the [external page segments](#graphics-and-external-page-segments),
+[large graphics](#large-graphics-checks) and [JPEG placement](#jpeg-placement-and-xafp-rounding)
+measurements. The [early FOP experiments](#historical-fop-experiments) record the
+failures and fixes that led to the current tests.
 
 ## Fixture admission policy
 
-Maintain two separate tracks:
+| Use | Required evidence | What may be kept |
+| --- | --- | --- |
+| Permanent regression fixture | Fixture-specific redistribution rights compatible with this repository | Authorized input, notices, attribution, source revision and checksum |
+| One-off external evaluation | Lawful access and terms permitting this test | Permitted metadata, aggregate results, error categories and feature coverage |
+| Generated interoperability fixture | Documented generator and available dependencies | Reproduction steps and outputs whose terms permit distribution |
 
-1. Permanent regression corpus: admit only files with verified fixture-specific
-   redistribution rights compatible with this repository. Preserve notices,
-   attribution, source revision and checksum. Repository-level licensing alone
-   is insufficient where sample provenance is unclear.
-2. One-off external compatibility evaluation: use lawfully obtained files only
-   where applicable terms permit testing. Non-MIT licensing alone is not a
-   reason to exclude a file from this track. Do not commit the binaries, publish
-   their rendered contents, upload them to CI artifacts, or add automatic CI
-   downloads without separate permission. Record only permitted metadata,
-   feature coverage, error categories and aggregate results.
+Before importing an input, record its source URL, revision, applicable terms,
+SHA-256, page count and feature categories. Check fonts and embedded assets
+separately. Public access or a repository-wide license may leave the rights
+to a specific sample unsettled. Exclude inputs with unresolved rights and
+respect access restrictions.
 
-Unknown rights are not permission. Do not bypass access restrictions.
-Generated Apache FOP fixtures remain a separate reproducible test track.
+An external evaluation may use non-MIT inputs where the terms allow the test.
+Do not commit the binaries, publish their rendered contents, upload them as
+artifacts or add automatic CI downloads without separate permission. Keep
+downloads opt-in, bounded and checksum-verified. Report structural rejections
+and rendering differences separately.
 
-## First FOP interoperability failure
+### Sources and discovery
 
-[Diagnostic CI](https://github.com/carstenartur/afp/actions/runs/51847244819).
-The generated two-page document is structurally readable but rejected before
-the first page is delivered. MCF group bytes:
-
-```
-00220c028600c3f0c8f2f0f0c2f00c028500e3f1e5f1f0f5f0f00426000004240501
-00220c028600c3f0c8f2f0f0f0f00c028500e3f1e5f1f0f5f0f00426000004240502
-```
-
-PTD body: `0000096009600007c0000af60000`.
-
-The current MCF reader accepts only FQN type 0x84. The fixture uses
-types 0x86 and 0x85, triplet 0x26, and local identifier 0x24.
-Verify semantics against MO:DCA and PTOCA references before implementing
-typed mappings. Preserve character-set/code-page identity separately;
-do not silently substitute an arbitrary font or ignore unknown triplets.
-
-## Typed mapping milestone
-
-[CI evidence](https://github.com/carstenartur/afp/actions/runs/51848050888)
-at revision 0702e1f3cac439b13f3f953191f45606fca7b82b:
-the generated document now reaches explicit resource lookup and fails with
-`Unresolved coded font: C0H200B0/T1V10500`, rather than rejecting the
-mapping syntax. Java CI and streaming load passed. No page was delivered.
-Next: establish actual code page mapping and character-set metrics from
-permitted authoritative sources; do not treat a substitute font as conformance.
-
-## Diagnostic progression
-
-[CI run](https://github.com/carstenartur/afp/actions/runs/51849271149): strict resource resolution still rejects missing fonts. The explicitly non-conformant substitute-font probe advances to unsupported field D3B19B (PTD). Neither probe delivers a page. Implement PTD semantics against the specification rather than ignoring the field. The generated PTD body is recorded above.
-
-## First complete diagnostic page traversal
-
-[CI run 51850568139](https://github.com/carstenartur/afp/actions/runs/51850568139), commit 1babf2d3ef4a3fba2a33ce379796c3a8f9e1243f: the generated two-page FOP document reports `AFP semantic status=accepted pages=2` with explicitly approximate AWT advances and unverified IBM500 substitution. Strict resource resolution still fails. Java CI passed; streaming load was cancelled. This establishes traversal of this fixture only, not text fidelity, rendering equivalence or AFP conformance.
-
-## Independent PDF word geometry baseline
-
-[CI run 51851476110](https://github.com/carstenartur/afp/actions/runs/51851476110), commit 91a3541: all 13 words match in order. First horizontal anchors differ by +0.008 pt on both pages. Page 1 maximum absolute horizontal error is 19.189 pt (last invoice word); page 2 maximum is 3.442 pt. Baseline minus PDF word bottom is -2.542 pt at both first anchors; these are different geometric quantities. Approximate AWT advances and unverified SVI semantics remain confounding factors. Do not treat successful traversal as layout equivalence. Next compare controlled Helvetica metrics and trace SVI parameters independently before changing production semantics.
-
-## Controlled substitute font experiment
-
-[CI run 51851725946](https://github.com/carstenartur/afp/actions/runs/51851725946), commit 9845c6d: Java resolved Liberation Sans explicitly. Both pages passed diagnostic content checks. Reconstructing PDF anchors from baseline positions and logged deltas gives maximum absolute horizontal errors of approximately 0.532 pt on page 1 and 0.021 pt on page 2, versus 19.189 and 3.442 pt with logical SansSerif. This is a roughly 97.2% reduction in worst error, without production interpreter changes. Values are reconstructed from rounded logs; direct automated comparison remains to be added. Substitute metrics and IBM500 are not proof of original AFP resource fidelity.
-
-## Automated horizontal geometry gate confirmed
-
-[CI run 51851990230](https://github.com/carstenartur/afp/actions/runs/51851990230), commit 13eeda6: direct automated PDF comparison confirms maximum absolute horizontal errors of 19.189/3.442 pt (SansSerif) and 0.532/0.021 pt (Liberation Sans), pages 1/2 respectively. All 13 words pass the 1 pt gate with Liberation Sans. Java CI and streaming load passed. Strict font resolution remains unresolved. This supersedes the earlier reconstructed estimates, not the stated conformance limitations.
-
-## Independent baseline geometry gate confirmed
-
-[CI run 51852348079](https://github.com/carstenartur/afp/actions/runs/51852348079), commit c071f1a: MuPDF character-origin comparison confirms maximum absolute baseline errors of 0.147 pt (page 1) and 0.058 pt (page 2). Horizontal maxima remain 0.532/0.021 pt. All 13 words pass both 1 pt gates with Liberation Sans; Java CI passed. Strict original font resolution still fails. This is diagnostic geometric agreement for the generated fixture, not visual equivalence or general AFP conformance.
-
-## SVG visual comparison baseline
-
-[CI run 51852791109](https://github.com/carstenartur/afp/actions/runs/51852791109), commit 2eb8e1a: PDF and SVG raster dimensions match exactly at 1191 x 1684 pixels (144 dpi). Page 1: 4608/2005644 differing luminance pixels, ink IoU 0.709302, reference bounds (113,115,460,163), SVG bounds (113,116,459,163). Page 2: 1195/2005644 differing luminance pixels, ink IoU 0.643113, reference bounds (114,115,254,138), SVG bounds (114,116,254,139). All bounding box edges differ by at most one pixel. Java CI and streaming load passed. These metrics do not establish visual equivalence; inspect generated crops and isolate rasterizer/font differences before setting a pixel-level quality gate.
-
-## Common final rasterizer experiment and backend inventory
-
-[CI run 51853162047](https://github.com/carstenartur/afp/actions/runs/51853162047): SVG converted to PDF by librsvg and rasterized by Poppler at 144 dpi gives ink IoU 0.722496 (page 1) and 0.961580 (page 2), versus 0.709302 and 0.643113 with direct SVG rasterization. The conversion changes more than the final rasterizer alone, so this is not a pure causal isolation. Production rendering source inventory identifies SvgRenderer, Java2DRenderer and RasterRenderSession; no dedicated PDF renderer is listed. Do not describe the librsvg PDF conversion as a native AFP PDF backend.
-
-## Java2D rendering hint experiment
-
-[CI run 51853690306](https://github.com/carstenartur/afp/actions/runs/51853690306), commit 146bb62: at 72 dpi, default Java2D ink IoU is 0.231675/0.214834 (pages 1/2). Explicit text antialiasing and fractional metrics together improve it to 0.404297/0.396947, absolute gains 0.172621/0.182113. Java CI and streaming load passed. Production defaults unchanged. Separate the two hints in a factorial experiment and benchmark equal workloads before choosing a production default; visual equivalence remains unproven.
+The [pinned afplib files](https://github.com/yan74/afplib/tree/770eec9e745199cee5c69fddfaae595defa9e59f)
+and the [Rafptor review](rafptor-comparison.md#source-and-use-decisions) have
+documented test scopes. Additional leads include the [AFP Consortium directory](https://www.afpconsortium.org/freeafptools.html),
+[Archive Team](https://fileformats.archiveteam.org/wiki/AFP), the readAFP
+[GOCA](https://readafp.com/inspect-sample/goca_demo) and
+[overlay](https://readafp.com/inspect-sample/overlay_demo) examples, and
+[Alpheus AFP Parser](https://github.com/afpdev/alpheusafpparser).
+Review each new input before use.
 
 ## FOP layout and image interoperability
 
 The interpreter accepts explicit PTOCA DIR/DBR rules, print-file-level inline IOCA
 image resources, and unrotated page-coordinate Include Object references with
-explicit object-area size and measurement units. The grammar recognizes the
-resource, image, text and environment envelopes rather than treating them as
-opaque fields. IOCA parameter framing is independent of IPD boundaries, and
-supports additive eight-bit grayscale and explicit eight-bit RGB components.
+explicit object-area size and measurement units. The grammar recognizes resource,
+image, text and environment envelopes. IOCA parameters may span IPD
+boundaries. The reader supports additive eight-bit grayscale and explicit
+eight-bit RGB components.
+
 The FOP fixture explicitly selects RGB for the RGB comparison and additionally
 exercises FOP's default grayscale output. Both compare image placement and
 the asymmetric pixel pattern against the independent PDF.
 
-References:
-- AFP Consortium PTOCA Reference, AFPC-0009-04, DIR/DBR and control sequence summary:
-  https://www.afpconsortium.org/uploads/1/1/8/4/118458708/ptoca-reference-04.pdf
-- MO:DCA Reference, AFPC-0004-10, resource groups, IOCA OEG, IOB and mapping options:
-  https://www.afpconsortium.org/uploads/1/1/8/4/118458708/modca-reference-10.pdf
-- IOCA Reference, edition 07, IDE Structure and image data:
-  https://www.afpconsortium.org/uploads/1/1/8/4/118458708/ioca-reference-07.pdf
-- FOP 2.11 AFP renderer configuration (default grayscale vs explicit color):
-  https://xmlgraphics.apache.org/fop/2.11/output.html
+The fixture tests a limited set of image placements and external font
+references. When the exact font pair is unavailable, the strict probe
+expects an unresolved-font error. Separate checks cover
+[native FOCA resources](foca-resource-architecture.md) and [tiled CMYK](#tile-assembly-and-color-checks).
 
-This is not full AFP conformance: native FOCA glyph resources, additional
-resource types/scopes, nonidentity object orientations, additional mapping
-options and tiled/advanced IOCA formats remain outside this subset. The
-strict generated-font probe must fail with a typed unresolved-font error
-for the exact externally referenced resource; substitute font tests remain
-explicit diagnostics, not native FOCA rendering.
+See the [PTOCA rule controls](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/ptoca-reference-04.pdf),
+[MO:DCA resource and image mapping](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/modca-reference-10.pdf),
+[IOCA image data](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/ioca-reference-07.pdf)
+and [FOP 2.11 color settings](https://xmlgraphics.apache.org/fop/2.11/output.html).
 
 ## Local afplib comparison, 26 December 2026
 
-Compared AFP for Java afc5c73 with org.afplib:afplib:0.0.15 using Java 25.
+This historical comparison used AFP for Java `afc5c73` and
+`org.afplib:afplib:0.0.15` on Java 25. The [subsequent overlay check](#form-and-overlay-follow-up)
+and [current comparison](rafptor-comparison.md#what-matched) cover page delivery.
 The 12 .afp files in [the pinned upstream tree](https://github.com/yan74/afplib/tree/770eec9e745199cee5c69fddfaae595defa9e59f)
 contain 238 fields. All field ID sequences matched. Reading and writing
 with StructuredField reproduced each input byte for byte. This does not
 test the decoding of field bodies by afplib or compare throughput.
 
-Only start.afp and ende.afp contain a Begin Page field. Both fail our
-document grammar before a page is delivered. Their leading resource groups
-contain D3A8CD after D3A8CE, outside the alternatives in ModcaParser.resource.
-Check the resource semantics before extending that production. Do not ignore
-unhandled resources. Of the ten files without pages, hello.afp and
-asciiComment.afp passed structural parsing. Standalone resources and fragments
-are not complete print jobs. No rendering accuracy claim follows from these results.
+Only `start.afp` and `ende.afp` contain a Begin Page field. At `afc5c73`,
+the document grammar rejected both before the first page because
+`ModcaParser.resource` lacked the `D3A8CD` form map after `D3A8CE`.
+Of the ten files without pages, `hello.afp` and `asciiComment.afp`
+passed structural parsing at that revision. Standalone resources and
+fragments require different checks from print jobs.
 
 To reproduce, use a clean checkout of the linked revision as REF and place
 afplib 0.0.15, org.eclipse.emf.common, org.eclipse.emf.ecore and
@@ -163,7 +109,7 @@ java -Xmx256m -cp "target/classes:$(cat target/classpath.txt):$LIB/*" tools/Comp
 
 ## Form and overlay follow-up
 
-The earlier two page failures now render locally with Java 25 (SVG and
+The follow-up rendered both print jobs with Java 25 (SVG and
 Java2D) and the indexed TeaVM reader in Chromium. Each sample has one
 595.2 by 841.8 pt page, four rules, eight label runs and one 18 by 18
 Data Matrix. A separate zxing-cpp decoder recovered the original 34 digits
@@ -742,7 +688,7 @@ zero pages. Of the nine other inputs without Begin Page fields, five were
 rejected at document structure checks, two at overlay name checks, one at
 form attributes and one at resource group validation. These inputs include
 standalone resources and fragments. Field preservation alone says nothing
-about visual fidelity. No upstream files are included.
+about visual fidelity. No upstream files are included. See the [later check by input type](rafptor-comparison.md#what-matched) for standalone resource handling.
 
 ## External resource and CMYK checks
 
@@ -755,8 +701,9 @@ Supply each resource independently to avoid duplicate overlay names.
   and inner names. Only the latter has no painting objects. Indexing does
   not verify all external references. FormResourcesTest checks placement,
   scope restoration and rejection of mismatched end names.
-- bim.afp is an image object. For local testing, insert it unchanged inside
-  a single AFP page after the active environment. Its 1422 × 994 presentation
+- `bim.afp` is an image object. For a [standalone decode](rafptor-comparison.md#reader-changes),
+  use `AfpPageReader.readImage`. The browser comparison inserted it unchanged
+  inside one AFP page after the active environment. Its 1422 × 994 presentation
   space contains one 711 × 497 tile at half resolution. The Java raster
   and both Chromium previews (TeaVM JavaScript and Wasm GC) gave the same
   SHA-256 for the row-major RGBA bytes,
@@ -806,7 +753,7 @@ conversion to sRGB. For the external bim.afp example the mean absolute RGB
 channel difference was 0.744 and the maximum was 5 on a 0–255 scale.
 Different JPEG decoders and sRGB profiles can affect this end-to-end comparison.
 The same input profile may be supplied with `-Dafp.test.cmyk=/path/to/profile.icc`
-for the local JUnit check. No profile is distributed.
+for the local JUnit check. No profile is distributed. For the browser-to-JVM comparison with two CMYK profiles, see the [manual ICC regression](browser-rendering.md#manual-icc-regression-on-macos).
 
 ## Latin font check
 
@@ -832,3 +779,66 @@ mappings. The SVG results matched byte for byte. Deliberately interpreting
 German bytes with the international mapping changed the output. These are
 registry-based test mappings. The original job's code page file and usage
 flags were unavailable. The font and registry tables stay outside the repository.
+
+## Historical FOP experiments
+
+These runs trace the original two-page generated fixture. Later tests include
+native font and image support. The strict check for this fixture still expects
+an unresolved-font error when its external font pair is unavailable.
+
+### From rejection to page delivery
+
+| Run | Observed behavior |
+| --- | --- |
+| [First FOP interoperability failure](https://github.com/carstenartur/afp/actions/runs/51847244819) | Framing succeeded, but the MCF reader handled only FQN type `0x84`. The two groups below used a character set and code page (`0x86`, `0x85`), rotation (`0x26`) and a local identifier (`0x24`). No page reached the callback. |
+| [Typed mappings](https://github.com/carstenartur/afp/actions/runs/51848050888) · `0702e1f` | The reader reached font resolution and reported `Unresolved coded font: C0H200B0/T1V10500`. |
+| [Substitute font](https://github.com/carstenartur/afp/actions/runs/51849271149) | The diagnostic substitution reached the then-unsupported PTD field `D3B19B`. Neither the strict nor the substituted run delivered a page. |
+| [First two pages](https://github.com/carstenartur/afp/actions/runs/51850568139) · `1babf2d` | Approximate AWT advances and an unverified IBM500 substitution produced two pages. This measured traversal only. |
+
+MCF groups from the first run
+
+```text
+00220c028600c3f0c8f2f0f0c2f00c028500e3f1e5f1f0f5f0f00426000004240501
+00220c028600c3f0c8f2f0f0f0f00c028500e3f1e5f1f0f5f0f00426000004240502
+```
+
+The PTD body was `0000096009600007c0000af60000`.
+
+### Word geometry against PDF
+
+All 13 words matched in order. The table gives maximum absolute errors in
+points. Substituting Liberation Sans improved agreement without changing
+the interpreter. The original font metrics and code page were unavailable.
+
+| Comparison | Page 1 | Page 2 |
+| --- | ---: | ---: |
+| [SansSerif horizontal](https://github.com/carstenartur/afp/actions/runs/51851476110) · `91a3541` | 19.189 | 3.442 |
+| [Liberation Sans horizontal, reconstructed from rounded logs](https://github.com/carstenartur/afp/actions/runs/51851725946) · `9845c6d` | 0.532 | 0.021 |
+| [Liberation Sans horizontal, direct check](https://github.com/carstenartur/afp/actions/runs/51851990230) · `13eeda6` | 0.532 | 0.021 |
+| [Liberation Sans baseline, MuPDF character origins](https://github.com/carstenartur/afp/actions/runs/51852348079) · `c071f1a` | 0.147 | 0.058 |
+
+The first horizontal anchors differed by +0.008 pt on both pages in the
+initial comparison. The first baseline lay 2.542 pt above the PDF word
+bottom. Those positions represent different quantities, so the baseline
+check used character origins instead. All 13 words passed both 1 pt
+thresholds with Liberation Sans.
+
+### Comparing rasterized pages
+
+Ink overlap is the intersection of the marked pixels divided by their union.
+The rows use different rendering paths and resolutions. They cannot isolate
+a single cause of the differences.
+
+| Rendering path | Page 1 | Page 2 |
+| --- | ---: | ---: |
+| [Direct SVG at 144 dpi](https://github.com/carstenartur/afp/actions/runs/51852791109) · `2eb8e1a` | 0.709302 | 0.643113 |
+| [SVG through librsvg PDF and Poppler at 144 dpi](https://github.com/carstenartur/afp/actions/runs/51853162047) | 0.722496 | 0.961580 |
+| [Default Java2D at 72 dpi](https://github.com/carstenartur/afp/actions/runs/51853690306) · `146bb62` | 0.231675 | 0.214834 |
+| [Java2D with text antialiasing and fractional metrics at 72 dpi](https://github.com/carstenartur/afp/actions/runs/51853690306) | 0.404297 | 0.396947 |
+
+The direct SVG comparison used 1,191 × 1,684 pixels per page.
+Page 1 had 4,608 differing luminance values, with bounds (113,115,460,163)
+in the reference and (113,116,459,163) in SVG. Page 2 had 1,195 differences,
+with bounds (114,115,254,138) and (114,116,254,139). Every edge was within
+one pixel. The intermediate librsvg conversion predates the
+[native PDF exporter](pdf.md) and does not measure its performance or fidelity.

@@ -1,6 +1,18 @@
 # Portable document jobs
 
-Use AFP with [JavaPostScript #236](https://github.com/carstenartur/JavaPostScript/pull/236) or a later checkout with matching core sources.
+[Documentation](README.md) · [Rendering contracts](rendering.md) · [Document Core](../document-core/README.md)
+
+A document job connects a page source to a target. Use one job for one
+output. A standalone AFP build is enough for AFP input. Combining AFP
+and JavaPostScript requires [matching core sources](../document-core/README.md#building-the-consumers).
+
+| Task | API and guide |
+| --- | --- |
+| Write PDF, PDF/A-2b or high-resolution raster output | [Connect inputs and outputs](#connecting-inputs-and-outputs) |
+| Write an SVG for each page | [Portable SVG](#portable-svg-pages) |
+| Handle partial output and enforce limits | [Lifecycle](#lifecycle-and-failure) · [Memory accounting](#memory-accounting) |
+| Read PDF or a limited PCL text profile and emit XSL-FO | [Additional channels](#additional-channels) |
+
 The optional thin build uses the local reactor version
 `io.github.carstenartur:document-core:0.1.0-alpha.2-SNAPSHOT`. The two
 standalone builds bundle identical Java sources. Do not mix the two
@@ -101,7 +113,7 @@ are outside the destination band byte cap.
 
 ## Portable SVG pages
 
-Use the paired dev/channel-adapters builds. A fresh standalone SVG document
+A fresh standalone SVG document
 is delivered for each completed page. Page numbers start at one. Use the
 AFP or PostScript source from the examples above.
 
@@ -176,9 +188,10 @@ are separate from the historical raster corpus.
 
 The integration reactor includes two optional JVM modules. Neither adds
 a dependency to the shared core. Build from the AFP checkout with a sibling
-JavaPostScript checkout on the same development branch.
+JavaPostScript checkout. Verify that both carry the same core first.
 
 ```sh
+python3 integration/check-core.py ../JavaPostScript
 mvn -f integration/pom.xml -Ddocument.core.jar -Dpostscript.dir=../../JavaPostScript verify
 ```
 

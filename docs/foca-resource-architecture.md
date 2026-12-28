@@ -1,35 +1,54 @@
-# Native FOCA resource architecture
+# Font resources and text rendering
 
-Reference: AFP Consortium, Font Object Content Architecture Reference, edition 06, printed pages 111–114 and 132: https://afpcinc.org/wp-content/uploads/2016/08/FOCA-Reference-Font-Object-Content-Architecture-Reference.pdf
+[Documentation](README.md) · [Java font setup](user-guide.md#supply-fonts-and-select-a-language) · [Browser resources](browser-rendering.md#external-afp-resources)
 
-## Proposed boundaries
+An AFP job can refer to a printer font by name, supply its own glyphs or
+ask the reader to lay out Unicode text. Identify the resource type before
+choosing a decoder. The same bytes can produce different text with a
+different code page.
 
-- Parse coded font objects into named character-set/code-page references and explicit scaling/section metadata.
-- Parse code pages into code-point to graphic-character-ID mappings, retaining flags and default-character metadata.
-- Parse character sets into glyph metrics and eventually glyph shapes indexed by graphic-character ID.
-- Resolve these independently of document parsing, with explicit resource scope and bounded input.
-- Keep Unicode mapping distinct from glyph identity: a Java Charset alone cannot represent arbitrary FOCA glyph mappings.
-- Preserve the existing external FontResource API as a compatibility adapter, not as evidence of native glyph fidelity.
-- Reject unsupported sections, flags, encodings and scaling rather than silently substitute a system font.
+| What the job supplies | Where to start | What the renderer receives |
+| --- | --- | --- |
+| A FOCA character set and code page | [External raster resources](#external-raster-resources) | Positioned glyph masks |
+| A named resource inside the print file | [Print-file resources and orientation](#print-file-resources-and-orientation) | Native raster masks or Type 1 outlines |
+| An embedded TrueType or OpenType font | [Embedded fonts](#embedded-truetype-and-opentype) | Glyph geometry from the selected physical font |
+| A reference to a locally available Unicode font | [External font libraries](#external-font-libraries) | Glyphs from an explicitly supplied font or collection |
+| Unicode text that needs shaping | [Unicode complex text](#unicode-complex-text) or [HarfBuzz](#harfbuzz-uct-engine) | Positioned glyphs in visual order |
+| An external name and a known text encoding, without the original font | [Application mappings](user-guide.md#supply-fonts-and-select-a-language) | Logical text with application-supplied metrics |
 
-## Delivery sequence
+For variable fonts and color glyphs, see [axes and palettes](#variable-instances-and-color-layers)
+and [color rendering](#advanced-color-glyphs). Check [browser support](browser-rendering.md#mixed-foca-text)
+separately. The JVM and browser have different shaping and font-loading facilities.
 
-1. Fixed-width resource parsing with original synthetic fixtures.
-2. Resolve named resource pairs and coded-font aliases.
-3. Join code-page entries with glyph metrics; validate units and orientation.
-4. Introduce a glyph-aware display-list representation before claiming native rendering fidelity.
-5. Extend both SVG and Java2D backends with explicit glyph rendering.
-6. Verify against independent documents and record unsupported cases.
+## How a page selects a font
 
-No external font binaries or specification text are redistributed. The implementation below covers a subset of this design.
+1. **Identify the reference.** A Map Coded Font (MCF) group associates a
+   page-local ID with a coded font name or a character set and code page.
+   `CodedFontMapping.readReferences` preserves this distinction. The latter
+   pair uses the key `characterSet/codePage` in application maps.
+2. **Resolve the resource.** The page reader tries inline FOCA resources,
+   then supplied raster fonts, then a named `FontResource` for unrotated
+   logical text. It rejects duplicate local IDs and unresolved names.
+   [Map Data Resource](#embedded-truetype-and-opentype) handles Unicode fonts.
+3. **Choose the output you need.** A raster mask or glyph path preserves
+   the drawn shape. Searchable text requires a text mapping. A Java
+   `Charset` alone cannot reproduce arbitrary printer glyphs or their metrics.
+
+The [Latin font check](external-afp-corpus.md#latin-font-check) illustrates
+why the font name alone is insufficient. Code pages 273 and 500 both
+resolved all 191 graphic identifiers in the comparison. Interpreting the
+same German text bytes under the wrong mapping changed the rendering.
+
+The [FOCA reference, edition 06](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/foca-reference-06.pdf)
+describes the resource structures. Font data and specifications keep their
+own licensing terms. The repository distributes neither the original font
+binaries nor copies of the specifications.
 
 ## External raster resources
 
-The caller supplies complete standalone FOCA resources as streams. The reader
-joins CPI and FNI by GCGID, resolves FNM offsets across FNG boundaries and
-places transparent masks via the existing positioned image mark. No system
-font or Unicode conversion participates in this path. SVG embeds PNG masks,
-so these marks do not provide selectable text.
+Provide the character set and code page as complete, separate streams.
+The example also registers a coded font alias for jobs that reference the
+pair by a single name.
 
 ```java
 var font = FocaRasterFont.read(characterSetStream, codePageStream);
@@ -39,12 +58,20 @@ var reader = AfpPageReader.withRasterFonts(
 reader.read(documentStream, renderer);
 ```
 
-For direct MCF pairs omit the alias entry. The caller closes the streams.
-Load only trusted mappings and reuse the immutable font across reads. Each
-font is limited to 16 million decoded pixels. Each visible placement counts
-against the per-read pixel budget.
+For a direct MCF pair, use `Map.of(font.key(), font)` without the alias.
+The caller closes the streams. Load only trusted mappings and reuse the
+immutable font across reads. Each font is limited to 16 million decoded
+pixels. Each visible placement counts against the per-read pixel budget.
 
-The initial profile uses 8-byte names without triplets, 80-byte FND,
+The reader joins code page index (CPI) and font index (FNI) entries by
+graphic character global identifier (GCGID). It resolves font pattern map
+(FNM) offsets across Font Patterns (FNG) fields and places transparent
+masks without a system font or Unicode conversion. SVG embeds PNG masks,
+so these marks do not provide selectable text.
+
+### Code widths and Unicode mappings
+
+The supported raster profile uses 8-byte names without triplets, 80-byte FND,
 22-byte FNC, variable boxes of whole-byte width, fixed 240/300 dpi metrics,
 nonnegative baseline offsets, up to four orthogonal strikes, fixed-width code pages and unscaled
 aliases. FND and FNP are checked structurally only. The raster profile excludes kerning data.
@@ -55,21 +82,31 @@ For formats 0xFE and 0xFF the code width is one or two bytes respectively. Each 
 
 See [FOCA Reference 06](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/foca-reference-06.pdf), printed pages 130–142.
 
-Tests use an
-original synthetic mask. Independent font files are needed to verify actual
-printer parity. The FOP fixtures have external references only.
+Unit tests use an original synthetic mask. The generated FOP fixtures
+with external references exercise name resolution. The separate
+[external resource checks](external-afp-corpus.md#external-resource-and-cmyk-checks)
+cover selected original files. None of these checks establishes printer parity.
 
 See AFPC-0007-06, printed pages 125–164 and 168–174, for envelope, index,
 pattern, orientation and positioning fields.
 
 ## Print-file resources and orientation
 
-AfpPageReader accepts named BRS resources in a BRG before the documents.
-Types 40, 41 and 42 (hex) hold a font character set, code page and coded
-font respectively. The BRS name selects the resource. The inner begin and end names must match each other. Resource-local sequence numbers and descriptive NOPs do not change the font. The first MCF
-reference resolves the inline pair before external mappings. An incomplete
-inline pair fails. Caches last for one read. Encoded fields count against
-the document byte limit. Raster decoding and placements consume pixels.
+`AfpPageReader` accepts a resource group (BRG) before the documents.
+Each Begin Resource (BRS) wrapper supplies the name used for lookup.
+
+| BRS type | Resource |
+| --- | --- |
+| `0x40` | Font character set |
+| `0x41` | Code page |
+| `0x42` | Coded font |
+
+The inner begin and end names must match each other. Resource-local sequence
+numbers and descriptive NOPs do not change the font. An incomplete inline
+pair fails at resolution. Caches last for one read. Encoded fields count
+against the document byte limit. Raster decoding and placements consume pixels.
+
+### Type 1 outlines
 
 For Type 1 outlines the supported subset of AFPC-0007-06 (printed pages
 146–168) uses one filled PFB in FNG, ASCII FNN names, 1000 relative units
@@ -82,7 +119,18 @@ Both renderers receive the same positioned geometry. The Type 1 profile accepts 
 
 ## Character rotation and text axes
 
-MCF triplet X'26' specifies character rotation in the font. The raster
+The reader distinguishes three settings in an MCF group.
+
+| Triplet | Meaning | Supported values |
+| --- | --- | --- |
+| `0x25` | Resource section number | Explicit default zero |
+| `0x1D` | Legacy text axes | Inline 0° and baseline 90° |
+| `0x26` | Character rotation | Orthogonal rotation with matching native metrics |
+
+Each may occur at most once in a group. The [Rafptor comparison](rafptor-comparison.md#interpreting-the-three-pdfs)
+shows a case with both default section and legacy text axes.
+
+For character rotation, the raster
 reader selects the matching FNO group and uses bits 0–2 of its flags
 to select the FNI table (AFPC-0007-06, pp. 168–172). A missing strike
 fails explicitly. The mask already has the requested orientation.

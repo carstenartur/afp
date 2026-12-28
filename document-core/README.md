@@ -8,8 +8,15 @@ Each interpreter owns its input, resource scopes and print policy.
 
 ## Building the consumers
 
-Use JDK 25 for both interpreters. With sibling checkouts of afp and JavaPostScript,
-run the following from the AFP checkout. The path is relative to integration/pom.xml.
+Use JDK 25 for both interpreters. Check out the projects as sibling
+directories named `afp` and `JavaPostScript`. A known matching pair is
+[AFP b65267e](https://github.com/carstenartur/afp/commit/b65267e88ff97806ad738f5ec3b91cc612360792)
+and [JavaPostScript cb4344e](https://github.com/carstenartur/JavaPostScript/commit/cb4344ec3ebebe5aa3d7e2a1c8130dea74169ae3).
+For another pair, verify the sources before building.
+
+Run the commands below from `afp`. The Python script resolves its argument
+from the current directory. Maven resolves the module path from
+`integration/pom.xml`.
 
 ```sh
 python3 integration/check-core.py ../JavaPostScript

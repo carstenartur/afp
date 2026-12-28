@@ -1,11 +1,18 @@
 # Native PDF and PDF/A-2b export
 
-This branch adds experimental PDF 1.7 output directly from resolved pages.
-The JVM and the TeaVM worker use the same Java code. No print dialog,
-external renderer or SVG conversion is needed. The feature requires a
-source build until a release includes it.
+[Documentation](README.md) · [Java guide](user-guide.md) · [Browser viewer](browser-rendering.md) · [Document jobs](document-jobs.md)
 
-[Portable document jobs](document-jobs.md) connect both interpreters to PDF and banded raster output with shared limits.
+The JVM and the TeaVM worker use the same PDF 1.7 writer. Both render
+resolved AFP pages directly. The [second alpha](releases/0.1.0-alpha.2.md)
+includes PDF output. Use the current source for the sample generator,
+the Poppler smoke test and named-font arguments below.
+
+| Goal | Start here |
+| --- | --- |
+| Verify the toolchain with a generated input | [Try AFP to PDF](#try-afp-to-pdf) |
+| Convert your own job or create PDF/A-2b | [Export on the JVM](#export-on-the-jvm) |
+| Save a local document from the viewer | [Export in the browser](#export-in-the-browser) |
+| Understand fidelity and limits | [Rendering decisions](#reuse-decisions) · [Recorded validation](#local-evidence-26-december-2026) |
 
 ## Try AFP to PDF
 
@@ -103,9 +110,9 @@ validator and visual review remain essential.
 
 ## Reuse decisions
 
-Build the [shared library](../document-core/README.md) with the matching
-[JavaPostScript branch](https://github.com/carstenartur/JavaPostScript/tree/dev/shared-jobs).
-The integration example below expects the PostScriptPage class from this branch.
+For the optional PostScript comparison, use [matching core sources](../document-core/README.md#building-the-consumers).
+The [integration example](../tools/PostScriptPage.java) uses the PostScriptPage bridge.
+The AFP examples do not require JavaPostScript.
 
 | Component | Decision and evidence |
 |---|---|
@@ -136,9 +143,12 @@ A valid PDF/A-2b result alone cannot establish AFP fidelity or accessibility.
 
 ## Reproduction
 
-Use the [pinned xAFP corpus](external-afp-corpus.md), the packaged viewer,
-Python with Playwright, NumPy and PyMuPDF, a Chromium executable in CHROME_BIN
-and veraPDF CLI. Set ICC to the verified display profile and PS_CP to
+These commands describe the historical measurement below. Use only inputs
+you are permitted to test and keep the output private. Set `corpus` to
+the directory containing the [external inputs](external-afp-corpus.md).
+The tools also require the packaged viewer, Python with Playwright, NumPy and
+PyMuPDF, a Chromium executable in `CHROME_BIN` and veraPDF CLI.
+Set `ICC` to the verified display profile and `PS_CP` to
 JavaPostScript's compiled classes. Create fresh output directories.
 
 ```sh

@@ -1,24 +1,37 @@
 # Architecture
 
-AFP is a standalone MIT-licensed Java library. Its three entry points answer different questions about the same input.
+[Documentation](README.md) · [Developer guide](developer-guide.md) · [Rendering contracts](rendering.md)
+
+Choose the lowest layer that answers your question. A field reader can
+preserve an unrecognised record. The parser needs enough information to
+validate its place in a document. Rendering also needs the referenced
+fonts, overlays and image data.
+
+| Input or task | Entry point | Result |
+| --- | --- | --- |
+| Any complete structured field | `StructuredField.read` | Identifier, flags, reserved bytes and body |
+| Document nesting | `AfpParser.parse` | Synchronous structural events |
+| One document at a time | `AfpPageReader.read` | A resolved page for each callback |
+| External resources | `AfpResourceLibrary.read` | Immutable fields applied in the receiving document's scope |
+| Single image object | `AfpPageReader.readImage` | A decoded image without creating a page |
+
+## From a stream to a page
 
 ```mermaid
 flowchart TD
-    A[InputStream] --> B[StructuredField]
-    B --> C[AfpParser and ANTLR grammar]
-    C --> D[AfpListener events]
-    D --> E[AfpPageReader]
-    F[Caller font library] --> E
-    E --> G[Page environment and resource resolution]
-    G --> H[Text and image interpreters]
-    H --> I[PageModel in points]
-    I --> J[SVG]
-    I --> K[Java2D]
-    I --> L[Application receiver]
-    I --> M[DocumentPage]
-    N[JavaPostScript PostScriptPage] --> O[Page and Canvas]
-    M --> O
-    O --> P[PDF and PDF/A-2b]
+    A["Input stream"] --> B["Structured fields"]
+    B --> C["MO:DCA grammar"]
+    C --> D["Listener events"]
+    D --> E["Page interpreter"]
+    F["Fonts and resources"] --> E
+    E --> G["PageModel in points"]
+    G --> H["SVG and Java2D"]
+    G --> I["Application callback"]
+    G --> J["DocumentPage"]
+    J --> K["Document Core"]
+    L["JavaPostScript adapter"] --> K
+    K --> M["PDF and PDF/A-2b"]
+    K --> N["SVG and raster bands"]
 ```
 
 [Portable document jobs](document-jobs.md) connect both interpreters to PDF and banded raster output with shared limits.
@@ -61,6 +74,11 @@ placement applies to the marks and their clip paths. IPO triplets and
 printer exception reporting for marks outside the sheet remain unsupported.
 See MO:DCA Reference AFPC-0004-10, figure 29 and pages 222–223 and 294–295.
 
+A standalone form map can provide named medium maps. The reader
+checks the inner form name separately from its resource wrapper and
+validates form environment pairs. Legacy PGP-1 positioning supports
+the default origin. Comment-only page segments carry no visible marks.
+
 Medium maps are checked by name. Physical finishing, copy selection and
 duplex scheduling are outside logical page rendering.
 
@@ -87,6 +105,11 @@ replays each object in the including environment. OBP reference system 0 selects
 the IPS point and 1 selects the page or overlay origin. Segment object offsets
 must be zero. Nested overlay transforms also move existing clip paths.
 See MO:DCA Reference AFPC-0004-10, figure 30 and pages 224, 296 and 302–304.
+
+Standalone BIM–EIM objects use the document image decoder and budget.
+The [explicit recovery path](rafptor-comparison.md#reader-changes)
+handles one bounded, malformed bilevel layout. The ordinary reader
+continues to reject missing or zero-length data.
 
 GocaReader implements a bounded subset of AFP GOCA Reference AFPC-0008-03.
 It joins fragmented GADs, reads 16-bit GPS coordinates, flips the Y axis and
