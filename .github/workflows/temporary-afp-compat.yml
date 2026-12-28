@@ -43,6 +43,13 @@ jobs:
               grep 'at io.github.carstenartur' target/err | head -n 3 || true
             fi
           done
+      - name: Docling adapter
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -m venv target/docling-venv
+          . target/docling-venv/bin/activate
+          python -m pip install --only-binary=:all: -q -r tools/docling/requirements.txt
+          python -m unittest discover -s tools/docling -v
       - name: Remove inputs and outputs
         if: always()
         run: rm -rf target/cases target/*.pdf target/err
