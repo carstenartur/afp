@@ -7,7 +7,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 7
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v7
         with:
@@ -17,10 +17,12 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - name: Pinned external data
-        run: python3 tools/temporary-download.py
       - name: Compile
         run: mvn -B -ntp compile org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+      - name: Pinned external data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/temporary-download.py
       - name: Raw records, resources and document semantics
         run: |
           cp="target/classes:$(cat target/classpath.txt)"

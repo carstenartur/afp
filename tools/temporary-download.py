@@ -1,5 +1,5 @@
 from pathlib import Path
-import hashlib, json, urllib.request
+import subprocess, hashlib, json, urllib.request
 out = Path('target/cases')
 out.mkdir(parents=True,exist_ok=True)
 def get(url,limit):
@@ -8,7 +8,7 @@ def get(url,limit):
     if len(data)>limit: raise ValueError("size")
     return data
 def tree(repo,revision):
-    x=json.loads(get(f'https://api.github.com/repos/{repo}/git/trees/{revision}?recursive=1',14000000))
+    x=json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/git/trees/{revision}?recursive=1']))
     if x['truncated']: raise ValueError('incomplete tree')
     return {i['path']:i['sha'] for i in x['tree'] if i['type']=='blob' and i['path'].lower().endswith('.afp')}
 pinned={'afplib':('yan74/afplib','770eec9e745199cee5c69fddfaae595defa9e59f'),
