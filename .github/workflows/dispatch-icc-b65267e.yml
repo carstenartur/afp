@@ -1,0 +1,24 @@
+name: Start main ICC regression once
+on:
+  push:
+    branches: ['dev/dispatch-icc-b65267e-once']
+    paths: ['.github/workflows/dispatch-icc-b65267e.yml']
+permissions:
+  actions: write
+jobs:
+  dispatch:
+    if: github.run_attempt == 1 && github.event.before == 'b65267e88ff97806ad738f5ec3b91cc612360792' && github.repository == 'carstenartur/afp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Dispatch ICC regression on main once
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --silent --show-error --fail-with-body --max-time 60 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/json" \
+            -d '{"ref":"main"}' \
+            --write-out 'HTTP %{response_code}\n' \
+            https://api.github.com/repos/carstenartur/afp/actions/workflows/icc-regression.yml/dispatches
