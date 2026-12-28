@@ -1,0 +1,35 @@
+name: Compare AFP ICC output on macOS
+description: Check the unpacked viewer against the JVM with two pinned CMYK profiles
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: '25'
+    - name: Run the external ICC comparison
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -s target/consumer/icc.wasm
+        test -s target/consumer/preview.wasm
+        test -s target/consumer/preview.mjs
+        ICC_INPUTS="$(mktemp -d "$RUNNER_TEMP/icc-inputs.XXXXXXXX")"
+        export ICC_INPUTS
+        cleanup() {
+          rm -f "$ICC_INPUTS/"{bim.afp,default_cmyk.icc,ps_cmyk.icc}
+          rmdir "$ICC_INPUTS"
+        }
+        trap cleanup EXIT
+        fetch_checked() {
+          local name="$1" size="$2" digest="$3" source="$4"
+          curl --fail --silent --show-error --proto '=https' --max-time 60 --max-filesize "$size" "$source" -o "$ICC_INPUTS/$name"
+          test "$(wc -c < "$ICC_INPUTS/$name")" -eq "$size"
+          (cd "$ICC_INPUTS" && echo "$digest  $name" | shasum -a 256 -c -)
+        }
+        profiles=https://raw.githubusercontent.com/ArtifexSoftware/ghostpdl/08c174469786167ef285beaf72906a4a3b38abf8/iccprofiles
+        fetch_checked bim.afp 260651 ef9e2670e934a18e72c66ad0dd7860e02f964688f32a527d8becae0540c078d0 https://raw.githubusercontent.com/yan74/afplib/770eec9e745199cee5c69fddfaae595defa9e59f/org.afplib/testdata/bim.afp
+        fetch_checked default_cmyk.icc 187484 8472fa1493a024b800b67dee9424835ec0c41ab79490200ae8ec4a689fd1b9a9 "$profiles/default_cmyk.icc"
+        fetch_checked ps_cmyk.icc 5340 020236a6458406743848a12c6be280e54bcd0fd8e2d4bea9c4899410cef98cb2 "$profiles/ps_cmyk.icc"
+        python -m pip install selenium==4.36.0 playwright==1.56.0 pillow
+        python -u tools/teavm/compare_macos_icc.py
