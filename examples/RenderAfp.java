@@ -18,7 +18,11 @@ public class RenderAfp {
     private static final Charset EBCDIC = Charset.forName("IBM500");
 
     public static void main(String[] args) throws IOException {
-        if (args.length > 1) throw new IllegalArgumentException("Expected zero or one AFP file");
+        if (args.length == 2 && "--write-sample".equals(args[0])) {
+            Files.write(Path.of(args[1]), sample(), StandardOpenOption.CREATE_NEW);
+            return;
+        }
+        if (args.length > 1) throw new IllegalArgumentException("[input.afp] or --write-sample output.afp");
         boolean demo = args.length == 0;
         var reader = demo
                 ? new AfpPageReader(new FontResource("SansSerif", EBCDIC, 18, Map.of()))
