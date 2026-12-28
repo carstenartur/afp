@@ -254,6 +254,59 @@ and `020236a6458406743848a12c6be280e54bcd0fd8e2d4bea9c4899410cef98cb2`
 respectively. These measurements cover the tested profiles and digital
 sRGB values. They do not measure display calibration or printed output.
 
+### Manual ICC regression on macOS
+
+Open [ICC regression](https://github.com/carstenartur/afp/actions/workflows/icc-regression.yml)
+under **Actions**, select **Run workflow**, choose the branch and start the run.
+This uses one Linux job to build and check the npm package and one macOS job
+to test the unpacked package. The browser code and Java reference come from
+the selected revision. No release or Pages deployment is performed.
+
+The workflow summary contains 12 comparisons, covering native Safari,
+Firefox and Chromium, each running the JavaScript and Wasm GC preview with
+two CMYK input profiles. Each preview uses the same Little CMS WebAssembly
+converter. The test wraps the unmodified BIM image object in a single AFP
+page. It checks all 353,367 opaque pixels of the decoded PNG against the JVM
+and compares the RGB bytes of each result with Safari JavaScript for the
+same profile. It measures digital sRGB output before display or printer
+calibration.
+
+The check requires a mean absolute difference below 0.1 and a maximum
+difference of at most 3 per 8-bit channel against the JVM, following the
+local comparison above. The browser results must match each other exactly.
+The two profiles must produce different output. Missing cases, unexpected
+dimensions, transparency and failed input checks also fail the run.
+
+#### Measured baseline
+
+The [28 December 2026 run](https://github.com/carstenartur/afp/actions/runs/52209653843)
+used the package from [PR #46](https://github.com/carstenartur/afp/pull/46)
+with Java 25.0.5 on macOS 15. Safari 27.2, Firefox 142.0.1 and Chromium
+141.0.7390.37 produced identical pixels for each profile in both runtimes.
+Each row applies to all six browser and runtime combinations.
+
+| Input profile | Mean absolute difference | Maximum | Channels identical to JVM | Channels differing between browsers |
+| --- | ---: | ---: | ---: | ---: |
+| default_cmyk.icc | 0.0044863650 | 1 | 1,055,345 / 1,060,101 | 0 |
+| ps_cmyk.icc | 0.0024186375 | 1 | 1,057,537 / 1,060,101 | 0 |
+
+#### External data and cost
+
+The [comparison action](../.github/actions/icc-regression/action.yml)
+pins the [afplib image](https://github.com/yan74/afplib/tree/770eec9e745199cee5c69fddfaae595defa9e59f/org.afplib/testdata)
+and [Artifex profiles](https://github.com/ArtifexSoftware/ghostpdl/tree/08c174469786167ef285beaf72906a4a3b38abf8/iccprofiles)
+by revision, byte count and SHA-256. These files retain their original
+terms. The macOS job downloads only those three test inputs into temporary
+storage and removes them on exit. The package artifact contains no external
+test data, and no rendered pages are uploaded. The project's MIT license
+and the shipped third-party notices remain unchanged.
+
+For an explicitly authorized same-repository PR, adding
+`<!-- afp-icc-regression -->` to the PR description before opening or
+synchronizing the PR opts its existing Safari job into this comparison.
+Editing the description alone does not start a run. Regular pushes and
+unmarked PRs do not run the external two-profile comparison.
+
 ### Large image memory check
 
 The JVM converts at most 16,384 CMYK pixels per batch. A tile covering

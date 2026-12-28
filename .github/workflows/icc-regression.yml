@@ -1,0 +1,47 @@
+name: ICC regression
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - run: python3 -m pip install ziglang==0.14.1
+      - run: bash tools/teavm/build.sh
+      - run: python3 tools/teavm/check_pack.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: icc-consumer
+          path: target/consumer/
+          if-no-files-found: error
+          retention-days: 1
+
+  compare:
+    needs: package
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: icc-consumer
+          path: target/consumer
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: sudo safaridriver --enable
+      - uses: ./.github/actions/icc-regression

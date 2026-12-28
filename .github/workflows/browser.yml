@@ -108,6 +108,9 @@ jobs:
           echo 'ef9e2670e934a18e72c66ad0dd7860e02f964688f32a527d8becae0540c078d0  bim.afp' | shasum -a 256 -c -
           echo "AFP_TEST_BIM=$RUNNER_TEMP/bim.afp" >> "$GITHUB_ENV"
       - run: python tools/teavm/test_compat.py ${{ matrix.browser }}
+      - name: Compare both external CMYK profiles on explicit PR opt-in
+        if: matrix.browser == 'safari' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.body, '<!-- afp-icc-regression -->')
+        uses: ./.github/actions/icc-regression
 
   site:
     needs: compatibility
