@@ -1,0 +1,56 @@
+name: macOS ICC comparison
+on:
+  push:
+    branches: ['dev/icc-macos-two-profiles-20261228']
+    paths: ['.github/workflows/icc-macos-check.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: preview-consumer
+          path: target/consumer
+          run-id: 52208762583
+          github-token: ${{ github.token }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Fetch and verify the external test data only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s target/consumer/icc.wasm
+          test -s target/consumer/preview.wasm
+          test -s target/consumer/preview.mjs
+          mkdir -p "$RUNNER_TEMP/icc-inputs"
+          cd "$RUNNER_TEMP/icc-inputs"
+          fetch_checked() {
+            local name="$1" size="$2" digest="$3" source="$4"
+            curl --fail --silent --show-error --proto '=https' --max-time 60 --max-filesize "$size" "$source" -o "$name"
+            test "$(wc -c < "$name")" -eq "$size"
+            echo "$digest  $name" | shasum -a 256 -c -
+          }
+          profiles=https://raw.githubusercontent.com/ArtifexSoftware/ghostpdl/08c174469786167ef285beaf72906a4a3b38abf8/iccprofiles
+          fetch_checked bim.afp 260651 ef9e2670e934a18e72c66ad0dd7860e02f964688f32a527d8becae0540c078d0 https://raw.githubusercontent.com/yan74/afplib/770eec9e745199cee5c69fddfaae595defa9e59f/org.afplib/testdata/bim.afp
+          fetch_checked default_cmyk.icc 187484 8472fa1493a024b800b67dee9424835ec0c41ab79490200ae8ec4a689fd1b9a9 "$profiles/default_cmyk.icc"
+          fetch_checked ps_cmyk.icc 5340 020236a6458406743848a12c6be280e54bcd0fd8e2d4bea9c4899410cef98cb2 "$profiles/ps_cmyk.icc"
+      - name: Compare both runtimes in native Safari, Firefox and Chromium against Java
+        run: |
+          python -m pip install selenium==4.36.0 playwright==1.56.0 pillow
+          sudo safaridriver --enable
+          python -u tools/teavm/compare_macos_icc.py
+      - name: Remove temporary input data
+        if: always()
+        run: rm -f "$RUNNER_TEMP/icc-inputs/"{bim.afp,default_cmyk.icc,ps_cmyk.icc}
