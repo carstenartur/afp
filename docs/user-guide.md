@@ -222,7 +222,7 @@ intent remains a separate setting.
 | Overlays | External or inline definitions, distinct wrapper and object names, orthogonal rotation | Mappings are page-local |
 | Page segments | Inline and external BPS/EPS, optional MPS, signed IPS offsets on pages and overlays | Zero object offsets, no IPS triplets or IOB page segments |
 | GOCA | Lines, curves, boxes, markers, text, images, patterned areas and gradients | Absolute GPS windows with four mappings. See [graphics coverage](#graphics-coverage) |
-| Output | SVG, Java2D and page inspection | Glyph outlines and raster masks are not selectable text. No PDF writer |
+| Output | SVG, Java2D, page inspection and experimental [PDF and PDF/A-2b export](pdf.md#try-afp-to-pdf) | Glyph outlines and raster masks are not selectable text. |
 
 ## Troubleshooting
 

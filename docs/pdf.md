@@ -7,13 +7,39 @@ source build until a release includes it.
 
 [Portable document jobs](document-jobs.md) connect both interpreters to PDF and banded raster output with shared limits.
 
-## Export on the JVM
+## Try AFP to PDF
 
-After building the project, set AFP_CP to the compiled classes and the
-runtime dependencies as described in the [corpus guide](external-afp-corpus.md).
-Use a static TrueType font that you have permission to embed in full.
+The [standalone Java example](../tools/AfpPdf.java) reads a local AFP
+stream and writes a PDF page by page. It uses this project's reader and
+writer. No separate AFP library or print service is required.
+
+Use JDK 25, Maven 3.9+ and a POSIX shell in the repository root. Set
+`TTF` to a trusted static TrueType font with Latin glyphs that you have
+permission to embed in full. The PDF will include the font when used.
+The [smoke test](../examples/check-afp-pdf.sh) also needs Poppler's
+`pdfinfo` and `pdftotext` commands.
 
 ```sh
+mvn -B compile org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath \
+    -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+TTF=/path/to/your/embeddable.ttf
+sh examples/check-afp-pdf.sh "$TTF"
+```
+
+The check generates a [synthetic IBM500 document](../examples/RenderAfp.java)
+from the project's MIT-licensed example, converts it and independently
+checks for exactly one page containing the searchable text **Hello, AFP!**
+A successful run prints `PASS` and the PDF path. Open it to inspect the
+layout. Each run keeps its own directory under `target/`. No AFP file or
+font is downloaded by the example. This check covers ordinary PDF only.
+
+## Export on the JVM
+
+After the build above, use your own trusted, self-contained AFP file.
+Only the optional PDF/A-2b validation command needs veraPDF.
+
+```sh
+AFP_CP="target/classes:$(cat target/classpath.txt)"
 java -cp "$AFP_CP" tools/AfpPdf.java input.afp output.pdf "$TTF"
 java -cp "$AFP_CP" tools/AfpPdf.java input.afp archive.pdf "$TTF" 2b
 verapdf --format text -f 2b archive.pdf
@@ -23,8 +49,10 @@ This example uses IBM500 with a 10 pt monospaced fallback, 0.4 pt GOCA
 normal width for FOP, an eight-million segment budget and a 512 MiB PDF
 limit. It stages output in the destination directory and refuses to replace
 an existing file. Applications should choose the correct reader options for
-their print job. With a configured reader, input, output and optional
-font bytes, the Java API needs three calls.
+their print job. For jobs with external resources, replace
+`AfpResourceLibrary.EMPTY` in the example with a [resource library](user-guide.md#supply-an-afp-resource-library)
+and check the font mappings and code page. With a configured reader,
+input, output and optional font bytes, the Java API needs three calls.
 
 ```java
 var pdf = new io.github.carstenartur.document.pdf.PdfDocument(output, fontBytes);
