@@ -90,6 +90,23 @@ jobs:
         run: |
           python -m pip install selenium==4.36.0 pillow
           sudo safaridriver --enable
+      # Explicit opt-in for same-repository PRs. Keep the fixture out of the package and artifacts.
+      - name: Set up Java for the external Safari ICC comparison
+        if: matrix.browser == 'safari' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.body, '<!-- afp-test-safari-bim -->')
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Verify the pinned BIM image for Safari
+        if: matrix.browser == 'safari' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.body, '<!-- afp-test-safari-bim -->')
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --proto '=https' --max-time 60 --max-filesize 260651 \
+            https://raw.githubusercontent.com/yan74/afplib/770eec9e745199cee5c69fddfaae595defa9e59f/org.afplib/testdata/bim.afp -o bim.afp
+          test "$(wc -c < bim.afp)" -eq 260651
+          echo 'ef9e2670e934a18e72c66ad0dd7860e02f964688f32a527d8becae0540c078d0  bim.afp' | shasum -a 256 -c -
+          echo "AFP_TEST_BIM=$RUNNER_TEMP/bim.afp" >> "$GITHUB_ENV"
       - run: python tools/teavm/test_compat.py ${{ matrix.browser }}
 
   site:

@@ -26,7 +26,7 @@ RENDER = """async ([source, profile, runtime, control]) => {
     for (let i=0; i<raw.length; i++) bytes[i] = raw.charCodeAt(i)
     return new Blob([bytes])
   }
-  const {openAfp} = await import('./index.mjs')
+  const {openAfp} = await import(new URL('./index.mjs', location.href).href)
   const doc = await openAfp(blob(source), {runtime, cmykProfile:blob(profile)})
   try {
     const page = await doc.page(1)
@@ -43,16 +43,28 @@ RENDER = """async ([source, profile, runtime, control]) => {
 
 def selenium_render(browser, args):
     browser.set_script_timeout(60)
-    script = '(' + RENDER + ')(arguments[0]).then(arguments[1], e=>arguments[1](String(e)))'
-    return browser.execute_async_script(script, args)
+    # Read large PNG data URLs in bounded WebDriver messages.
+    script = '(' + RENDER + """)(arguments[0]).then(value => {
+      if (typeof value !== 'string') return arguments[1](value)
+      window.iccDataUrl = value
+      arguments[1](value.length)
+    }, e => arguments[1](String(e)))"""
+    result = browser.execute_async_script(script, args)
+    if type(result) is not int:
+        return result
+    try:
+        return ''.join(browser.execute_script(
+            'return window.iccDataUrl.slice(arguments[0],arguments[0]+131072)', offset)
+            for offset in range(0, result, 131072))
+    finally:
+        browser.execute_script('delete window.iccDataUrl')
 
 
 def compare(render, image, profile):
     """Render a raw image object in both preview runtimes and compare against Java."""
     with TemporaryDirectory() as folder:
         root = Path(folder)
-        java = Path(os.environ.get('JAVA_HOME_21_X64') or os.environ.get('JAVA_HOME_21_ARM64')
-                    or os.environ['JAVA_HOME'])/'bin'
+        java = Path(os.environ['JAVA_HOME'])/'bin'
         subprocess.run([java/'javac', '--release', '21', '-sourcepath',
                         'src/main/java:document-core/src/main/java', '-d', root,
                         'tools/teavm/IccGrid.java', 'tools/teavm/IccReference.java'], check=True)
