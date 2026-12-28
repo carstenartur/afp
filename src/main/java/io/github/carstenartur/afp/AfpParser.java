@@ -28,15 +28,11 @@ public final class AfpParser {
         parse(input,listener,Mode.PAGE);
     }
 
-    void parseImage(InputStream input,AfpListener listener) throws IOException {
-        parse(input,listener,Mode.IMAGE);
-    }
-
     void parseLibrary(InputStream input, AfpListener listener) throws IOException {
         parse(input, listener, Mode.LIBRARY);
     }
 
-    private enum Mode { IMAGE, LIBRARY, DOCUMENT, PAGE, CODE_PAGE_FIELDS, CODE_PAGE_RESOURCE }
+    private enum Mode { LIBRARY, DOCUMENT, PAGE, CODE_PAGE_FIELDS, CODE_PAGE_RESOURCE }
 
     private void parse(InputStream input, AfpListener listener, Mode mode) throws IOException {
         Objects.requireNonNull(input);
@@ -77,7 +73,6 @@ public final class AfpParser {
         });
         switch (mode) {
             case DOCUMENT -> parser.stream();
-            case IMAGE -> parser.singleImage();
             case LIBRARY -> parser.library();
             case PAGE -> parser.singlePage();
             case CODE_PAGE_FIELDS -> parser.codePageFields();
@@ -135,16 +130,13 @@ public final class AfpParser {
                     case 0xd3a9cd -> ModcaParser.EFM;
                     case 0xd3a8c4 -> ModcaParser.BDG;
                     case 0xd3a9c4 -> ModcaParser.EDG;
-                    case 0xd3a8c5 -> ModcaParser.BFG;
-                    case 0xd3a9c5 -> ModcaParser.EFG;
                     case 0xd3abcc -> ModcaParser.IMM;
                     case 0xd3a8cc -> ModcaParser.BMM;
                     case 0xd3a9cc -> ModcaParser.EMM;
                     case 0xd3a688 -> ModcaParser.MDD;
                     case 0xd3a288 -> ModcaParser.MCC;
                     case 0xd3a788 -> ModcaParser.MMC;
-                    case 0xd3a6c5 -> ModcaParser.FGD;
-                    case 0xd3acaf, 0xd3b1af -> ModcaParser.PGP;
+                    case 0xd3b1af -> ModcaParser.PGP;
                     case 0xd3a85f -> ModcaParser.BPS;
                     case 0xd3a95f -> ModcaParser.EPS;
                     case 0xd3af5f -> ModcaParser.IPS;

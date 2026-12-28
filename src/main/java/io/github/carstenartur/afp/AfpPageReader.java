@@ -136,20 +136,6 @@ public final class AfpPageReader implements DocumentReader {
         rasterFonts=source.rasterFonts;
     }
 
-    /** Decode one standalone BIM through EIM, with no synthetic page. The caller owns the stream. */
-    public io.github.carstenartur.afp.render.PageModel.Image readImage(InputStream input) throws IOException {
-        return new StandaloneImage(limits.newBudget(),cmyk).read(input,false);
-    }
-
-    /**
-     * Recover a single uncompressed, one-bit image whose zero FE92 length is followed
-     * by one exact raster IPD and a separate terminator IPD. Other layouts fail.
-     * Use only on known malformed input. Never used by document or library readers.
-     */
-    public io.github.carstenartur.afp.render.PageModel.Image recoverBilevelImage(InputStream input) throws IOException {
-        return new StandaloneImage(limits.newBudget(),cmyk).read(input,true);
-    }
-
     /** Borrow the input for one synchronous portable document job. */
     public DocumentJob.Source source(InputStream input) {
         return source(input,AfpResourceLibrary.EMPTY,0);

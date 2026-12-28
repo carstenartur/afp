@@ -10,7 +10,7 @@ final class ObjectEnvironment {
     private State state=State.INITIAL;
     private ObjectAreaDescriptor descriptor;
     private ObjectAreaPosition position;
-    private boolean mappingSeen, positionAndTrim, positionOnly;
+    private boolean mappingSeen, positionAndTrim;
     private IocaImageSize imageDescriptor;
     void begin() throws IOException {
         if(state!=State.INITIAL) throw new IOException("Unexpected object environment");
@@ -29,9 +29,8 @@ final class ObjectEnvironment {
         position=ObjectAreaPosition.read(body);
     }
     void mapping(byte[] body) throws IOException {
-        positionOnly=java.util.Arrays.equals(body,new byte[]{0,5,3,4,0});
         positionAndTrim=java.util.Arrays.equals(body,new byte[]{0,5,3,4,0x10});
-        if(state!=State.OPEN || mappingSeen || (!positionOnly && !positionAndTrim && !java.util.Arrays.equals(body,new byte[]{0,5,3,4,0x60})))
+        if(state!=State.OPEN || mappingSeen || (!positionAndTrim && !java.util.Arrays.equals(body,new byte[]{0,5,3,4,0x60})))
             throw new IOException("Unsupported image mapping option");
         mappingSeen=true;
     }
@@ -54,11 +53,6 @@ final class ObjectEnvironment {
                 || (long)descriptor.width()*imageDescriptor.xUnits()!=(long)imageDescriptor.width()*descriptor.xUnits()
                 || (long)descriptor.height()*imageDescriptor.yUnits()!=(long)imageDescriptor.height()*descriptor.yUnits()))
             throw new IOException("Unsupported image trim");
-        // Position (X'00') preserves physical size. An oversized image is an exception.
-        if (positionOnly && (imageDescriptor==null
-                || (long)descriptor.width()*imageDescriptor.xUnits() < (long)imageDescriptor.width()*descriptor.xUnits()
-                || (long)descriptor.height()*imageDescriptor.yUnits() < (long)imageDescriptor.height()*descriptor.yUnits()))
-            throw new IOException("Image exceeds position area or lacks a size");
         state=State.CLOSED;
     }
     void data() throws IOException {
@@ -67,10 +61,6 @@ final class ObjectEnvironment {
     }
     Optional<ObjectArea> area() throws IOException {
         if(state==State.OPEN) throw new IOException("Unclosed object environment");
-        if (positionOnly) {
-            var origin=descriptor.resolve(position);
-            return Optional.of(new ObjectArea(origin.x(),origin.y(),imageDescriptor.pointWidth(),imageDescriptor.pointHeight()));
-        }
         return descriptor==null?Optional.empty():Optional.of(descriptor.resolve(position));
     }
 }

@@ -47,7 +47,6 @@ public final class CodedFontMapping {
             String name=null, characterSet=null, codePage=null;
             Integer rotation=null;
             int id=-1,height=0;
-            boolean sectionSeen=false,axesSeen=false;
             for (int p=offset+2;p<end;) {
                 int n=u(body,p);
                 if (n<2 || n>end-p) throw new IOException("Invalid mapping triplet length");
@@ -80,19 +79,6 @@ public final class CodedFontMapping {
                             throw new IOException("Unsupported font scaling");
                         height=(u(body,p+4)<<8)|u(body,p+5);
                         if (height==0 || height>32767) throw new IOException("Invalid mapped height");
-                    }
-                    case 0x25 -> {
-                        // Section zero is also the default when omitted (AFPC-0004-10, p. 379).
-                        if (n!=3 || sectionSeen || body[p+2]!=0)
-                            throw new IOException("Unsupported or duplicate font section");
-                        sectionSeen=true;
-                    }
-                    case 0x1d -> {
-                        // Retired 3800 text axes, distinct from character rotation (pp. 558–559).
-                        if (n!=6 || axesSeen || body[p+2]!=0 || body[p+3]!=0
-                                || body[p+4]!=0x2d || body[p+5]!=0)
-                            throw new IOException("Unsupported or duplicate font text orientation");
-                        axesSeen=true;
                     }
                     case 0x26 -> {
                         if (n!=4 || rotation!=null || u(body,p+3)!=0 || u(body,p+2)%45!=0 || u(body,p+2)>135)

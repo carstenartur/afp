@@ -185,8 +185,7 @@ public final class PreviewIndex {
         private final DocumentBudget budget=resources;
         private boolean foca;
         private int offset,start,depth,fields;
-        private String resource,container;
-        private ResourceGroupName group;
+        private String resource,container,group;
         private FontTriplets.Reference font;
         private int remaining=32_000_000;
         private ImageObjectReader reader;
@@ -225,9 +224,9 @@ public final class PreviewIndex {
                 return;
             }
             switch (field.identifier()) {
-                case 0xd3a8c6 -> group=new ResourceGroupName(b);
+                case 0xd3a8c6 -> group=b.length==0 ? "" : key(b);
                 case 0xd3a9c6 -> {
-                    group.checkEnd(b);
+                    if (!(b.length==0 ? "" : key(b)).equals(group)) throw new IOException("Resource group mismatch");
                     group=null;
                 }
                 case 0xd3a8ce -> {

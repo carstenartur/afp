@@ -16,8 +16,7 @@ final class ExternalImageResources {
     final InlineFonts fonts;
     final DataObjectFonts objects;
     private int type;
-    private ResourceGroupName group;
-    private String resource,imageName;
+    private String group,resource,imageName;
     private ImageObjectReader reader;
     private PageModel.Image resolved;
 
@@ -46,12 +45,11 @@ final class ExternalImageResources {
         byte[] b=field.body();
         switch(field.identifier()) {
             case 0xd3a8c6 -> {
-                if (group!=null) throw new IOException("Nested resource group");
-                group=new ResourceGroupName(b);
+                if(group!=null || b.length!=8 && b.length!=0) throw new IOException("Unsupported resource group");
+                group=b.length==0 ? "" : ImageInclude.name(b);
             }
             case 0xd3a9c6 -> {
-                if (resource!=null || group==null) throw new IOException("Unexpected end of resource group");
-                group.checkEnd(b);
+                if(resource!=null || !(b.length==0 ? "" : ImageInclude.name(b)).equals(group)) throw new IOException("Mismatched resource group");
                 group=null;
             }
             case 0xd3a8ce -> {
