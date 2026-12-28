@@ -10,9 +10,9 @@ final class FormResources {
     private final Map<String,List<StructuredField>> overlays=new HashMap<>();
     private final Set<String> media=new HashSet<>();
     private final DocumentBudget budget;
-    private String current,medium,overlayName,formEnvironment;
+    private String current,medium,overlayName,formEnvironment,formName,segmentName;
     private final Map<String,List<StructuredField>> segments = new HashMap<>();
-    private boolean form, segment, standalone, checkBegin;
+    private boolean form, segment, standalone, checkBegin, comment;
     private List<StructuredField> content;
     private byte[] resource;
 
@@ -71,8 +71,10 @@ final class FormResources {
                 p+=n;
             }
             if (type==0xfe || type==0xfc || type==0xfb) {
-                if (b.length!=20 || b[8]!=0 || b[9]!=0) throw new IOException("Unsupported form attributes");
+                if (b[8]!=0 || b[9]!=0 || b[11]!=0x21 || type!=0xfb && b.length!=20)
+                    throw new IOException("Unsupported form attributes");
                 start(key(b,0), type);
+                if (segment) comment=comments(b,20);
                 checkBegin = true;
             }
         }
@@ -89,25 +91,30 @@ final class FormResources {
         } else if (id!=0xd3a8ce) {
             byte[] b=field.body();
             if (segment) {
-                if (id == 0xd3a85f || id == 0xd3a95f) {
-                    boolean any = id == 0xd3a95f && (b.length == 0 ||
-                            (b.length == 2 && b[0] == -1 && b[1] == -1));
-                    if (!any && !current.equals(key(b,0))) throw new IOException("Page segment name mismatch");
-                    if (standalone && id == 0xd3a95f) finish();
+                if (id == 0xd3a85f) {
+                    segmentName=key(b,0);
+                    comment |= comments(b,8);
+                } else if (id == 0xd3a95f) {
+                    boolean any = (b.length == 2 || b.length == 8) && b[0] == -1 && b[1] == -1;
+                    if (b.length != 0 && !any && (b.length != 8 || !key(b,0).equals(segmentName)))
+                        throw new IOException("Page segment name mismatch");
+                    if (standalone) finish();
                 } else if (id != 0xd3eeee) {
                     if (content.size() >= 4096) throw new IOException("Page segment field limit");
                     content.add(field);
                 }
             } else if (form) {
                 switch (id) {
-                    case 0xd3a8cd,0xd3a8c4,0xd3a9c4,0xd3a688,0xd3a288,0xd3a788 -> { }
+                    case 0xd3a8c4,0xd3a9c4,0xd3a688,0xd3a288,0xd3a788 -> { }
+                    case 0xd3a8cd -> {
+                        if (b.length!=0 && b.length!=8) throw new IOException("Invalid form map name");
+                        formName=b.length==0 ? "" : key(b,0);
+                    }
                     case 0xd3a9cd -> {
-                        if (standalone) {
-                            if (b.length!=0 && (b.length!=8 || !(b[0]==-1 && b[1]==-1)
-                                    && !current.equals(key(b,0))))
-                                throw new IOException("Mismatched form map name");
-                            finish();
-                        }
+                        if (b.length!=0 && (b.length!=8 || !(b[0]==-1 && b[1]==-1)
+                                && !key(b,0).equals(formName)))
+                            throw new IOException("Mismatched form map name");
+                        if (standalone) finish();
                     }
                     // AFPC-0004-10, pp. 555 and 600. Only the default origin is supported.
                     case 0xd3a6c5 -> {
@@ -158,6 +165,20 @@ final class FormResources {
         return null;
     }
 
+    // Only metadata that cannot affect placement may accompany an empty segment.
+    private static boolean comments(byte[] b, int p) throws IOException {
+        boolean found=false, encoding=false;
+        while (p<b.length) {
+            int n=b[p]&255;
+            if (n<2 || n>254 || n>b.length-p) throw new IOException("Invalid segment metadata");
+            if (b[p+1]==0x65) found=true;
+            else if (b[p+1]==1 && n==6 && !encoding) encoding=true;
+            else throw new IOException("Unsupported segment metadata");
+            p+=n;
+        }
+        return found;
+    }
+
     private void start(String name, int type) throws IOException {
         if (overlays.size()+segments.size()+media.size()>=4096) throw new IOException("Form resource limit");
         current = name;
@@ -168,10 +189,11 @@ final class FormResources {
 
     private void finish() throws IOException {
         var table = segment ? segments : overlays;
-        if (!form && (content.isEmpty() || table.putIfAbsent(current,List.copyOf(content))!=null))
+        if (!form && (content.isEmpty() && !(segment && comment) || table.putIfAbsent(current,List.copyOf(content))!=null))
             throw new IOException("Empty or duplicate form resource");
         current = null;
-        overlayName = null;
+        comment = false;
+        segmentName = formName = overlayName = null;
         content = null;
         standalone = false;
     }

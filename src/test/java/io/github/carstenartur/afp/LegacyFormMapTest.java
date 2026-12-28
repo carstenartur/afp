@@ -106,4 +106,35 @@ class LegacyFormMapTest {
             assertThrows(IOException.class,()->CodedFontMapping.read(body,Charset.forName("IBM037")));
         }
     }
+
+    @Test void wrappedFormValidatesInnerNameSeparately() throws IOException {
+        var forms=new FormResources(io.github.carstenartur.afp.model.DocumentLimits.DEFAULT.newBudget());
+        forms.route(field(0xd3a8ce,NAME+"00000a21fe00000000000000"));
+        forms.route(field(0xd3a8cd,OTHER));
+        assertThrows(IOException.class,()->forms.route(field(0xd3a9cd,NAME)));
+    }
+
+    private static StructuredField field(int id,String hex) {
+        return new StructuredField(id,0,0,HexFormat.of().parseHex(hex));
+    }
+
+    @Test void commentOnlySegmentsRemainScopedToTheirEnvelope() throws IOException {
+        String comment="0601ffff035204654142";
+        var out=new ByteArrayOutputStream();
+        write(out,0xd3a8c6,NAME+comment);
+        write(out,0xd3a8ce,NAME+"00000a21fb00000000000000"+comment);
+        write(out,0xd3a85f,OTHER+"0365c1");
+        write(out,0xd3a95f,OTHER);
+        write(out,0xd3a9ce,NAME);
+        write(out,0xd3a9c6,"");
+        var library=AfpResourceLibrary.read(new ByteArrayInputStream(out.toByteArray()));
+        new AfpPageReader().read(InputStream.nullInputStream(),p->fail("Unexpected page"),library);
+        for (String invalid:List.of("0365","030100","0601ffff0352"+comment))
+            assertThrows(IOException.class,()->new ResourceGroupName(HexFormat.of().parseHex(NAME+invalid)));
+        var forms=new FormResources(io.github.carstenartur.afp.model.DocumentLimits.DEFAULT.newBudget());
+        forms.route(field(0xd3a8ce,NAME+"00000a21fb00000000000000"));
+        forms.route(field(0xd3a85f,OTHER));
+        forms.route(field(0xd3a95f,OTHER));
+        assertThrows(IOException.class,()->forms.route(field(0xd3a9ce,NAME)));
+    }
 }

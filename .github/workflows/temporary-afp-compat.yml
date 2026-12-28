@@ -22,7 +22,7 @@ jobs:
       - name: Selected parser and renderer regressions
         id: regression
         continue-on-error: true
-        run: mvn -B -ntp -Dtest=LegacyFormMapTest,StandaloneImageTest,FormResourcesTest,AfpParserTest,PreviewIndexTest,CodedFontMappingTest,AfpResourceLibraryTest,AfpPageReaderTest,IocaParameterReaderTest test
+        run: mvn -B -ntp -Dtest=LegacyFormMapTest,StandaloneImageTest,FormResourcesTest,AfpParserTest,PreviewIndexTest,CodedFontMappingTest,ResourceLibraryTest,AfpPageReaderTest,Ioca*Test,ObjectEnvironmentTest,*ImageReaderTest,Preview*Test test
       - name: Pinned external data
         run: python3 tools/temporary-download.py
       - name: Raw records, resources and document semantics
@@ -30,6 +30,10 @@ jobs:
           cp="target/classes:$(cat target/classpath.txt)"
           javac -cp "$cp" -d target/classes tools/CorpusProbe.java
           java -Xmx1g -cp "$cp" io.github.carstenartur.afp.CorpusProbe target/cases/*.afp
+      - name: Offline comparison
+        id: corpus
+        continue-on-error: true
+        run: java -cp "target/classes:$(cat target/classpath.txt)" tools/compatibility/CheckCorpus.java target/cases
       - name: Check PDF example and external page output
         if: ${{ !cancelled() }}
         run: |
@@ -51,6 +55,7 @@ jobs:
               echo "PDF $name $(pdfinfo target/$name.pdf | grep ^Pages) chars=$(pdftotext -nopgbrk target/$name.pdf - | tr -d '\r\n' | wc -m) images=$(pdfimages -list target/$name.pdf | tail -n +3 | wc -l)"
             else
               echo "PDF $name unavailable"
+              exit 1
               grep 'at io.github.carstenartur' target/err | head -n 3 || true
             fi
           done
@@ -63,15 +68,23 @@ jobs:
           python -m unittest discover -s tools/docling -v
           python tools/docling/afp_docling.py target/cases/parseafp_in.afp target/cases/docling.json --charset IBM500 --font X1GT12=Big5 --font X1M40T=Big5
           python - <<'PY'
-          import json, pathlib
+          import json, pathlib, subprocess
           doc=json.loads(pathlib.Path("target/cases/docling.json").read_text())
           print("Docling pages",len(doc["pages"]),"chars",sum(len(t["text"]) for t in doc["texts"]))
+          source="".join(t["text"] for t in doc["texts"])
+          pdf=subprocess.check_output(["pdftotext","-enc","UTF-8","-nopgbrk","target/parseafp_in.pdf","-"]).decode()
+          print("Docling chars and whitespace",len(source),sum(c.isspace() for c in source))
+          print("PDF chars and whitespace",len(pdf),sum(c.isspace() for c in pdf))
+          if "".join(source.split()) != "".join(pdf.split()):
+              raise ValueError("Non-whitespace text mismatch")
+          print("Matched all non-whitespace characters")
           PY
       - name: Check documentation
         if: ${{ !cancelled() }}
         run: |
           python3 tools/check-docs.py
           test "${{ steps.regression.outcome }}" = success
+          test "${{ steps.corpus.outcome }}" = success
       - name: Remove inputs and outputs
         if: always()
         run: rm -rf target/cases target/*.pdf target/err

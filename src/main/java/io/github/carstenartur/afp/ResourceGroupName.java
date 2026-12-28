@@ -21,11 +21,19 @@ final class ResourceGroupName {
         if (b.length==0) return b;
         if (b.length<8) throw new IOException("Truncated resource group name");
         byte[] replacement=null;
-        boolean stamp=false;
+        boolean stamp=false, encoding=false;
         for (int p=8;p<b.length;) {
             int n=b[p]&255;
             if (n<2 || n>b.length-p) throw new IOException("Invalid resource group triplet");
             switch (b[p+1]&255) {
+                case 0x01 -> {
+                    if (!begin || encoding || n!=6) throw new IOException("Invalid group character set");
+                    encoding=true;
+                }
+                case 0x65 -> {
+                    if (!begin || n>254) throw new IOException("Invalid group comment");
+                    // Unarchitected comment data is preserved by StructuredField.
+                }
                 case 0x02 -> {
                     if (n<5 || n>254 || b[p+3]!=0) throw new IOException("Unsupported resource group name format");
                     if (b[p+2]==1 && replacement==null)

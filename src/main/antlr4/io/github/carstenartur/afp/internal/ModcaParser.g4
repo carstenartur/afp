@@ -16,7 +16,7 @@ text : BPT PTX* EPT ;
 image : BIM objectEnvironment? IPD* EIM ;
 objectEnvironment : BOG (OBD | OBP | MIO | IDD)* EOG ;
 resourceGroup : BRG resource* ERG ;
-resource : BRS (formMap | overlay | segment | image | codePage | fontSet | codedFont | BOC OCD+ EOC) ERS ;
+resource : BRS (formMap | overlay | segment | BPS EPS | image | codePage | fontSet | codedFont | BOC OCD+ EOC) ERS ;
 fontSet : BFN NOP* FND FNC FNM? FNO FNP FNI+ FNN* FNG+ EFN ;
 codedFont : BCF CFC CFI ECF ;
 codePage : BCP NOP* CPD CPC CPI+ ECP ;
