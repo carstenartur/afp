@@ -21,6 +21,12 @@ Get [0.1.0-alpha.2 on GitHub](https://github.com/carstenartur/afp/releases/tag/v
 
 [Portable document jobs](docs/document-jobs.md) connect both interpreters to PDF, standalone SVG pages and banded raster output with shared limits.
 
+## Examples from the current source
+
+- [Convert AFP to PDF](docs/pdf.md#try-afp-to-pdf) and check a one-page sample with Poppler.
+- [Import AFP into Docling](tools/docling/README.md) with a local Java and Python adapter.
+- [Compare the supported subset](docs/rafptor-comparison.md) against external field and page counts.
+
 ## Development build
 
 This branch includes [document-core](document-core/README.md), a Java 21

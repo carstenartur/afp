@@ -1,5 +1,7 @@
 # External AFP corpus
 
+See the [Rafptor comparison](rafptor-comparison.md) for the rights review of 34 candidates, results for 20 verified inputs and the offline regression check.
+
 Candidate sources (public access does not imply redistribution permission):
 
 - https://fileformats.archiveteam.org/wiki/AFP — linked zipped AFP sample.
