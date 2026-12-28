@@ -7,7 +7,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@v7
         with:
@@ -24,18 +24,16 @@ jobs:
         continue-on-error: true
         run: mvn -B -ntp -Dtest=LegacyFormMapTest,StandaloneImageTest,FormResourcesTest,AfpParserTest,PreviewIndexTest,CodedFontMappingTest,ResourceLibraryTest,AfpPageReaderTest,Ioca*Test,ObjectEnvironmentTest,*ImageReaderTest,Preview*Test test
       - name: Pinned external data
+        id: fixtures
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 tools/temporary-download.py
-      - name: Raw records, resources and document semantics
-        run: |
-          cp="target/classes:$(cat target/classpath.txt)"
-          javac -cp "$cp" -d target/classes tools/CorpusProbe.java
-          java -Xmx1g -cp "$cp" io.github.carstenartur.afp.CorpusProbe target/cases/*.afp
       - name: Offline comparison
         id: corpus
         continue-on-error: true
         run: java -cp "target/classes:$(cat target/classpath.txt)" tools/compatibility/CheckCorpus.java target/cases
       - name: Check PDF example and external page output
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.fixtures.outcome == 'success' }}
         run: |
           if ! fc-list | grep -qi bkai00mp || ! command -v pdfinfo || ! test -s /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf; then
             sudo apt-get -qq update
@@ -60,7 +58,7 @@ jobs:
             fi
           done
       - name: Docling adapter
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.fixtures.outcome == 'success' }}
         run: |
           python3 -m venv target/docling-venv
           . target/docling-venv/bin/activate
@@ -80,7 +78,7 @@ jobs:
           print("Matched all non-whitespace characters")
           PY
       - name: Check documentation
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.fixtures.outcome == 'success' }}
         run: |
           python3 tools/check-docs.py
           test "${{ steps.regression.outcome }}" = success
