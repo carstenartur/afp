@@ -45,6 +45,13 @@ java -cp "$AFP_CP" tools/AfpPdf.java input.afp archive.pdf "$TTF" 2b
 verapdf --format text -f 2b archive.pdf
 ```
 
+For a print stream that references external coded fonts, append one
+`--font NAME=CHARSET` per missing font, for example `--font MYFONT=Big5`.
+Use the mapping from the job's font library. Each supplied name selects a
+Java decoder with approximate 10 pt metrics. All text still uses the one
+embeddable TrueType file, which must cover the decoded characters.
+The [Docling adapter](../tools/docling/README.md) accepts the same mappings.
+
 This example uses IBM500 with a 10 pt monospaced fallback, 0.4 pt GOCA
 normal width for FOP, an eight-million segment budget and a 512 MiB PDF
 limit. It stages output in the destination directory and refuses to replace

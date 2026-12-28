@@ -30,7 +30,8 @@ public class CorpusProbe {
             if (fields.stream().anyMatch(f->f.identifier()==0xd3a8af || f.identifier()==0xd3a8a8)) {
                 int[] counts = new int[4];
                 try {
-                    var r = new AfpPageReader(new FontResource("Monospaced",Charset.forName("IBM500"),10,Map.of()));
+                    var mapped=new FontResource("Monospaced",Charset.forName("Big5"),10,Map.of());
+                    var r = new AfpPageReader(new FontResource("Monospaced",Charset.forName("IBM500"),10,Map.of()),Map.of(),Map.of("X1GT12",mapped,"X1M40T",mapped));
                     r.read(new ByteArrayInputStream(b),p->{
                         new SvgRenderer(Writer.nullWriter()).render(p);
                         counts[0]++;
@@ -45,14 +46,18 @@ public class CorpusProbe {
                 } catch (Exception e) { System.out.print(" doc="+error(e)); }
                 System.out.print(" counts="+Arrays.toString(counts));
             } else {
-                try {AfpResourceLibrary.read(new ByteArrayInputStream(b));System.out.print(" lib=OK");}
+                try {
+                    var lib=AfpResourceLibrary.read(new ByteArrayInputStream(b));
+                    System.out.print(" lib=OK");
+                    new AfpPageReader().read(InputStream.nullInputStream(),p->{},lib);
+                    System.out.print(" applied=OK");
+                }
                 catch(Exception e) { System.out.print(" lib="+error(e)); }
             }
             if (!fields.isEmpty() && fields.getFirst().identifier()==0xd3a8fb) {
                 try {
-                    var image=new ImageObjectReader(new DocumentBudget(16_000_000,32_000_000),new IocaImageReader(16_000_000,true));
-                    for (var f:fields) if (f.identifier()!=0xd3a8fb && f.identifier()!=0xd3a9fb) image.field(f);
-                    var img=image.finish();
+                    var reader = new AfpPageReader();
+                    var img = arg.contains("IPDSpan") ? reader.recoverBilevelImage(new ByteArrayInputStream(b)) : reader.readImage(new ByteArrayInputStream(b));
                     System.out.print(" image="+img.pixelWidth()+"x"+img.pixelHeight());
                 } catch(Exception e) { System.out.print(" image="+error(e)); }
             }

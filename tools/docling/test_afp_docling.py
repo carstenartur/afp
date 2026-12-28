@@ -4,22 +4,30 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from afp_docling import CoordOrigin, DoclingDocument, _document, convert
+from afp_docling import CoordOrigin, DoclingDocument, _document, _font_map, convert, main
 
 
 def field(code, data=b""):
     return b"\x5a" + (8 + len(data)).to_bytes(2, "big") + bytes.fromhex(code) + bytes(3) + data
 
 
-def page(title, rotated=False, picture=False):
+def page(title, rotated=False, picture=False, font=None):
     # 300 dpi, US Letter, TRN starting at inline 150 and baseline 300.
     descriptor = bytes.fromhex("0000 0bb8 0bb8 0009f6 000ce4 000000")
-    result = field("d3a8af") + field("d3a8c9") + field("d3a6af", descriptor) + field("d3a9c9")
+    result = field("d3a8af") + field("d3a8c9")
+    if font:
+        name, encoding = font
+        mapping = bytes.fromhex("0012 0c028400") + name.ljust(8).encode("cp037") + bytes.fromhex("04240502")
+        result += field("d3ab8a", mapping)
+    result += field("d3a6af", descriptor) + field("d3a9c9")
     if title:
-        text = title.encode("cp500")
+        text = title.encode(encoding if font else "cp500")
         orientation = bytes.fromhex("06f7 2d00 5a00") if rotated else b""
         controls = b"\x2b\xd3" + orientation + bytes.fromhex("04c70096 04d3012c")
+        if font:
+            controls += bytes.fromhex("03f102")
         controls += bytes([len(text) + 2, 0xda]) + text
         result += field("d3a89b") + field("d3ee9b", controls[:-1])
         result += field("d3ee9b", controls[-1:]) + field("d3a99b")
@@ -55,6 +63,24 @@ class AdapterTest(unittest.TestCase):
         self.assertEqual(len(doc.pictures), 1)
         self.assertEqual(doc.pictures[0].prov[0].page_no, 1)
         self.assertEqual(len(doc.body.children), 3)
+
+    def test_repeated_named_charsets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "named.afp"
+            output = path.with_suffix(".json")
+            path.write_bytes(field("d3a8a8") + page("中文", font=("TESTCJK", "big5"))
+                             + page("Grüße", font=("TESTLAT", "latin1")) + field("d3a9a8"))
+            with patch("sys.argv", ["afp_docling.py", str(path), str(output), "--charset", "IBM500",
+                                   "--font", "TESTCJK=Big5", "--font", "TESTLAT=ISO-8859-1"]):
+                main()
+            doc = DoclingDocument.model_validate_json(output.read_bytes())
+        self.assertEqual([item.text for item in doc.texts], ["中文", "Grüße"])
+        self.assertEqual(doc.texts[0].prov[0].charspan, (0, 2))
+
+    def test_invalid_named_charsets(self):
+        for specs in ([""], ["NOSEP"], ["=Big5"], ["FONT="], ["FONT=A=B"], ["F=A", "F=B"]):
+            with self.subTest(specs=specs), self.assertRaises(ValueError):
+                _font_map(specs)
 
     def test_truncated_record_fails_conversion(self):
         with tempfile.TemporaryDirectory() as directory:

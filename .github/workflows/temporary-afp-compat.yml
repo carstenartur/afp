@@ -7,7 +7,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
         with:
@@ -19,6 +19,10 @@ jobs:
           cache: maven
       - name: Compile
         run: mvn -B -ntp compile org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+      - name: Selected parser and renderer regressions
+        id: regression
+        continue-on-error: true
+        run: mvn -B -ntp -Dtest=LegacyFormMapTest,StandaloneImageTest,FormResourcesTest,AfpParserTest,PreviewIndexTest,CodedFontMappingTest,AfpResourceLibraryTest,AfpPageReaderTest,IocaParameterReaderTest test
       - name: Pinned external data
         run: python3 tools/temporary-download.py
       - name: Raw records, resources and document semantics
@@ -29,22 +33,45 @@ jobs:
       - name: Check PDF example and external page output
         if: ${{ !cancelled() }}
         run: |
-          if ! command -v pdfinfo || ! test -s /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf; then
+          if ! fc-list | grep -qi bkai00mp || ! command -v pdfinfo || ! test -s /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf; then
             sudo apt-get -qq update
-            sudo apt-get -qq install -y poppler-utils fonts-dejavu-core
+            sudo apt-get -qq install -y poppler-utils fonts-dejavu-core fonts-arphic-bkai00mp
           fi
           ttf=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
           sh examples/check-afp-pdf.sh "$ttf"
           cp="target/classes:$(cat target/classpath.txt)"
           javac -cp "$cp" -d target/classes tools/AfpPdf.java
           for name in afplib_start afplib_ende parseafp_in; do
-            if test -f "target/cases/$name.afp" && java -cp "$cp" AfpPdf "target/cases/$name.afp" "target/$name.pdf" "$ttf" 2>target/err; then
+            mapping=()
+            if [[ "$name" == parseafp_in ]]; then
+              ttf=$(find /usr/share/fonts -iname bkai00mp.ttf -print -quit)
+              mapping=(--font X1GT12=Big5 --font X1M40T=Big5)
+            fi
+            if test -f "target/cases/$name.afp" && java -cp "$cp" AfpPdf "target/cases/$name.afp" "target/$name.pdf" "$ttf" "${mapping[@]}" 2>target/err; then
               echo "PDF $name $(pdfinfo target/$name.pdf | grep ^Pages) chars=$(pdftotext -nopgbrk target/$name.pdf - | tr -d '\r\n' | wc -m) images=$(pdfimages -list target/$name.pdf | tail -n +3 | wc -l)"
             else
               echo "PDF $name unavailable"
               grep 'at io.github.carstenartur' target/err | head -n 3 || true
             fi
           done
+      - name: Docling adapter
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -m venv target/docling-venv
+          . target/docling-venv/bin/activate
+          python -m pip install --only-binary=:all: -q -r tools/docling/requirements.txt
+          python -m unittest discover -s tools/docling -v
+          python tools/docling/afp_docling.py target/cases/parseafp_in.afp target/cases/docling.json --charset IBM500 --font X1GT12=Big5 --font X1M40T=Big5
+          python - <<'PY'
+          import json, pathlib
+          doc=json.loads(pathlib.Path("target/cases/docling.json").read_text())
+          print("Docling pages",len(doc["pages"]),"chars",sum(len(t["text"]) for t in doc["texts"]))
+          PY
+      - name: Check documentation
+        if: ${{ !cancelled() }}
+        run: |
+          python3 tools/check-docs.py
+          test "${{ steps.regression.outcome }}" = success
       - name: Remove inputs and outputs
         if: always()
         run: rm -rf target/cases target/*.pdf target/err

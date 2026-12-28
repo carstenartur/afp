@@ -7,7 +7,7 @@ from math import isfinite
 import os
 from pathlib import Path
 import subprocess
-from typing import Iterable
+from typing import Iterable, Mapping
 
 from docling_core.types.doc.base import BoundingBox, CoordOrigin, Size
 from docling_core.types.doc.document import DoclingDocument, ProvenanceItem
@@ -56,11 +56,27 @@ def _document(name: str, records: Iterable[str]) -> DoclingDocument:
     return doc
 
 
-def convert(path: Path, *, charset: str) -> DoclingDocument:
-    """Supply the Java charset of the initial AFP font, for example IBM500."""
+def _font_map(specs: Iterable[str]) -> dict[str, str]:
+    result = {}
+    for spec in specs:
+        name, _, charset = spec.partition("=")
+        if not name.strip() or not charset.strip() or "=" in charset:
+            raise ValueError("--font expects NAME=CHARSET")
+        if name in result:
+            raise ValueError(f"Duplicate --font mapping for {name}")
+        result[name] = charset
+    return result
+
+
+def convert(path: Path, *, charset: str,
+            named_charsets: Mapping[str, str] | None = None) -> DoclingDocument:
+    """Set the initial Java charset and optional exact AFP font name to charset mappings."""
     deps = (TARGET / "classpath.txt").read_text(encoding="utf-8").strip()
     classpath = os.pathsep.join((str(TARGET / "classes"), deps))
     command = ["java", "-cp", classpath, str(HERE / "AfpDocling.java"), str(path.resolve()), charset]
+    if named_charsets:
+        for name, encoding in named_charsets.items():
+            command.extend([name, encoding])
     with subprocess.Popen(command, stdout=subprocess.PIPE, encoding="ascii") as process:
         try:
             doc = _document(path.name, process.stdout)
@@ -79,8 +95,14 @@ def main() -> None:
     parser.add_argument("input", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--charset", required=True, help="Initial font code page, e.g. IBM500")
+    parser.add_argument("--font", metavar="NAME=CHARSET", action="append", default=[],
+                        help="Set a named font's Java charset. Repeat for additional fonts.")
     args = parser.parse_args()
-    doc = convert(args.input, charset=args.charset)
+    try:
+        named = _font_map(args.font)
+    except ValueError as exc:
+        parser.error(str(exc))
+    doc = convert(args.input, charset=args.charset, named_charsets=named)
     data = doc.model_dump_json(exclude_none=True)
     with args.output.open("x", encoding="utf-8") as output:
         output.write(data + "\n")

@@ -10,7 +10,7 @@ final class FormResources {
     private final Map<String,List<StructuredField>> overlays=new HashMap<>();
     private final Set<String> media=new HashSet<>();
     private final DocumentBudget budget;
-    private String current,medium,overlayName;
+    private String current,medium,overlayName,formEnvironment;
     private final Map<String,List<StructuredField>> segments = new HashMap<>();
     private boolean form, segment, standalone, checkBegin;
     private List<StructuredField> content;
@@ -36,6 +36,13 @@ final class FormResources {
         if (id==0xd3abcc) {
             if (!media.contains(key(field.body(),0))) throw new IOException("Unknown medium map");
             return null;
+        }
+        if (current == null && id == 0xd3a8cd) {
+            if (resource != null) throw new IOException("Incorrect form map wrapper");
+            var name = field.body();
+            if (name.length != 0 && name.length != 8) throw new IOException("Invalid form map name");
+            start(name.length == 0 ? "" : key(name,0), 0xfe);
+            standalone = true;
         }
         if (current == null && (id == 0xd3a85f || id == 0xd3a8df)) {
             if (resource != null) throw new IOException("Incorrect resource wrapper");
@@ -93,7 +100,33 @@ final class FormResources {
                 }
             } else if (form) {
                 switch (id) {
-                    case 0xd3a8cd,0xd3a9cd,0xd3a8c4,0xd3a9c4,0xd3a688,0xd3a288,0xd3a788 -> { }
+                    case 0xd3a8cd,0xd3a8c4,0xd3a9c4,0xd3a688,0xd3a288,0xd3a788 -> { }
+                    case 0xd3a9cd -> {
+                        if (standalone) {
+                            if (b.length!=0 && (b.length!=8 || !(b[0]==-1 && b[1]==-1)
+                                    && !current.equals(key(b,0))))
+                                throw new IOException("Mismatched form map name");
+                            finish();
+                        }
+                    }
+                    // AFPC-0004-10, pp. 555 and 600. Only the default origin is supported.
+                    case 0xd3a6c5 -> {
+                        if (!Arrays.equals(b,new byte[]{0,1,0,-1})) throw new IOException("Invalid FGD constant");
+                    }
+                    case 0xd3acaf -> {
+                        if (!Arrays.equals(b,new byte[6])) throw new IOException("Unsupported PGP-1 offset");
+                    }
+                    // Obsolete BFG/EFG envelope (AFPC-0004-10, pp. 554–555).
+                    case 0xd3a8c5 -> {
+                        if (b.length!=0 && b.length!=8) throw new IOException("Invalid form environment name");
+                        formEnvironment=b.length==0 ? "" : key(b,0);
+                    }
+                    case 0xd3a9c5 -> {
+                        if (b.length!=0 && (b.length!=8 || !(b[0]==-1 && b[1]==-1)
+                                && !key(b,0).equals(formEnvironment)))
+                            throw new IOException("Mismatched form environment name");
+                        formEnvironment=null;
+                    }
                     case 0xd3b1af -> {
                         if (b.length==21 && b[0]==0 && b[1]==10 && b[11]==10 && b[20]==1) {
                             for (int i=2;i<20;i++) if (i!=11 && b[i]!=0) throw new IOException("Non-default duplex position");

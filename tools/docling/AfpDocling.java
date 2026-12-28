@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.Map;
 
 /** Private, line-oriented bridge to afp_docling.py. Coordinates are top-left points. */
@@ -19,11 +20,18 @@ public final class AfpDocling {
             new OutputStreamWriter(System.out, StandardCharsets.US_ASCII));
 
     public static void main(String[] args) throws IOException {
-        if (args.length != 2) throw new IllegalArgumentException("Expected input.afp charset");
+        if (args.length < 2 || args.length % 2 != 0)
+            throw new IllegalArgumentException("Expected input.afp charset [name charset]...");
         var fallback = new FontResource("Monospaced", Charset.forName(args[1]), 10, Map.of());
+        var named = new HashMap<String, FontResource>();
+        for (int i = 2; i < args.length; i += 2) {
+            var font = new FontResource("Monospaced", Charset.forName(args[i + 1]), 10, Map.of());
+            if (args[i].isBlank() || named.putIfAbsent(args[i], font) != null)
+                throw new IllegalArgumentException("Empty or duplicate font name");
+        }
         var bridge = new AfpDocling();
         try (var input = Files.newInputStream(Path.of(args[0]))) {
-            new AfpPageReader(fallback).read(input, bridge::page);
+            new AfpPageReader(fallback, Map.of(), named).read(input, bridge::page);
         }
         bridge.out.flush();
         if (System.out.checkError()) throw new IOException("Broken output stream");
