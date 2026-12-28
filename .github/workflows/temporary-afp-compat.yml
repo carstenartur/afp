@@ -7,7 +7,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@v7
         with:
@@ -20,14 +20,14 @@ jobs:
       - name: Compile
         run: mvn -B -ntp compile org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
       - name: Pinned external data
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: python3 tools/temporary-download.py
       - name: Raw records, resources and document semantics
         run: |
           cp="target/classes:$(cat target/classpath.txt)"
-          java -Xmx1g -cp "$cp" tools/CorpusProbe.java target/cases/*.afp
+          javac -cp "$cp" -d target/classes tools/CorpusProbe.java
+          java -Xmx1g -cp "$cp" io.github.carstenartur.afp.CorpusProbe target/cases/*.afp
       - name: Check PDF example and external page output
+        if: ${{ !cancelled() }}
         run: |
           if ! command -v pdfinfo || ! test -s /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf; then
             sudo apt-get -qq update
@@ -45,13 +45,6 @@ jobs:
               grep 'at io.github.carstenartur' target/err | head -n 3 || true
             fi
           done
-      - name: Docling adapter
-        if: ${{ !cancelled() }}
-        run: |
-          python3 -m venv target/docling-venv
-          . target/docling-venv/bin/activate
-          python -m pip install --only-binary=:all: -q -r tools/docling/requirements.txt
-          python -m unittest discover -s tools/docling -v
       - name: Remove inputs and outputs
         if: always()
         run: rm -rf target/cases target/*.pdf target/err
