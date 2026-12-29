@@ -1,30 +1,82 @@
 # User guide
 
-[Home](../README.md) · [Developer guide](developer-guide.md) · [Font reference](foca-resource-architecture.md)
+[Project home](../README.md) · [Documentation](README.md) · [Developer guide](developer-guide.md) · [Troubleshooting](#troubleshooting)
+
+Choose the result you need from an Advanced Function Presentation (AFP)
+file. This guide follows the checked-out source. For a packaged build,
+check its [release notes](releases/0.1.0-alpha.2.md) before using a newer API.
+
+| Goal | Start here | What you get |
+| --- | --- | --- |
+| Preview a document | [Browser gallery](browser-rendering.md#afp-gallery) | Local page selection without installing Java |
+| Render pages in Java | [Run the sample](#run-the-sample) | One SVG per page |
+| Inspect a print stream | [Count pages](#count-pages-without-rendering) | Structural events without font resolution |
+| Convert to PDF | [PDF example](pdf.md#try-afp-to-pdf) | A searchable test page and a command for your own input |
+| Extract text and positions | [Docling adapter](../tools/docling/README.md) | JSON with pages, text runs and picture regions |
+| Read an image object | [Standalone images](#standalone-images) | The decoded raster without a page wrapper |
 
 ## Run the sample
 
-Use a JDK 25 installation with the desktop module and Maven 3.9 or later. A graphical session is unnecessary. Check that `mvn -version` and `java -version` select the same JDK. Run the [quick start](../README.md#render-your-first-page) from a checkout. The sample constructs its input in memory.
+Use JDK 25 with `java.desktop` and Maven 3.9 or later. A graphical session
+is optional. Run `mvn -version` and `java -version` to check that both use
+the same JDK. Run the following commands from the repository root.
 
-On Windows PowerShell, from the repository root, use the platform classpath separator.
-
-```powershell
-mvn -B verify org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath "-DincludeScope=runtime" "-Dmdep.outputFile=target/classpath.txt"
-$dependencies = (Get-Content -Raw target/classpath.txt).Trim()
-java -cp "target/classes;$dependencies" examples/RenderAfp.java
-```
-
-For a real stream, append its path to the Java command. For example, on Linux or macOS run
+### Linux and macOS
 
 ```sh
-java -Djava.awt.headless=true -cp "target/classes:$(cat target/classpath.txt)" examples/RenderAfp.java "/data/job.afp"
+mvn -B compile org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath \
+    -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+AFP_CP="target/classes:$(cat target/classpath.txt)"
+java -cp "$AFP_CP" examples/RenderAfp.java
 ```
 
-The example writes one SVG per page, starting at 1. Treat the directory as incomplete if the program exits with an error. For all-or-nothing publication, render into a temporary directory and publish it only after the reader returns successfully. Output may contain document text and images. Protect it like the input.
+### Windows PowerShell
+
+```powershell
+mvn -B compile org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath "-DincludeScope=runtime" "-Dmdep.outputFile=target/classpath.txt"
+$dependencies = (Get-Content -Raw target/classpath.txt).Trim()
+$AFP_CP = "target/classes;$dependencies"
+java -cp "$AFP_CP" examples/RenderAfp.java
+```
+
+The [example](../examples/RenderAfp.java) creates its input in memory.
+Expect `Pages rendered = 1`. Open `page-1.svg` in the printed directory
+and look for **Hello, AFP!** near the top left.
+
+### Render your own file
+
+In the same shell, replace the path with a self-contained AFP document.
+
+```sh
+java -Djava.awt.headless=true -cp "$AFP_CP" examples/RenderAfp.java "path/to/job.afp"
+```
+
+The sample supplies an IBM500 font for the built-in text. File mode
+uses a strict reader. If a job relies on the printer's fonts, code pages
+or overlays, [supply those resources](#supply-an-afp-resource-library).
+
+> **Protect the output.** Each run creates a directory. Earlier pages may
+> already exist when a later page fails. Publish the directory only after
+> a successful exit. SVG files can contain private text and images.
+
+### Convert or extract
+
+The [PDF guide](pdf.md#export-on-the-jvm) covers the JVM exporter, its
+embeddable TrueType font and the optional PDF/A-2b check. The
+[Docling adapter](../tools/docling/README.md) reads AFP directly and
+returns text and estimated bounding boxes in display order. It does
+not perform OCR, infer tables or embed picture pixels.
+
+Both tools accept repeated `--font NAME=CHARSET` options. For example,
+use `--font MYFONT=Big5` only if you know the corresponding AFP font
+uses Big5. Match the exact coded-font name or `CHARACTERSET/CODEPAGE`
+key. These bindings select character decoding with approximate metrics.
+For faithful placement, obtain the source fonts and code pages.
 
 ## Embed the library
 
-Run `mvn install` in this checkout, then add the following dependency to the consuming application's POM. This alpha is available for local installation without Maven Central. Record the source commit when reproducing a result.
+Run `mvn -B install` in the checkout to install the standalone JAR in
+your local Maven repository. Add this dependency to the application POM.
 
 ```xml
 <dependency>
@@ -34,7 +86,14 @@ Run `mvn install` in this checkout, then add the following dependency to the con
 </dependency>
 ```
 
+The source tree and a published release can share the same Maven
+version. Record `git rev-parse HEAD` with the build. When combining AFP
+with JavaPostScript, [build the shared core once](developer-guide.md#build-with-javapostscript).
+
 ### Count pages without rendering
+
+Use `AfpParser` to follow document structure. Count a page at its end
+and use the result only when the entire parse completes.
 
 ```java
 import io.github.carstenartur.afp.AfpListener;
@@ -56,114 +115,60 @@ class CountPages {
 }
 ```
 
-Use the raw `StructuredField.read` loop when a stream falls outside the grammar. It returns null at a clean end of stream. Do not equate the raw count of begin-page records with successful validation.
-
-### Supply fonts and select a language
-
-```java
-import io.github.carstenartur.afp.AfpPageReader;
-import io.github.carstenartur.afp.FontLibrary;
-import io.github.carstenartur.afp.model.DocumentLimits;
-import java.io.IOException;
-import java.nio.file.Path;
-import java.util.List;
-
-class Readers {
-    static AfpPageReader japanese(Path font, Path collection) throws IOException {
-        var limits = DocumentLimits.DEFAULT;
-        var library = FontLibrary.load(List.of(font, collection), limits);
-        return new AfpPageReader(limits).withFontLibrary(library)
-                .withOpenTypeLanguage("hani", "JAN");
-    }
-}
-```
-
-Provide only approved files. Embedded mappings take precedence. The external index matches full names, including Unicode localized names, and never opens a path supplied by a document. Use `ZHS` for simplified Chinese forms when the font supports them. These tags select font variants. They do not translate text. FOCA raster character sets require matching code pages. See the [font examples](foca-resource-architecture.md).
-
-### Shape complex Unicode text with HarfBuzz
-
-Use this mode when a UCT run needs language-aware substitutions, mark positioning, ligatures or vertical layout. The default reader uses the Java desktop text engine. Native shaping is opt-in. It requires a system HarfBuzz library (7 or newer) and a direct dependency in the consuming application.
-
-```xml
-<dependency>
-  <groupId>net.java.dev.jna</groupId>
-  <artifactId>jna</artifactId>
-  <version>5.17.0</version>
-</dependency>
-```
-
-On Ubuntu install `libharfbuzz0b`. Use a trusted library matching the JVM architecture. On Java 25 with a classpath application, authorize native access with `--enable-native-access=ALL-UNNAMED` only if you trust every component on that classpath. The library never downloads native dependencies from document-supplied locations.
-
-```java
-import io.github.carstenartur.afp.AfpPageReader;
-import java.util.Map;
-
-class ComplexText {
-    static AfpPageReader japanese() {
-        return new AfpPageReader()
-                .withOpenTypeLanguage("hani", "JAN")
-                .withHarfBuzz(Map.of("kern", 1, "liga", 1));
-    }
-}
-```
-
-Use `withHarfBuzz()` for standard feature defaults. To reproduce text from a producer that disables kerning, pass `Map.of("kern", 0)`. Tags are four printable ASCII characters. Each setting applies to the whole shaped run. Results depend on the features in the actual font. An unavailable native engine causes an IOException on the first shaped run. If one grapheme needs multiple linked fonts, supply a font covering the complete grapheme.
-
-Only UCT with glyph processing uses the feature map. Explicit GLC glyphs keep the positions supplied by the producer. TRN retains its AFP placement and spacing rules. For reproducible output record the HarfBuzz, font and JDK versions alongside the reader configuration.
-
-### Select variable axes and color palettes
-
-Use the native setup above with HarfBuzz 7 or later. These settings apply to Unicode fonts, including collection members and linked fonts. Either method enables native rendering. For example, choose a heavier, narrower instance and the first color palette.
-
-```java
-import io.github.carstenartur.afp.AfpPageReader;
-import java.util.Map;
-
-class FontInstance {
-    static AfpPageReader reader() {
-        return new AfpPageReader()
-                .withFontVariations(Map.of("wght", 650.0, "wdth", 90.0))
-                .withColorPalette(0);
-    }
-}
-```
-
-Axis values use the font's design units. For example, `wght` controls weight, `wdth` controls width and `opsz` selects an optical size when present. HarfBuzz ignores axes absent from a font and clamps coordinates to its supported range. Omitting an axis retains its default. Each call replaces the axis map on the returned reader. The original reader remains unchanged.
-
-Palettes are numbered from zero. Native shaping uses palette zero by default. Choose another only when all affected color fonts provide it. Missing palette entries fail during rendering. Solid COLR layers retain order and alpha in SVG and Java2D. See [advanced color glyphs](#advanced-color-glyphs) for additional formats.
-
-For UCT, the same instance supplies substitutions, offsets, advances and outlines. TRN uses instance advances while retaining AFP spacing. GLC uses the requested glyph IDs and AFP placement even if the selected instance changes the glyph width.
-
-### Advanced color glyphs
-
-Use `new AfpPageReader().withHarfBuzz()` and install the optional JNA dependency described above. For the full color profile on Ubuntu 24.04 install the system libraries with the following command.
-
-```sh
-sudo apt-get install libharfbuzz0b libcairo2 librsvg2-2
-```
-
-| Font source | Output and requirements |
-| --- | --- |
-| COLR v0 | Solid vector paths with palette colors and alpha |
-| COLR v1 | Linear, radial and sweep gradients, clipping, transforms and compositing through HarfBuzz and Cairo |
-| OpenType SVG | A selected `glyphN` element in a UTF-8 SVG or gzip-compressed SVG document, through librsvg and Cairo |
-| sbix | PNG, JPEG, TIFF and duplicate references with independent bearings |
-| CBDT/CBLC | PNG and uncompressed 32-bit premultiplied BGRA |
-| EBDT/EBLC | Uncompressed 1, 2, 4 and 8-bit coverage painted in black |
-
-The reader checks COLR v1, SVG and bitmap strikes before layered or monochrome outlines. SVG output embeds regenerated artwork as isolated SVG images. Linear and radial gradients remain gradients. Sweep gradients use 720 colored sectors. Blend modes need CSS compositing support in the viewer. Unsupported operators and oversized vector output use PNG. Masks, images and filters may introduce raster content inside a vector glyph. Java2D uses a six-pixels-per-point snapshot for advanced paints. Bitmap strikes keep their original pixels before placement.
-
-The static OpenType SVG profile supports local styles, palette variables such as `var(--color0, red)`, masks, patterns, markers, filter primitives and embedded PNG or JPEG data. Support depends on librsvg. Scripts, external resources, animation, text, foreign objects and embedded SVG images are rejected. CSS imports and escapes are disabled.
-
-Keep native libraries current and process unfamiliar fonts in an isolated worker. A missing library, an unsafe SVG element, an invalid image or excessive dimensions can stop rendering. See [limits and format details](foca-resource-architecture.md#advanced-color-glyphs).
+For an unknown stream, call `StructuredField.read(input)` repeatedly
+until it returns `null` at a clean end. That API preserves complete
+records, including unknown bodies. A begin-page marker alone says
+nothing about nesting, missing resources or rendering.
 
 ### Render or transform
 
-The [complete example](../examples/RenderAfp.java) shows stream ownership and one writer per SVG. For Java2D, pass a `Java2DRenderer` constructed with your graphics context. One point is 1/72 inch. Scale by `dpi / 72.0` for raster output and dispose your graphics context. Rotate resolved content with `page.rotated(degrees, pivotX, pivotY)`. Positive angles are clockwise and the viewport stays fixed.
+Pass a page receiver to `AfpPageReader.read`. The reader delivers one
+resolved page at a time and leaves the input stream open. Retain only
+the pages you need. See [RenderAfp.java](../examples/RenderAfp.java)
+for a complete example with a separate writer per SVG.
+
+| Output | How to place the page |
+| --- | --- |
+| Physical size | Scale a `Graphics2D` context by `dpi / 72.0`, call `new Java2DRenderer(graphics).render(page)`, then dispose the context. |
+| Fixed pixel viewport | Call `new Java2DRenderer(graphics, photos).renderFitted(page, width, height)` for centered uniform scaling. |
+| Rotated content | Call `page.rotated(degrees, pivotX, pivotY)`. Positive angles are clockwise. The viewport stays fixed. |
+| High-resolution raster | Use [banded output](document-jobs.md#connecting-inputs-and-outputs) to consume strips as they become available. |
+
+### Standalone images
+
+A Begin Image through End Image object (BIM–EIM) can occur on its own.
+Read exactly one object from a fresh stream. The image retains its pixel
+dimensions separately from its physical size in points.
+
+```java
+import io.github.carstenartur.afp.AfpPageReader;
+import io.github.carstenartur.afp.render.PageModel;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+class StandaloneImageExample {
+    static PageModel.Image decode(Path object) throws IOException {
+        try (var in = Files.newInputStream(object)) {
+            return new AfpPageReader().readImage(in);
+        }
+    }
+}
+```
+
+`readImage` uses the reader's limits and [CMYK profile](#cmyk-image-profiles).
+For a known malformed bilevel image with a zero FE92 length, the separate
+`recoverBilevelImage` method accepts only a complete header, one exact
+uncompressed raster field and a separate terminator. Use a fresh stream.
+No document reader enables this recovery automatically. See the
+[verified recovery case](rafptor-comparison.md#reader-changes).
 
 ## Supply an AFP resource library
 
-Select resource files explicitly. The library stores immutable fields and can be reused with several jobs. Each reader resolves the resources in a fresh document context. Close the input streams after loading. A resource name never triggers a file or network lookup.
+Select trusted files explicitly. The library stores immutable fields
+and can be reused with several jobs. Each reader resolves resources
+in a fresh document context. Close resource streams after loading.
+A name in an AFP file cannot trigger a file or network lookup.
 
 ```java
 import io.github.carstenartur.afp.AfpPageReader;
@@ -186,95 +191,259 @@ class ExternalResources {
 }
 ```
 
-Supply complete MO:DCA resource groups, named resource envelopes, standalone overlays, page segments or complete FOCA objects. For example, pass `AfpResourceLibrary.read(fontSet, codePage, codedFont)` with three caller-owned streams. The coded font is optional for direct character-set and code-page mappings. The library indexes bare objects by the eight-byte name in BFN, BCP or BCF. Files may arrive in any order. Use FontLibrary for raw OpenType files.
+| Resource | What to provide |
+| --- | --- |
+| AFP groups and named resources | Complete groups or envelopes. External files must contain resources only. |
+| Form maps, overlays and page segments | Standalone objects or named envelopes. Use the wrapper name for lookup. An explicit inner end name must match the inner begin name or a supported wildcard. |
+| FOCA raster fonts | Pass `AfpResourceLibrary.read(fontSet, codePage, codedFont)` with caller-owned streams. The coded font is optional for direct character-set and code-page mappings. |
+| TrueType and OpenType | Supply approved files through [FontLibrary](#supply-fonts-and-select-a-language). |
 
-For wrapped overlays, map and include the outer resource name. An explicit End Medium Overlay name must match the inner Begin Medium Overlay name. An environment-only overlay adds no marks.
-
- Resource streams cannot contain document pages. The library accepts at most 64 streams, 100,000 fields and 32,000,000 encoded bytes including synthesized group envelopes. Structural parsing occurs at load time. Duplicate names, unresolved references and unsupported content can fail when the reader indexes or renders the job.
+The reader indexes bare FOCA objects by the eight-byte name in BFN,
+BCP or BCF. Files may arrive in any order. An environment-only overlay
+adds no marks. Loading checks structure. Duplicate names, invalid
+mappings and missing references can still fail when a reader applies
+the library or renders a page.
 
 ## CMYK image profiles
 
-On the JVM, use `new AfpPageReader().withCmykProfile(profileBytes)` to
-convert tiled CMYK JPEG images to sRGB using the Java color management
-system. Supply a trusted device profile of at most 16 MiB. It applies to
-inline and named images, including images replayed by overlays. Invalid
-profiles fail explicitly. The reader never looks up an ICC file by name.
+On the JVM, call `new AfpPageReader().withCmykProfile(profileBytes)`
+with a trusted CMYK device profile of at most 16 MiB. The Java color
+management system converts supported tiled CMYK JPEG data to sRGB,
+including inline images, named images and overlay content.
 
-In the browser, expand **External AFP resources**, select the CMYK input
-profile, then select the AFP file. The selection applies to one document.
-The equivalent API is `openAfp(file, {cmykProfile: profileFile})`.
-Both browser runtimes use a local WebAssembly converter. Invalid profiles
-stop opening the file. Without a profile both platforms use the device
-CMYK approximation.
-The option covers IOCA image bands only. It does not interpret embedded AFP
-color management resources or change GOCA and text colors. A PDF/A output
-intent remains a separate setting.
+In the browser, expand **External AFP resources**, select the CMYK
+input profile, then open the AFP file. The API equivalent is
+`openAfp(file, {cmykProfile: profileFile})`. The profile applies to
+that document. Both browser runtimes use a local WebAssembly converter.
+
+Invalid profiles fail explicitly. Without a profile both platforms use
+a device CMYK approximation. This option affects IOCA image bands only.
+GOCA colors, text colors and the PDF/A output intent are separate.
+Embedded AFP color management resources are outside this profile.
+See the [browser and JVM comparisons](browser-rendering.md#cmyk-conversion-and-jvm-comparison).
+
+## Fonts and text
+
+Start with the font name, code page and writing direction used by the
+producer. Use the Java desktop engine for the default configuration.
+The native shaping and color options below are optional.
+
+### Supply fonts and select a language
+
+```java
+import io.github.carstenartur.afp.AfpPageReader;
+import io.github.carstenartur.afp.FontLibrary;
+import io.github.carstenartur.afp.model.DocumentLimits;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+
+class Readers {
+    static AfpPageReader japanese(Path font, Path collection) throws IOException {
+        var limits = DocumentLimits.DEFAULT;
+        var library = FontLibrary.load(List.of(font, collection), limits);
+        return new AfpPageReader(limits).withFontLibrary(library)
+                .withOpenTypeLanguage("hani", "JAN");
+    }
+}
+```
+
+Embedded mappings take precedence. The external index matches full names,
+including localized Unicode names. Use `ZHS` for simplified Chinese forms
+when the font supports them. These tags select glyph variants. They do
+not translate text. See the [font reference](foca-resource-architecture.md).
+
+### Shape complex Unicode text with HarfBuzz
+
+Use HarfBuzz for Unicode Complex Text (UCT) when a run needs
+language-aware substitutions, mark positioning, ligatures or vertical
+layout. Install HarfBuzz 7 or later and add JNA directly to the
+consuming application.
+
+```xml
+<dependency>
+  <groupId>net.java.dev.jna</groupId>
+  <artifactId>jna</artifactId>
+  <version>5.17.0</version>
+</dependency>
+```
+
+On Ubuntu, install `libharfbuzz0b` matching the JVM architecture. On
+Java 25 with a classpath application, authorize native access with
+`--enable-native-access=ALL-UNNAMED` only if you trust every component
+on that classpath.
+
+```java
+import io.github.carstenartur.afp.AfpPageReader;
+import java.util.Map;
+
+class ComplexText {
+    static AfpPageReader japanese() {
+        return new AfpPageReader()
+                .withOpenTypeLanguage("hani", "JAN")
+                .withHarfBuzz(Map.of("kern", 1, "liga", 1));
+    }
+}
+```
+
+Use `withHarfBuzz()` for standard defaults. Pass `Map.of("kern", 0)`
+to disable kerning. Tags are four printable ASCII characters. Each
+setting applies to the whole shaped run. An unavailable engine causes
+an `IOException` on the first shaped run. A single font must cover
+each complete grapheme.
+
+Only UCT with glyph processing uses the feature map. Explicit Glyph
+Layout Control (GLC) glyphs keep the positions supplied by the
+producer. Transparent Data (TRN) retains AFP placement and spacing.
+For reproducible output record the HarfBuzz, font and JDK versions
+alongside the reader configuration.
+
+### Select variable axes and color palettes
+
+Both settings enable native rendering. For example, choose a heavier,
+narrower instance and the first color palette.
+
+```java
+import io.github.carstenartur.afp.AfpPageReader;
+import java.util.Map;
+
+class FontInstance {
+    static AfpPageReader reader() {
+        return new AfpPageReader()
+                .withFontVariations(Map.of("wght", 650.0, "wdth", 90.0))
+                .withColorPalette(0);
+    }
+}
+```
+
+- Axis values use the font's design units. `wght` controls weight,
+  `wdth` controls width and `opsz` selects optical size when present.
+  HarfBuzz ignores absent axes and clamps values to the supported range.
+  Each call replaces the axis map on the returned reader.
+- Palette numbering starts at zero, the default. Choose another only
+  when all affected fonts support it. Missing entries fail during rendering.
+- The same UCT instance supplies substitutions, offsets, advances and
+  outlines. TRN uses instance advances while retaining AFP spacing.
+  GLC preserves supplied IDs and positions.
+
+### Advanced color glyphs
+
+Use `withHarfBuzz()` and the optional JNA dependency above. On Ubuntu,
+install the system libraries for the full color profile.
+
+```sh
+sudo apt-get install libharfbuzz0b libcairo2 librsvg2-2
+```
+
+| Font source | Output and requirements |
+| --- | --- |
+| COLR v0 | Solid vector paths with palette colors and alpha |
+| COLR v1 | Linear, radial and sweep gradients, clipping, transforms and compositing through HarfBuzz and Cairo |
+| OpenType SVG | A selected `glyphN` element in a UTF-8 SVG or gzip-compressed SVG document, through librsvg and Cairo |
+| sbix | PNG, JPEG, TIFF and duplicate references with independent bearings |
+| CBDT/CBLC | PNG and uncompressed 32-bit premultiplied BGRA |
+| EBDT/EBLC | Uncompressed 1, 2, 4 and 8-bit coverage painted in black |
+
+The reader checks COLR v1, SVG and bitmap strikes before layered or
+monochrome outlines. SVG output embeds regenerated artwork as separate
+SVG images. Linear and radial gradients remain gradients. Sweep gradients
+use 720 sectors. Blend modes require CSS compositing. Unsupported
+operators or oversized vectors can lead to PNG output. Java2D uses a
+six-pixels-per-point snapshot for advanced paints. Bitmap strikes retain
+their original pixels before placement.
+
+The static OpenType SVG profile supports local styles, palette variables
+such as `var(--color0, red)`, masks, patterns, markers, filter primitives
+and embedded PNG or JPEG data. Support depends on librsvg. Scripts,
+external resources, animation, text, foreign objects, embedded SVG images,
+CSS imports and escapes are disabled.
+
+Use current native libraries and isolate unfamiliar fonts. A missing
+library, unsafe SVG element, invalid image or excessive dimensions can
+stop rendering. See [format limits](foca-resource-architecture.md#advanced-color-glyphs).
 
 ## Compatibility
 
+Before relying on a new document family, compare representative pages
+with the producer's output and check the following boundaries.
+
 | Input | Supported behavior | Boundary |
 | --- | --- | --- |
-| MO:DCA | Framing, structural events, page groups, selected environments and print-file resources | No blanket interchange-set conformance |
-| PTOCA | Positioning, rules, orthogonal axes, selected TRN, UCT and GLC controls | No arbitrary printer control emulation |
-| FOCA | Single-byte code pages, raster strikes, selected Type 1 outlines | No general double-byte FOCA support |
-| TrueType and OpenType | Embedded or supplied fonts, collections, direct links, vertical metrics, selected Java GSUB features and optional HarfBuzz UCT shaping, variable axes and COLR/CPAL layers | Font-specific features vary. See [details](foca-resource-architecture.md) |
-| Images | Selected IOCA objects, named image segments, JPEG containers and [tiled CMYK](external-afp-corpus.md#tile-assembly-and-color-checks) | Uniform resolution and full coverage. Optional JVM and browser ICC conversion |
+| MO:DCA | Framing, structural events, page groups, print-file resources and selected legacy form maps | Logical pages only. No duplex scheduling or printer finishing. |
+| PTOCA | Positioning, rules, orthogonal axes and selected TRN, UCT and GLC controls | No arbitrary printer control emulation |
+| FOCA | Single-byte code pages, raster strikes and selected Type 1 outlines | No general double-byte FOCA support |
+| TrueType and OpenType | Embedded or supplied fonts, collections, links, vertical metrics and optional native shaping | [Features depend on the font](foca-resource-architecture.md) |
+| Images | Selected IOCA objects, named images, JPEG containers and [tiled CMYK](external-afp-corpus.md#tile-assembly-and-color-checks) | Uniform tile resolution and full coverage. Position mapping rejects oversized images. |
 | Overlays | External or inline definitions, distinct wrapper and object names, orthogonal rotation | Mappings are page-local |
 | Page segments | Inline and external BPS/EPS, optional MPS, signed IPS offsets on pages and overlays | Zero object offsets, no IPS triplets or IOB page segments |
-| GOCA | Lines, curves, boxes, markers, text, images, patterned areas and gradients | Absolute GPS windows with four mappings. See [graphics coverage](#graphics-coverage) |
-| Output | SVG, Java2D and page inspection | Glyph outlines and raster masks are not selectable text. No PDF writer |
+| GOCA | Lines, curves, boxes, markers, text, images, patterned areas and gradients | [Graphics coverage](#graphics-coverage) depends on the mapping and device |
+| BCOCA | [Numeric Data Matrix ECC 200](architecture.md#form-resources-and-barcodes) | One unrotated square data region and explicit dimensions |
+| Output | SVG, Java2D, page inspection and experimental [PDF and PDF/A-2b](pdf.md) | Outlined and rasterized glyphs cannot be selected as text. |
+
+### Graphics coverage
+
+GOCA object areas support position and trim, scale to fit (default),
+center and trim, and asymmetric scale to fill. Origin offsets, axis
+rotation and clipping compose with page segment or overlay placement.
+A legacy zero mapping is accepted for exact-size windows. Both axes
+must use the same GPS resolution. The ten-inch and ten-centimetre bases
+are supported.
+
+- Text uses the configured device font on the JVM and the IBM500 preview
+  font in the browser. The JVM can also use resolved local `FontResource`
+  entries. Unknown character sets fail. Java assumes a 0.6 em advance
+  unless a cell size is specified.
+- Bilevel images use a transparent background and one padded row per
+  GIMD. Dotted and hatch fills use an eight-pixel tile with preview
+  spacing. Custom patterns require a single bilevel image covering the
+  tile. Nested artwork and full-color pattern definitions are unsupported.
+- Linear and concentric point-to-ellipse radial gradients accept 8-bit RGB
+  stops in strictly increasing order inside the endpoints. Both ends must
+  specify the same pad, repeat or reflect mode. Separate spread modes,
+  two moving circles, hard stops and palette-based spot colors are unsupported.
+- Device CMYK colors use an approximation. The preview assumes black
+  default ink and white medium. Attribute changes within area boundaries
+  and complex resource mappings are restricted.
+
+See [external graphics checks](external-afp-corpus.md#large-graphics-checks)
+for the scope of each comparison.
 
 ## Troubleshooting
 
-| Symptom | Action |
+| Symptom | First check |
 | --- | --- |
-| Missing font | Record the resource identifier. Supply the matching font or FOCA pair and check the mapping. |
-| Invalid structure | Identify the last complete field using the framing API. Check field lengths and nesting before editing data. |
-| Unexpected glyph or line break | Compare the font revision, code page, language, metrics, and direction with the producing system. |
-| Resource limit exceeded | Check decoded dimensions and repeated placements. Raise limits only after inspecting a trusted job. |
+| Invalid structure | Identify the last complete field. Verify field lengths, nesting and whether the file is a resource on its own. |
+| Missing font | Record the resource identifier and supply the matching font or FOCA pair. |
+| Unexpected glyph or line break | Compare the font revision, code page, language, metrics and direction with the producing system. |
 | Empty or clipped output | Verify coordinates, viewport and page count. Test the synthetic sample first. |
+| Wrong line thickness | Check the producer's [GOCA normal width](#goca-device-width). |
+| Resource limit exceeded | Check decoded dimensions and repeated placements before raising a limit. |
 
-The default per-read budget covers 100 million raster pixels and 64 million encoded bytes. The default outline budget is one million segments, including repeated placements. For the pinned large xAFP inputs the JVM check uses `new DocumentLimits(100_000_000L, 64_000_000L, 8_000_000)`. Increase limits only for trusted inputs. For repeated photographs, pass one `Java2DRenderer.PhotoCache` to successive Java2D renderers within a document. It retains up to 256 decoded JPEGs totaling at most 16 million pixels. RasterRenderSession shares this cache between pages. Without an explicit interpolation hint, the renderer filters strongly reduced JPEGs in successive half-size steps. The cache keeps a single resolution per photograph and decodes the original again when needed for zooming.
+### Limits and memory
 
-For a fixed pixel viewport use `new Java2DRenderer(graphics, photos).renderFitted(page, width, height)`. It centers the page with uniform scaling like SVG’s default xMidYMid meet. This matters when exact paper dimensions fall between pixels. For a fixed physical scale continue to set the Graphics2D transform and call `render(page)`.
+| Scope | Default limit |
+| --- | --- |
+| One read | 100 million raster pixels, 64 million encoded bytes and one million outline segments, including repeated placements |
+| One AFP resource library | 64 streams, 100,000 fields and 32 million encoded bytes including synthesized group envelopes |
+| One Java2D photo cache | 256 decoded JPEGs and 16 million pixels in total |
 
-Additional limits apply to chains and shaping. These bounds do not cap JVM heap or CPU time. Isolate processing of unknown files. See [security guidance](../SECURITY.md).
+For trusted jobs with many outlines,
+`new DocumentLimits(100_000_000L, 64_000_000L, 8_000_000)` increases
+only the outline budget. These bounds do not cap JVM heap or CPU time.
+[Isolate unknown inputs](../SECURITY.md#processing-untrusted-files).
+
+For repeated photographs, share one `Java2DRenderer.PhotoCache` across
+renderers within a document. `RasterRenderSession` already does this.
+Without an explicit interpolation hint, the renderer filters strongly
+reduced JPEGs in successive half-size steps. The cache keeps one
+resolution per photograph and decodes the original again when needed.
 
 ### GOCA device width
 
 For Apache FOP's default 2.5 line width correction, use
-`reader.read(input, renderer, library, 0.4)` with an AfpPageReader and
-an AfpResourceLibrary (EMPTY if unused). The fourth argument supplies a
-fallback in points. A positive normal width in the descriptor wins.
-The existing three-argument overload uses one graphics unit. Choose the
-profile from the producer settings. AFP line multipliers alone do not
+`reader.read(input, renderer, library, 0.4)` with an `AfpPageReader`
+and an `AfpResourceLibrary` (`EMPTY` if unused). The fourth argument
+sets the fallback in points. A positive normal width in the descriptor
+wins. The three-argument overload uses one graphics unit. Choose the
+profile from the producer settings. Line multipliers alone do not
 identify a producer.
-
-### Graphics coverage
-
-Object areas support position and trim, scale to fit (default), center and
-trim, and asymmetric scale to fill. Origin offsets, axis rotation and
-clipping compose with page segment or overlay placement. A legacy zero
-mapping is accepted for exact-size windows. The GPS resolution must be
-equal on both axes. Both ten-inch and ten-centimetre bases are supported.
-
-- Text uses the configured device font on the JVM and the IBM500 preview
-  font in the browser. The JVM can also use explicitly resolved local
-  FontResource entries. Unresolved GOCA character sets fail. Cell placement
-  assumes a 0.6 em advance on Java unless a cell size is specified. Font
-  appearance and marker shape are device dependent.
-- Bilevel images use transparent background and one padded row per GIMD.
-  Standard dotted and hatch fills use an eight-pixel tile with preview
-  spacing. Custom patterns currently require one bilevel image covering
-  the exact tile window. Arbitrary nested drawing content and full-color
-  pattern definitions are unsupported.
-- Linear and concentric point-to-ellipse radial gradients accept 8-bit RGB
-  stops in strictly increasing order inside the endpoints. Both ends must
-  specify the same pad, repeat or reflect mode. Two moving circles, hard
-  stops, separate spread modes and palette-based spot colors remain open.
-- Device CMYK is approximate without a printer profile. The preview
-  assumes black default ink and white medium. Attribute changes within
-  area boundaries and more complex resource mappings remain restricted.
-
-The [external checks](external-afp-corpus.md#large-graphics-checks) describe
-which comparisons use original files, extracted objects or generated AFP.

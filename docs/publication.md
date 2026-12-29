@@ -1,39 +1,38 @@
-# Public repository maintenance
+# Release and distribution
 
-The repository became public on 26 December 2026. Anonymous cloning and the active main branch ruleset were verified after the transition. Private vulnerability reporting, secret scanning and push protection were enabled. The checklists below are reusable procedures.
+[Documentation](README.md) · [Developer guide](developer-guide.md) · [Provenance](provenance.md) · [Security policy](../SECURITY.md)
 
-This guide separates repository preparation from changing visibility. The setup command below does not publish code, create releases or change access.
+AFP for Java is public. A push to `main` can update the hosted viewer.
+A successful browser build or Pages deployment does not publish an npm
+version or create a Java release.
 
-## Project comparison
+## Choose the artifact
 
-The review covered the default branches and repository settings of four related projects. Each uses a description, topics, Dependabot and citation metadata. Three automatically delete merged branches. AFP adopts the following patterns.
+| Channel | How to identify the build | Contents and limits |
+| --- | --- | --- |
+| [GitHub releases](https://github.com/carstenartur/afp/releases) | Tag, commit and release checksums | See the [0.1.0-alpha.2 notes](releases/0.1.0-alpha.2.md) for the Java library and browser assets. Maven runtime dependencies are separate. |
+| [npm](https://www.npmjs.com/package/@carstenhammer/afp) | Exact version and registry integrity | Install the [browser package](../tools/teavm/npm/README.md) including its worker, WebAssembly modules and notices. |
+| [Hosted gallery](https://carstenartur.github.io/afp/) | [Pages deployment and live checks](https://github.com/carstenartur/afp/actions/workflows/browser.yml) | Static viewer and three generated examples. This can be newer than the tagged release. |
+| [Source checkout](https://github.com/carstenartur/afp) | Full Git commit | Build with JDK 25. The version in the POM alone cannot identify changes after a tag. |
+| [Zenodo](https://doi.org/10.5281/zenodo.25653171) | Concept DOI for all versions | Use the version-specific record for a particular release. See [CITATION.cff](../CITATION.cff). |
 
-| Project | Practice carried over |
-| --- | --- |
-| [Photographer](https://github.com/carstenartur/Photographer) | A runnable first workflow and a private security contact |
-| [Taxonomy](https://github.com/carstenartur/Taxonomy) | German entry point alongside the English README |
-| [Regelsuche](https://github.com/carstenartur/Regelsuche) | Separate user workflows and developer instructions |
-| [sandbox](https://github.com/carstenartur/sandbox) | CI status and automated dependency maintenance |
+## Verify a release
 
-Use evidence-backed badges only. Add a release number or DOI to CITATION.cff when one exists.
+The [release workflow](../.github/workflows/deploy-release.yml) uses the tested artifacts. The [browser release checklist](browser-rendering.md#alpha-release-checklist) explains its targets and artifact lifetimes.
 
-See the [dated inspection results](publication-review.md) for the history, artifact inventory and limits of the checks.
+1. Select the intended revision. Compare the root POM, browser package metadata, release notes and citation version. Document the version of the shared core independently.
+2. Follow the [build and test guide](developer-guide.md). Check the Java examples, native font coverage and applicable interoperability results on the same revision.
+3. Inspect the [browser package check](../tools/teavm/check_pack.py) and the [distribution notices](provenance.md#browser-distribution). Keep customer files, external test data, font programs and profiles out of release artifacts.
+4. Match checksums to assets from that release. Run `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS in a directory containing the listed files. Verify registry integrity separately with `npm view @carstenhammer/afp@0.1.0-alpha.2 dist.integrity` for the second alpha.
+5. Check the installed version, the release link, the archived record and both README entry points. Report discrepancies with the exact artifact and revision.
 
-## Administrator setup
+## Repository operations
 
-With an authenticated GitHub CLI and repository administration rights, run `bash tools/configure-github.sh` from the repository root. Check the printed description, topics, automatic branch deletion and unchanged visibility. Keep issues enabled for the two issue forms. Use the versioned documentation as the single source of instructions.
+Report vulnerabilities through the [private channel](../SECURITY.md).
+The [metadata helper](../tools/configure-github.sh) changes the description,
+topics and automatic deletion of merged branches. It requires administrator
+access. Review its settings before using it. It is unnecessary for building,
+testing or installing the library.
 
-## Before changing visibility
-
-- [ ] Review all refs, history, PRs, issues, logs, Actions artifacts and release assets for credentials, personal information, internal paths and restricted content. Scan history for secrets and rotate any exposed credentials. A clean checkout alone is insufficient.
-- [ ] Verify rights to all fixtures, fonts, dependencies and generated output. Review [provenance](provenance.md). Check the MIT notice and dependency inventory from `mvn dependency:tree`.
-- [ ] Verify a clean build and the README example on JDK 25. Check all applicable workflows and their artifacts. Confirm the security contact works.
-- [ ] Review fork permissions, Actions token defaults and contributor approval settings. Use read-only tokens for tests. Keep secrets out of untrusted builds.
-- [ ] Configure a main branch ruleset where available. Require pull requests and the always-running Java CI verify job. Block force pushes and deletion. Keep path-filtered jobs conditional so documentation-only changes can merge.
-- [ ] Obtain explicit authorization before changing visibility. Review GitHub’s visibility warning with the owner.
-
-## At public launch
-
-- [ ] Enable private vulnerability reporting, dependency alerts, security updates, secret scanning and push protection where available. Verify the reporting link from a non-maintainer account.
-- [ ] Test anonymous cloning, documentation links, badges and issue forms. Monitor the first dependency pull requests.
-- [ ] For a separate binary release, choose a version, update citation metadata and compatibility notes, tag the verified revision and provide checksums and licensing information. No package is published by the sample build.
+The repository became public on 26 December 2026. The [dated inspection](publication-review.md)
+records the scope and limits of the checks at that time.

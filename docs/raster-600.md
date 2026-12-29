@@ -1,12 +1,20 @@
 # Raster export verification at 600 dpi
 
+[Documentation](README.md) · [Browser raster API](browser-rendering.md#raster-output) · [Memory accounting](document-jobs.md#memory-accounting)
+
+Use [bounded RGBA delivery](#bounded-rgba-delivery) for the strip memory
+measurements and [dual-runtime verification](#december-2026-dual-runtime-verification)
+for JavaScript and WebAssembly comparisons. The earlier baseline below
+predates AFP's Wasm worker. Compare only rows measured with the same
+input, pixel dimensions, strip size and timing boundaries.
+
 ## Earlier JavaScript-only AFP baseline
 
 The test used JDK 25 with a 64 MiB heap and two active processors, plus
 headless Chromium. Output strips contained 128 rows. Each process wrote
 PNG first and an image-only PDF next. The PNG and decompressed PDF image
-matched byte for byte for all 13 pairs. JavaScript and Wasm are separate
-JavaPostScript builds. AFP runs a dedicated JavaScript worker.
+matched byte for byte for all 13 pairs. In this baseline, JavaScript and Wasm were separate
+JavaPostScript builds. AFP used a dedicated JavaScript worker.
 
 | Input | Engine | PNG ms | PDF ms | Peak RSS MiB | Peak PSS MiB | Peak USS MiB |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -259,5 +267,5 @@ five-vertex contours.
 After integration, the JS and Wasm workers reproduced all 65 strip hashes
 for the five pages of fillet.AFP at 5100 × 6600 with 512-row strips against
 the prior Wasm build at ce2519df. This test checks pixel stability.
-The [PostScript corpus](https://github.com/carstenartur/JavaPostScript/blob/dev/document-core-217/docs/document-core.md)
+The [PostScript corpus](https://github.com/carstenartur/JavaPostScript/blob/dffff8784bab47ddb4932bb413bcef9367926d11/docs/document-core.md)
 measures a different input format and does not establish AFP conformance.

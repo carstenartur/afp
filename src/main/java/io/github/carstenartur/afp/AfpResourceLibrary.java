@@ -15,7 +15,7 @@ public final class AfpResourceLibrary {
         this.fields = List.copyOf(fields);
     }
 
-    /** Each stream must consist entirely of complete resource groups, named resources, overlays, page segments or standalone FOCA objects.
+    /** Each stream must consist entirely of complete resource groups, named resources, form maps, overlays, page segments or standalone FOCA objects.
      * The caller retains ownership of the streams. Decoding uses the receiving document's budget. */
     public static AfpResourceLibrary read(InputStream... sources) throws IOException {
         if (sources.length > 64) throw new IOException("Too many resource files");

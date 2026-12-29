@@ -1,5 +1,7 @@
 # Implementation provenance and validation
 
+[Documentation](README.md) · [Compatibility evidence](external-afp-corpus.md) · [Distribution](publication.md)
+
 ## How this project was developed
 
 AFP is an independent clean-room implementation developed with AI assistance from publicly available descriptions of the AFP format. The project implements the documented behavior in Java. The term clean-room describes the independent implementation approach. It is not a claim of a formally audited two-team process.
@@ -20,6 +22,11 @@ We compared the reader with output files from AFP generation software, including
 
 Synthetic streams isolate byte-level invariants, truncation and invalid ordering. The [interoperability workflow](../.github/workflows/fop-interoperability.yml) generates AFP and reference material with independent tools. Some tests modify a generated stream to exercise controls the producer did not emit. Other tests rely on installed fonts and constructed resource envelopes. These cases are identified separately from independent output in the [corpus record](external-afp-corpus.md).
 
+The [Rafptor comparison](rafptor-comparison.md) uses published audit counts
+and byte-verified upstream inputs. The offline checker reads caller-supplied
+files. The [Docling adapter](../tools/docling/README.md) uses the separately
+installed docling-core package. Its synthetic tests generate their own inputs.
+
 Neither fixture agreement nor a green CI run establishes general conformance, pixel equality on arbitrary printers or compatibility with every resource library.
 
 ## Rights and contributions
@@ -34,12 +41,13 @@ Advanced color glyphs also use the system [Cairo](https://www.cairographics.org/
 
 ## Browser distribution
 
-The source license stays MIT. The proposed npm tarball includes generated JavaScript with runtime code under additional licenses. Retain the MIT license, [NOTICE](../tools/teavm/npm/NOTICE), [Apache 2.0](../tools/teavm/npm/licenses/Apache-2.0.txt) [Unicode-3.0](../tools/teavm/npm/licenses/Unicode.txt) and [BSD 3-Clause](../tools/teavm/npm/licenses/ANTLR.txt) when redistributing it. The archive also contains licenses/FreeType.txt with FreeType and WASI runtime notices.
+The source license stays MIT. The npm tarball includes generated JavaScript with runtime code under additional licenses. Retain the MIT license, [NOTICE](../tools/teavm/npm/NOTICE), [Apache 2.0](../tools/teavm/npm/licenses/Apache-2.0.txt), [Unicode-3.0](../tools/teavm/npm/licenses/Unicode.txt) and [BSD 3-Clause](../tools/teavm/npm/licenses/ANTLR.txt) when redistributing it. The archive also contains licenses/FreeType.txt with FreeType and WASI runtime notices.
 
 - [TeaVM 0.14.1](https://github.com/konsoletyper/teavm/tree/0.14.1) supplies the runtime and class library. The package reproduces its [upstream notice](https://github.com/konsoletyper/teavm/blob/0.14.1/NOTICE).
 - [ANTLR 4.13.2](https://github.com/antlr/antlr4/blob/4.13.2/LICENSE.txt) supplies the parser runtime. Its license includes the copyright, redistribution conditions and disclaimer.
 - The direction module derives first-strong ranges from Python unicodedata and records the Unicode version in the generated file. The distribution includes the [Unicode license](https://www.unicode.org/license.txt). The decoder uses the browser JPEG implementation. Pillow and FontTools generate local test inputs only.
 - Portions of this software are copyright © 2025 The FreeType Project (www.freetype.org). All rights reserved. [The build](../tools/teavm/fonts.sh) verifies the FreeType 2.14.1 source archive by SHA-256 and uses the FreeType License option. It selects a subset of drivers, disables compressed containers and converts validator failures to WebAssembly traps. Zig 0.14.1 supplies the WASI runtime. The worker denies filesystem imports. Font binaries for tests come from system packages or are generated at test time.
+- The [current ICC build](../tools/teavm/icc.sh) compiles the MIT-licensed Little CMS 2.20 core into `icc.wasm` and generates `licenses/LittleCMS.txt`. These files are present in source builds after version 0.1.0-alpha.2. Inspect the notice shipped with the exact archive you distribute.
 - The package contains no input documents, font binaries, specifications, JVM JARs, native libraries or test fixtures. The system browser supplies text shaping. Font data stays local to the open document and is never added to the package.
 
 Review the resolved dependencies and notices again on upgrades. The source copyright notice identifies the project rights claim. It cannot establish authorship, rights assignments or copyright protection for every AI-assisted contribution.

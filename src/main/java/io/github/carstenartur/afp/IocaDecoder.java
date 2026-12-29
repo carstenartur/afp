@@ -85,6 +85,7 @@ class IocaDecoder implements IocaParameterReader.Listener {
                 codecs.require(encoding);
             }
             case 0xfe92 -> {
+                if (body.length==0) throw new IOException("Empty IOCA image data parameter");
                 if(state!=State.CONTENT || size==null || encoding==null) throw new IOException("Missing image descriptors");
                 if((encoding.compression()==0x80 || encoding.compression()==0x81 || encoding.compression()==0x82) && ideSize!=1) throw new IOException("Unsupported raw IDE size");
                 if(encoding.compression()==0x83 && (!ideSeen || (ideSize!=8 && ideSize!=24)))

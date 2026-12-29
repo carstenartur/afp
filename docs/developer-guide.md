@@ -1,86 +1,182 @@
 # Developer guide
 
-[Home](../README.md) · [User guide](user-guide.md) · [Contributing](../CONTRIBUTING.md)
+[Project home](../README.md) · [Documentation](README.md) · [User guide](user-guide.md) · [Contributing](../CONTRIBUTING.md)
+
+Start with a standalone build. Use the same synthetic input to check
+the decoded fields, resolved page and final output. That separation
+helps distinguish a parser error from a rendering difference.
+
+| Task | Start here |
+| --- | --- |
+| Check a checkout and its examples | [Reproduce the build](#reproduce-the-build) |
+| Track down a defect | [Find the right layer](#find-the-right-layer) and [run a focused test](#iterate-on-a-regression) |
+| Work on fonts or glyphs | [Exercise native shaping](#exercise-native-shaping) |
+| Use both interpreters in one application | [Build with JavaPostScript](#build-with-javapostscript) |
+| Choose evidence for a change | [Verification matrix](#verification-matrix) |
 
 ## Reproduce the build
 
-Use JDK 25 including java.desktop and Maven 3.9+. Verify JAVA_HOME with `mvn -version`. On Ubuntu, install the same test fonts as Java CI to exercise the PFB and collection cases.
+Use JDK 25 including `java.desktop` and Maven 3.9 or later. Run these
+commands in a POSIX shell at the repository root. Check that Maven and
+the shell select the same JDK.
 
 ```sh
-sudo apt-get update
-sudo apt-get install -y fonts-urw-base35 fonts-noto-cjk fonts-dejavu-core
+java -version
+mvn -version
 mvn -B clean verify
 ```
 
-Maven generates the ANTLR parser from [ModcaParser.g4](../src/main/antlr4/io/github/carstenartur/afp/internal/ModcaParser.g4). Never edit generated classes. Compiler warnings fail the build. Check `target/surefire-reports` for assumptions, skipped tests and failures. Missing optional fixtures can reduce local coverage.
+Maven generates the parser from [ModcaParser.g4](../src/main/antlr4/io/github/carstenartur/afp/internal/ModcaParser.g4).
+Make grammar changes in that file. The [build](../pom.xml) enables
+`-Xlint:all` and `-Werror`. Review `target/surefire-reports` for failures
+and skips. Optional font fixtures and native libraries affect coverage.
+To use the full Java CI fixture set, follow [the native setup](#exercise-native-shaping).
 
-## Build with JavaPostScript
+### Check examples and documentation
 
-The default build includes the core sources. For a combined application,
-use the [integration reactor](../document-core/README.md#building-the-consumers)
-with sibling checkouts of AFP at `dev/streaming-baseline` and JavaPostScript
-at `dev/document-core-217`. Set `-Ddocument.core.jar` so both consumers
-use one artifact. Avoid mixing a standalone AFP JAR and a separate core
-JAR on the same classpath. Source and binary builds should use separate
-clean output directories.
+Use Python 3 to check local links in root and top-level `docs/` Markdown
+files and extract the [user guide](user-guide.md) Java examples. Compile
+the snippets and run the [quick start](../examples/RenderAfp.java).
+
+```sh
+mvn -B compile org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath \
+    -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+python3 tools/check-docs.py
+AFP_CP="target/classes:$(cat target/classpath.txt)"
+javac -cp "$AFP_CP" target/doc-examples/*.java
+java -cp "$AFP_CP" examples/RenderAfp.java
+```
+
+Expect `Pages rendered = 1` and **Hello, AFP!** in the new
+`page-1.svg`. The [PDF example](pdf.md#try-afp-to-pdf) checks the
+serialized file independently with Poppler.
 
 ## Find the right layer
 
 | Change | Entry point | Regression check |
 | --- | --- | --- |
-| Field length or stream framing | StructuredField | Short reads, truncated headers, unknown body round trip |
-| Legal field order | AfpParser and ModcaParser.g4 | One positive sequence and one minimal invalid permutation |
-| Object scope or page lifecycle | AfpPageReader and PageEnvironment | No state leaks into the next page or read |
-| Text controls | TextObjectReader, PtxStream and PtocaReader | Every split point, invalid lengths and incomplete EPT |
-| Glyph selection and placement | UnicodeFace, VerticalSubstitution and PtocaTextInterpreter | Glyph IDs, advances, direction, position and both renderers |
-| Output | PageModel, SvgRenderer and Java2DRenderer | Compare the same resolved page and preserve clip transforms |
+| Framing | `StructuredField` | Short reads, truncated headers and unknown fields that round-trip exactly |
+| Field order | `AfpParser`, `ModcaParser.g4` | One valid sequence and one minimal invalid permutation |
+| Object scope | `AfpPageReader`, `PageInterpreter`, `FormResources` | No state leaks into the next page or read. Validate wrapper and object names separately. |
+| Text controls | `TextObjectReader`, `PtxStream`, `PtocaReader` | Every split point, invalid lengths and incomplete controls at end of text |
+| Fonts and glyphs | `PageFontResources`, `CodedFontMapping`, `PtocaTextInterpreter` | Code page, glyph IDs, advances, direction and placement |
+| Images | `ImageObjectReader`, `ObjectEnvironment`, `StandaloneImage` | Dimensions, position, exact pixels and strict rejection of malformed inputs |
+| Rendering | `PageModel`, `SvgRenderer`, `Java2DRenderer` | Same page and transforms across backends, including clips |
+| Export | `DocumentJob`, `PdfDocument` | Resource limits, incomplete output and a second reader's interpretation |
 
-Read the [architecture](architecture.md) and [font reference](foca-resource-architecture.md) before extending a profile. Tests in [the Java test tree](../src/test/java/io/github/carstenartur/afp) use package access for low-level fixtures.
+See the [architecture](architecture.md), [font reference](foca-resource-architecture.md)
+and [portable document jobs](document-jobs.md). The [Java tests](../src/test/java/io/github/carstenartur/afp)
+use package access for low-level fixtures.
 
 ## Iterate on a regression
 
+1. Record the specification edition, field ID, failing offset and expected behavior. Reduce the input to synthetic fields.
+2. Assert decoded values separately from the rendered result. A plausible page can conceal an incorrect text cursor.
+3. Exercise invalid input. Check that a broken chain publishes no partial glyphs and that earlier valid pages are handled as documented.
+4. Run the relevant focused tests below, then the standalone build. Record the revision, environment and input provenance.
+
+### Resource and text tests
+
 ```sh
+mvn -B -Dtest=LegacyFormMapTest,ResourceLibraryTest,StandaloneImageTest,ObjectEnvironmentTest test
 mvn -B -Dtest=UnicodeFontTest,FocaRasterFontTest,PtocaOrientationTest test
-mvn -B -Dtest=PageStreamingLoadTest -Dafp.load.pages=10000 -Dafp.load.text=true -Dafp.load.image=true '-DargLine=-Xmx128m -Djava.awt.headless=true' test
 ```
 
-1. Record specification edition, field ID, failing offset and expected behavior. Strip data down to synthetic fields. Never upload a production print job.
-2. Assert the decoded values separately from the rendered result. A visually plausible page can have an incorrect cursor.
-3. Add a negative case. Verify that a broken chain publishes no partial glyphs and that earlier valid pages are handled as documented.
-4. Run the focused suite, full verification and relevant workflows. Record environment, commit and input provenance.
+### Streaming under a memory limit
 
-For a trusted local file, run the opt-in probe with an absolute path. Its diagnostics can reveal identifiers. Keep logs private.
+The following local run uses 10,000 pages with text and images. For
+comparisons, hold the heap, inputs, warmup and repetitions constant.
+
+```sh
+mvn -B -Dtest=PageStreamingLoadTest -Dafp.load.pages=10000 \
+    -Dafp.load.text=true -Dafp.load.image=true \
+    '-DargLine=-Xmx128m -Djava.awt.headless=true' test
+```
+
+### External data
+
+Use an authorized local copy outside the checkout. The probe can expose
+identifiers in diagnostics. Keep logs private.
 
 ```sh
 mvn -B -Dtest=ExternalAfpProbeTest -Dafp.external.file=/absolute/path/to/sample.afp test
 ```
 
-## Verification matrix
-
-- [Java CI](../.github/workflows/ci.yml) runs Maven verification, including the class-file architecture test, and exercises the documented sample.
-- [FOP interoperability](../.github/workflows/fop-interoperability.yml) generates input independently, checks fonts, positions, paths and images and compares selected output with PDF-derived reference geometry. Tests using substitute fonts are diagnostic.
-- [Streaming load](../.github/workflows/streaming-load.yml) varies page counts and content with a 128 MiB heap.
-- [Rendering load](../.github/workflows/rendering-load.yml) runs multiple backends on the same runner. Preserve warmups, repetitions, order and resource limits for comparisons.
-
-Path filters select the applicable workflows. A green run demonstrates behavior on the covered fixtures. It does not certify complete AFP support. Consult [provenance](provenance.md) before adding a sample.
-
-## Before opening a pull request
-
-Run `git diff --check`, inspect staged files and update behavior, limits and examples together. The public API should explain ownership of streams, mutability, units and failure behavior. Keep the underlying representation independent of renderers. For release preparation see [publication](publication.md).
+For the [Rafptor comparison](rafptor-comparison.md#reproduce-locally),
+the offline checker accepts caller-supplied files. It verifies SHA-256,
+field counts, source page counts, byte preservation and expected
+rejections. An image or resource may contain no source pages.
+Follow the [external data policy](external-afp-corpus.md#fixture-admission-policy)
+before adding inputs. Never upload production print jobs or licensed fonts.
 
 ## Exercise native shaping
 
-Use HarfBuzz 7+ and Python FontTools. On Ubuntu 24.04 install `libharfbuzz0b`, `libcairo2`, `librsvg2-2`, `fonts-noto-color-emoji` `python3-fonttools` and `python3-pil` in addition to the test fonts. Generate the fixture after cleaning and before running the native suite.
+Use HarfBuzz 7 or later. The Ubuntu setup below follows
+[Java CI](../.github/workflows/ci.yml) and installs the Type 1, CJK,
+TrueType and color emoji test fonts as well as native libraries and
+the Python tools used to generate fixtures.
 
 ```sh
+sudo apt-get update
+sudo apt-get install -y fonts-urw-base35 fonts-noto-cjk fonts-dejavu-core \
+    fonts-noto-color-emoji libharfbuzz0b libcairo2 librsvg2-2 \
+    python3-fonttools python3-pil
+mvn -B clean
 /usr/bin/python3 tools/make-test-font.py
 mvn -B -Dafp.test.harfBuzz=true -Dtest=UnicodeFontTest,ColorGlyphTest test
 ```
 
-Java CI sets the property and requires the native fixtures. The FOP job compares AFP with an embedded font and one UCT payload against an equivalent external mapping and two PTX fields. The test injects the UCT controls. The FOP generator supplies the document envelope and embedded sfnt.
+The [fixture generator](../tools/make-test-font.py) writes original
+font files under `target/`. Cleaning again removes them. To run the
+entire native suite while keeping the fixtures, use
+`mvn -B -Dafp.test.harfBuzz=true verify`. Keep generated binaries out of Git.
 
-When changing HarfBuzzLayout, check ABI widths, ownership of every pointer, glyph IDs, font collection indices, baseline signs and total advances. Run the ordinary Java configuration without JNA as well. See the [native layout contract](foca-resource-architecture.md#harfbuzz-uct-engine).
+- `UnicodeFontTest` checks advances, glyph geometry and placement at
+  variable font instances. Compare UCT, TRN and explicit GLC behavior.
+- `ColorGlyphTest` covers gradients, clipped composition, compressed
+  SVG, bitmap placement and unsafe inputs. Compare intermediate pixels
+  before inspecting an embedded PNG or a Java2D surface.
+- For changes to `HarfBuzzLayout`, check ABI widths, pointer lifetimes,
+  glyph IDs, collection indices, baseline signs and total advances.
+  Exercise the [default Java reader](user-guide.md#fonts-and-text) as
+  well. See the [native layout contract](foca-resource-architecture.md#harfbuzz-uct-engine).
 
-The [fixture generator](../tools/make-test-font.py) builds two original width masters, solid color layers and two palettes. Its output stays under target. The tests verify intermediate and endpoint advances, glyph geometry, opacity, layer order, SVG colors and composited Java2D pixels. They also compare UCT, TRN and explicit GLC placement. Never commit generated font binaries.
+## Build with JavaPostScript
 
-ColorGlyphTest checks three gradient types, a clipped multiply composition, shared compressed SVG glyphs, PNG strike bearings and rotation, raster budgets and unsafe SVG rejection. The generated files stay in target. A system Noto Color Emoji font provides an independent CBDT case. For a renderer regression, compare the intermediate Image pixels first, then the embedded PNG or Java2D output.
+The default build includes the rendering core. A combined application
+needs one shared copy. Use sibling AFP and JavaPostScript checkouts
+with matching core sources. From the AFP root, compare the copies before
+building the [integration reactor](../integration/pom.xml) on JDK 25.
+
+```sh
+python3 integration/check-core.py ../JavaPostScript
+mvn -B -f integration/pom.xml -Ddocument.core.jar \
+    -Dpostscript.dir=../../JavaPostScript clean verify
+```
+
+The Python path is relative to the checkout. The Maven module path is
+relative to `integration/pom.xml`. If the source comparison reports
+differences, select compatible revisions before combining the JARs.
+The reactor builds Document Core once and supplies it to both consumers.
+For separate thin builds see [Building the consumers](../document-core/README.md#building-the-consumers).
+
+## Verification matrix
+
+Workflow filters determine which jobs run for a change. Use the matrix
+to interpret an existing result and identify gaps in coverage.
+
+| Check | Evidence | Important boundary |
+| --- | --- | --- |
+| [Java CI](../.github/workflows/ci.yml) | Maven verification, architecture checks, native fixtures and compiled guide examples | Tests the local Java library |
+| [FOP interoperability](../.github/workflows/fop-interoperability.yml) | Independently generated AFP and reference PDF geometry, text, paths and images | Substitute font runs are diagnostic |
+| [Browser preview](../.github/workflows/browser.yml) | Packed npm consumer, Chromium, Firefox, WebKit and Safari | Distinguish Playwright WebKit from Safari on macOS |
+| [ICC regression](../.github/workflows/icc-regression.yml) | [Two external CMYK profiles compared with JVM results](browser-rendering.md#manual-icc-regression-on-macos) | Manual Linux and macOS workflow. Digital sRGB differences do not measure printed color. |
+| [Streaming load](../.github/workflows/streaming-load.yml) and [rendering load](../.github/workflows/rendering-load.yml) | Throughput, heap behavior and backend comparisons | Compare matched inputs, runner, execution order and limits |
+| [Docling adapter](../tools/docling/README.md) | Local Python tests of text, bounds, images and malformed input | Estimated boxes and display order only |
+
+## Before opening a pull request
+
+- Run `git diff --check` and inspect the staged files, including generated artifacts.
+- Update the compatibility table, examples and limits together. Explain stream ownership, units and failure behavior for public APIs.
+- Report the focused tests, JDK, operating system, inputs and any skipped checks. Keep implementation changes independent of renderer-specific assumptions.
+- Verify [provenance](provenance.md) and [contribution requirements](../CONTRIBUTING.md). Include only material you can license under MIT.

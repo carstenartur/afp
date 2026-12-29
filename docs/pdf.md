@@ -1,30 +1,72 @@
 # Native PDF and PDF/A-2b export
 
-This branch adds experimental PDF 1.7 output directly from resolved pages.
-The JVM and the TeaVM worker use the same Java code. No print dialog,
-external renderer or SVG conversion is needed. The feature requires a
-source build until a release includes it.
+[Documentation](README.md) · [Java guide](user-guide.md) · [Browser viewer](browser-rendering.md) · [Document jobs](document-jobs.md)
 
-[Portable document jobs](document-jobs.md) connect both interpreters to PDF and banded raster output with shared limits.
+The JVM and the TeaVM worker use the same PDF 1.7 writer. Both render
+resolved AFP pages directly. The [second alpha](releases/0.1.0-alpha.2.md)
+includes PDF output. Use the current source for the sample generator,
+the Poppler smoke test and named-font arguments below.
+
+| Goal | Start here |
+| --- | --- |
+| Verify the toolchain with a generated input | [Try AFP to PDF](#try-afp-to-pdf) |
+| Convert your own job or create PDF/A-2b | [Export on the JVM](#export-on-the-jvm) |
+| Save a local document from the viewer | [Export in the browser](#export-in-the-browser) |
+| Understand fidelity and limits | [Rendering decisions](#reuse-decisions) · [Recorded validation](#local-evidence-26-december-2026) |
+
+## Try AFP to PDF
+
+The [standalone Java example](../tools/AfpPdf.java) reads a local AFP
+stream and writes a PDF page by page. It uses this project's reader and
+writer. No separate AFP library or print service is required.
+
+Use JDK 25, Maven 3.9+ and a POSIX shell in the repository root. Set
+`TTF` to a trusted static TrueType font with Latin glyphs that you have
+permission to embed in full. The PDF will include the font when used.
+The [smoke test](../examples/check-afp-pdf.sh) also needs Poppler's
+`pdfinfo` and `pdftotext` commands.
+
+```sh
+mvn -B compile org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath \
+    -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+TTF=/path/to/your/embeddable.ttf
+sh examples/check-afp-pdf.sh "$TTF"
+```
+
+The check generates a [synthetic IBM500 document](../examples/RenderAfp.java)
+from the project's MIT-licensed example, converts it and independently
+checks for exactly one page containing the searchable text **Hello, AFP!**
+A successful run prints `PASS` and the PDF path. Open it to inspect the
+layout. Each run keeps its own directory under `target/`. No AFP file or
+font is downloaded by the example. This check covers ordinary PDF only.
 
 ## Export on the JVM
 
-After building the project, set AFP_CP to the compiled classes and the
-runtime dependencies as described in the [corpus guide](external-afp-corpus.md).
-Use a static TrueType font that you have permission to embed in full.
+After the build above, use your own trusted, self-contained AFP file.
+Only the optional PDF/A-2b validation command needs veraPDF.
 
 ```sh
+AFP_CP="target/classes:$(cat target/classpath.txt)"
 java -cp "$AFP_CP" tools/AfpPdf.java input.afp output.pdf "$TTF"
 java -cp "$AFP_CP" tools/AfpPdf.java input.afp archive.pdf "$TTF" 2b
 verapdf --format text -f 2b archive.pdf
 ```
 
+For a print stream that references external coded fonts, append one
+`--font NAME=CHARSET` per missing font, for example `--font MYFONT=Big5`.
+Use the mapping from the job's font library. Each supplied name selects a
+Java decoder with approximate 10 pt metrics. All text still uses the one
+embeddable TrueType file, which must cover the decoded characters.
+The [Docling adapter](../tools/docling/README.md) accepts the same mappings.
+
 This example uses IBM500 with a 10 pt monospaced fallback, 0.4 pt GOCA
 normal width for FOP, an eight-million segment budget and a 512 MiB PDF
 limit. It stages output in the destination directory and refuses to replace
 an existing file. Applications should choose the correct reader options for
-their print job. With a configured reader, input, output and optional
-font bytes, the Java API needs three calls.
+their print job. For jobs with external resources, replace
+`AfpResourceLibrary.EMPTY` in the example with a [resource library](user-guide.md#supply-an-afp-resource-library)
+and check the font mappings and code page. With a configured reader,
+input, output and optional font bytes, the Java API needs three calls.
 
 ```java
 var pdf = new io.github.carstenartur.document.pdf.PdfDocument(output, fontBytes);
@@ -68,9 +110,9 @@ validator and visual review remain essential.
 
 ## Reuse decisions
 
-Build the [shared library](../document-core/README.md) with the matching
-[JavaPostScript branch](https://github.com/carstenartur/JavaPostScript/tree/dev/shared-jobs).
-The integration example below expects the PostScriptPage class from this branch.
+For the optional PostScript comparison, use [matching core sources](../document-core/README.md#building-the-consumers).
+The [integration example](../tools/PostScriptPage.java) uses the PostScriptPage bridge.
+The AFP examples do not require JavaPostScript.
 
 | Component | Decision and evidence |
 |---|---|
@@ -101,9 +143,12 @@ A valid PDF/A-2b result alone cannot establish AFP fidelity or accessibility.
 
 ## Reproduction
 
-Use the [pinned xAFP corpus](external-afp-corpus.md), the packaged viewer,
-Python with Playwright, NumPy and PyMuPDF, a Chromium executable in CHROME_BIN
-and veraPDF CLI. Set ICC to the verified display profile and PS_CP to
+These commands describe the historical measurement below. Use only inputs
+you are permitted to test and keep the output private. Set `corpus` to
+the directory containing the [external inputs](external-afp-corpus.md).
+The tools also require the packaged viewer, Python with Playwright, NumPy and
+PyMuPDF, a Chromium executable in `CHROME_BIN` and veraPDF CLI.
+Set `ICC` to the verified display profile and `PS_CP` to
 JavaPostScript's compiled classes. Create fresh output directories.
 
 ```sh

@@ -1,18 +1,52 @@
 # AFP documentation
 
-| I want to… | Read |
-| --- | --- |
-| Render my first file or count pages | [User guide](user-guide.md) |
-| Understand supported font resources and text controls | [Font and text reference](foca-resource-architecture.md) |
-| Evaluate TeaVM and npm for a local viewer | [Browser rendering experiment](browser-rendering.md) |
-| Build, debug or extend the parser | [Developer guide](developer-guide.md) |
-| Follow data from bytes to the page model | [Architecture](architecture.md) and [rendering contracts](rendering.md) |
-| Assess interoperability evidence and its limits | [Provenance](provenance.md) and [test corpus](external-afp-corpus.md) |
-| Export PDF or PDF/A-2b | [PDF guide](pdf.md) |
-| Render 600 dpi strips and check memory | [Browser API](browser-rendering.md#raster-output) and [measurements](raster-600.md) |
-| Build both interpreters with one library | [Document Core](../document-core/README.md) |
-| Interpret historical measurements | [Streaming](streaming-performance.md) and [rendering](rendering-performance.md) |
-| Review earlier design proposals | [Architecture review](architecture-review.md) |
-| Prepare the repository for publication | [Maintainer checklist](publication.md) |
+[Project home](../README.md) · [Deutsch](../README.de.md) · [Live gallery](https://carstenartur.github.io/afp/) · [Release notes](releases/0.1.0-alpha.2.md)
 
-Use the documentation at the same commit as the library. Experiment notes record results and open questions at the cited revisions. See [current capabilities](user-guide.md#compatibility) for the supported subset.
+Start with the input you have and the result you need. The guides describe
+the source in this checkout. For a released package, use the documentation
+at the corresponding Git tag.
+
+## Open or convert a document
+
+| I want to… | First step | What to check |
+| --- | --- | --- |
+| Open an AFP file without installing Java | [Try the gallery](browser-rendering.md#afp-gallery) | Use the [advanced viewer](https://carstenartur.github.io/afp/viewer.html) for external resources and colour profiles. |
+| Write one SVG per page | [Run the Java sample](user-guide.md#run-the-sample) | A new output directory should contain `page-1.svg`. |
+| Count pages without painting them | [Listen for page events](user-guide.md#count-pages-without-rendering) | A resource file can legitimately have no pages. |
+| Generate a searchable PDF | [Run the PDF example](pdf.md#try-afp-to-pdf) | The example verifies one page and its text with Poppler. Glyph outlines have no searchable text. |
+| Produce PDF/A-2b | [Supply fonts and a verified sRGB profile](pdf.md#export-on-the-jvm) | Validate the file with veraPDF and compare the appearance separately. |
+| Extract text and picture locations | [Import a local file into Docling](../tools/docling/README.md) | Text bounds are approximate. No OCR or table inference runs. |
+| Decode a standalone image | [Read an image object](user-guide.md#standalone-images) | The API expects a single image, including its begin and end fields. |
+
+## Diagnose a result
+
+- **An input stops partway through.** Check [processing limits](user-guide.md#limits-and-memory), [troubleshooting](user-guide.md#troubleshooting) and the [supported subset](user-guide.md#compatibility). Discard incomplete output.
+- **A font is missing or text looks wrong.** Identify the [font type and code page](foca-resource-architecture.md), then supply the [resource library](user-guide.md#supply-an-afp-resource-library) or check [mixed EBCDIC text](browser-rendering.md#mixed-foca-text).
+- **Graphics look different.** Check [GOCA support](user-guide.md#graphics-coverage), [CMYK input profiles](user-guide.md#cmyk-image-profiles) and [browser colour comparisons](browser-rendering.md#cmyk-conversion-and-jvm-comparison).
+- **Memory use grows on a large job.** Review [page indexing and shared photos](browser-rendering.md#long-documents-and-shared-photos), [banded raster output](browser-rendering.md#raster-output) and [memory accounting](document-jobs.md#memory-accounting).
+
+## Build and integrate
+
+| Area | Guides |
+| --- | --- |
+| Java library | [Add a Maven dependency](user-guide.md#embed-the-library) · [Build and debug](developer-guide.md) |
+| JavaScript and WebAssembly | [npm module](../tools/teavm/npm/README.md) · [Build the viewer](browser-rendering.md#build-the-viewer) · [Print compatibility](browser-rendering.md#print-compatibility) |
+| Internals | [Architecture](architecture.md) · [Rendering contracts](rendering.md) · [Document jobs](document-jobs.md) |
+| Multiple input formats | [Shared core with JavaPostScript](../document-core/README.md#building-the-consumers) · [PDF input, PCL text and XSL-FO](document-jobs.md#additional-channels) |
+| Project maintenance | [Contributing](../CONTRIBUTING.md) · [Security](../SECURITY.md) · [Release and distribution](publication.md) · [Citation](../CITATION.cff) |
+
+## Evidence and scope
+
+The results apply to the named inputs, revisions and environments. A preserved
+record, a decoded image and a correctly rendered page are different checks.
+
+| Question | Evidence |
+| --- | --- |
+| How was this software developed? | [Implementation provenance, AI assistance and licenses](provenance.md) |
+| Which external files were checked? | [Rafptor comparison](rafptor-comparison.md) · [Fixture admission rules and interoperability results](external-afp-corpus.md) |
+| How closely do browser colours match the JVM? | [Twelve comparisons on macOS](browser-rendering.md#manual-icc-regression-on-macos) |
+| What did the performance tests measure? | [600 dpi raster export](raster-600.md) · [Streaming](streaming-performance.md) · [Rendering](rendering-performance.md) |
+
+### Historical records
+
+[Architecture review](architecture-review.md) · [Pre-publication review](publication-review.md) · [First alpha](releases/0.1.0-alpha.1.md) · [Second alpha](releases/0.1.0-alpha.2.md)

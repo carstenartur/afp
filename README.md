@@ -1,77 +1,72 @@
 # AFP for Java
 
-Working branch · [PDF input, PCL text, logical content and XSL-FO](docs/document-jobs.md#additional-channels) are available in the integration build.
-
 [![Java CI](https://github.com/carstenartur/afp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/carstenartur/afp/actions/workflows/ci.yml)
-[![FOP interoperability](https://github.com/carstenartur/afp/actions/workflows/fop-interoperability.yml/badge.svg?event=pull_request)](https://github.com/carstenartur/afp/actions/workflows/fop-interoperability.yml)
-[![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Browser preview](https://github.com/carstenartur/afp/actions/workflows/browser.yml/badge.svg?branch=main)](https://github.com/carstenartur/afp/actions/workflows/browser.yml)
+[![Apache FOP](https://github.com/carstenartur/afp/actions/workflows/fop-interoperability.yml/badge.svg?event=pull_request)](https://github.com/carstenartur/afp/actions/workflows/fop-interoperability.yml)
+[![npm](https://img.shields.io/npm/v/%40carstenhammer%2Fafp?logo=npm&label=npm)](https://www.npmjs.com/package/@carstenhammer/afp)
+[![MIT](https://img.shields.io/badge/license-MIT-147369.svg)](LICENSE)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25653171.svg)](https://doi.org/10.5281/zenodo.25653171)
 
-Read Advanced Function Presentation print streams in Java, inspect their structure and render supported pages to [PDF or PDF/A-2b](docs/pdf.md), SVG or Java2D. Each page is delivered as it becomes available. A caller can inspect the first page without retaining the rest of the job.
+Read **Advanced Function Presentation (AFP)** print streams in Java, inspect individual records, or render pages to SVG, Java2D and PDF. The Java reader delivers each page as it is ready. The browser viewer lets you jump to a page without installing Java.
 
-**Status** · Experimental Java 25 library · Maven 3.9+ · Build from source.
-The supported subset covers text, images, fonts, overlays, page segments and GOCA paths. Callers can supply [external AFP resources](docs/user-guide.md#supply-an-afp-resource-library). Validate output against an independent reference before using it for print or archival decisions. [Check compatibility](docs/user-guide.md#compatibility) before processing a new document family.
+**[Open the gallery](https://carstenartur.github.io/afp/)** · [Quick start](#render-your-first-page) · [Documentation](docs/README.md) · [Release notes](docs/releases/0.1.0-alpha.2.md) · [Deutsch](README.de.md)
 
-[User guide](docs/user-guide.md) · [Developer guide](docs/developer-guide.md) · [Design and evidence](docs/README.md) · [Security](SECURITY.md) · [Deutsch](README.de.md)
+| Train ticket · 2 pages | Museum programme · 1 page | Weather log · 1,000 pages |
+| :--- | :--- | :--- |
+| [![Rolling green hills](https://carstenartur.github.io/afp/samples/reise.png)](https://carstenartur.github.io/afp/samples/reise.afp) | [![City skyline at dusk](https://carstenartur.github.io/afp/samples/stadt.png)](https://carstenartur.github.io/afp/samples/stadt.afp) | [![Sunset over the sea](https://carstenartur.github.io/afp/samples/meer.png)](https://carstenartur.github.io/afp/samples/meer.afp) |
+| Compare both journeys | Inspect image and text placement | Jump directly to page 1,000 |
 
-**[Open the live AFP gallery](https://carstenartur.github.io/afp/)** · [Try the AFP gallery with three samples or your own file](docs/browser-rendering.md#afp-gallery)
+Open the [gallery](https://carstenartur.github.io/afp/) to try the three generated jobs, or select a thumbnail to download the corresponding AFP file. The [viewer with resource settings](https://carstenartur.github.io/afp/viewer.html) accepts your own document, external resources and a CMYK profile. Files are processed in the browser.
 
-[npm @carstenhammer/afp](https://www.npmjs.com/package/@carstenhammer/afp) · [Zenodo · All versions](https://doi.org/10.5281/zenodo.25653171)
+> **Experimental support.** Check [compatibility](docs/user-guide.md#compatibility) before processing a new document family. Fonts, code pages and external resources can change the result. For print and archival work, compare a representative job with a trusted reference.
 
-Get [0.1.0-alpha.2 on GitHub](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.2) or run `npm install @carstenhammer/afp@0.1.0-alpha.2`. See the [release notes](docs/releases/0.1.0-alpha.2.md) for the differences from the development build.
+## Choose a starting point
 
-[Portable document jobs](docs/document-jobs.md) connect both interpreters to PDF, standalone SVG pages and banded raster output with shared limits.
-
-## Development build
-
-This branch includes [document-core](document-core/README.md), a Java 21
-library shared with [JavaPostScript](https://github.com/carstenartur/JavaPostScript/tree/dev/channel-adapters).
-AFP still builds on JDK 25. The browser worker can run JavaScript or
-WebAssembly GC. Use [raster bands](docs/browser-rendering.md#raster-output)
-for high-resolution pages. The [600 dpi measurements](docs/raster-600.md)
-cover memory, throughput and pixel comparisons on specific inputs.
-
-The gallery and npm links above may point to earlier builds. The commands
-below select the source branch described here.
-
-### Standalone or combined Java build
-
-For AFP alone run `mvn -B clean verify` with Java 25. The default artifact
-contains the common rendering classes. To use both interpreters on the
-same classpath, follow the [joint reactor instructions](document-core/README.md#building-the-consumers).
-This builds two thin JARs and one shared core without a registry download.
-The [PostScript comparison](https://github.com/carstenartur/JavaPostScript/pull/217)
-covers PS and EPS. Use the [AFP results](docs/raster-600.md) for AFP inputs.
+| Task | Start here |
+| --- | --- |
+| Inspect or preserve raw fields | [StructuredField](src/main/java/io/github/carstenartur/afp/StructuredField.java) reads and writes identifiers, flags and bodies, including unknown fields. |
+| Count pages or validate nesting | [AfpParser](src/main/java/io/github/carstenartur/afp/AfpParser.java) sends events to a listener without rendering. |
+| Render pages or inspect text and graphics | [AfpPageReader](src/main/java/io/github/carstenartur/afp/AfpPageReader.java) resolves page geometry, text, paths and images. [Supply resources](docs/user-guide.md#supply-an-afp-resource-library) for jobs that refer to external objects. |
+| Convert a job to PDF | [Run the PDF example](docs/pdf.md#try-afp-to-pdf) and check a searchable page with Poppler. See the [PDF/A-2b requirements](docs/pdf.md#export-on-the-jvm) for archival output. |
+| Extract text and picture regions | [Import into Docling](tools/docling/README.md) with the optional local Python adapter. Text boxes are estimates. |
+| Embed a viewer or print large pages | [Browser API](docs/browser-rendering.md) for JavaScript and WebAssembly GC, including [raster bands](docs/browser-rendering.md#raster-output). |
 
 ## Render your first page
 
-Run the following in a POSIX shell with JDK 25 and Maven on PATH.
+Use Git, JDK 25 and Maven 3.9 or newer. The [example](examples/RenderAfp.java) generates its own input. On Linux or macOS run the following in a shell. [Windows instructions](docs/user-guide.md#run-the-sample) are in the user guide.
 
 ```sh
-git clone --branch dev/channel-adapters https://github.com/carstenartur/afp.git
+git clone https://github.com/carstenartur/afp.git
 cd afp
-mvn -B verify org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+mvn -B compile org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath \
+    -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
 java -cp "target/classes:$(cat target/classpath.txt)" examples/RenderAfp.java
 ```
 
-Open `page-1.svg` in the printed directory. The [example](examples/RenderAfp.java) creates a synthetic one-page document with **Hello, AFP!** at (36, 72) points. Pass a file path as the last argument to try a self-contained AFP stream. The example creates a fresh directory on every run. See the [Windows commands and troubleshooting](docs/user-guide.md).
+The program prints a new directory and `Pages rendered = 1`. Open **`page-1.svg`** there to see “Hello, AFP!” at 36 points from the left and a baseline 72 points from the top.
 
-## Choose a workflow
+For a self-contained print stream, append its path to the Java command. The reader reports missing fonts and unsupported objects. A later page can fail after earlier SVGs have been written. [Troubleshooting](docs/user-guide.md#troubleshooting) covers common causes.
 
-| Goal | Start with | What you get |
-| --- | --- | --- |
-| Inspect fields or preserve unknown field bodies | [StructuredField](src/main/java/io/github/carstenartur/afp/StructuredField.java) | Raw identifiers, flags and bytes |
-| Check nesting and count pages | [AfpParser](src/main/java/io/github/carstenartur/afp/AfpParser.java) | Synchronous structural events |
-| Render pages or inspect resolved marks | [AfpPageReader](src/main/java/io/github/carstenartur/afp/AfpPageReader.java) | Page geometry, text, paths, images and transforms |
-| Supply approved fonts | [FontLibrary](src/main/java/io/github/carstenartur/afp/FontLibrary.java) | Reusable index of local fonts and collections |
+## Select a version
 
-Structural acceptance alone does not establish that every resource can be resolved or rendered. A missing font can stop rendering after earlier pages have already been delivered.
+| Distribution | How to use it |
+| --- | --- |
+| [Java prerelease 0.1.0-alpha.2](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.2) | Check out the tag in a fresh clone and use [Maven locally](docs/user-guide.md#embed-the-library). Use the [tagged source](https://github.com/carstenartur/afp/tree/v0.1.0-alpha.2) for reproducible builds. |
+| [npm browser package](https://www.npmjs.com/package/@carstenhammer/afp) | `npm install @carstenhammer/afp@0.1.0-alpha.2` · [API for that version](https://github.com/carstenartur/afp/blob/v0.1.0-alpha.2/tools/teavm/npm/README.md) |
+| [Current source](https://github.com/carstenartur/afp/tree/main) | The quick start builds this version. Use it for browser ICC conversion, standalone image decoding, named font mappings in the PDF example and Docling. Record the Git revision alongside the Maven version. |
 
-## Complex Unicode text
+The browser gallery follows successful deployments from `main`. Its features can differ from the npm package. For AFP and [JavaPostScript](https://github.com/carstenartur/JavaPostScript) in one application, build the [shared Document Core](document-core/README.md#building-the-consumers) once. A standalone AFP build already includes it.
 
-The optional [HarfBuzz integration](docs/user-guide.md#shape-complex-unicode-text-with-harfbuzz) shapes UCT runs with language selection, ligatures, kerning, mark positioning and vertical metrics. [Variable axes and color palettes](docs/user-guide.md#select-variable-axes-and-color-palettes) support variable outlines and layered COLR/CPAL fonts in SVG and Java2D. [Advanced color glyphs](docs/user-guide.md#advanced-color-glyphs) include COLR v1 gradients and compositions, static OpenType SVG and PNG, JPEG, TIFF and uncompressed strikes. The [TeaVM viewer](docs/browser-rendering.md) opens individual pages with embedded fonts and collections, vertical Unicode text, GLC, variable fonts, vector color compositions, mixed EBCDIC text, FOCA raster and Type 1 glyphs, JPEG and CCITT images. The default Java reader requires no separate native installation.
+## What we verify
 
-## Origin and verification
+- [External AFP comparison](docs/rafptor-comparison.md) covers 20 verified inputs, 404 structured fields and three source pages. It distinguishes field preservation, resource checks and rendering.
+- [Browser colour tests](docs/browser-rendering.md#manual-icc-regression-on-macos) compare two CMYK profiles against Java in Chromium, Firefox and Safari. They measure digital output before device calibration.
+- [600 dpi measurements](docs/raster-600.md) report memory use and pixel comparisons for specific jobs. [Architecture](docs/architecture.md) explains what remains in memory between pages.
 
-This project was developed as an independent **clean-room implementation with AI assistance**, using public AFP format documentation. We checked behavior against AFP output generated by other software, including Apache FOP, and against synthetic and malformed test files. The [provenance and validation notes](docs/provenance.md) distinguish those checks from printer certification.
+## Origin, license and citation
 
-The project is licensed under [MIT](LICENSE). Dependencies and input fonts retain their own licenses. For a reproducible report, include the Git revision and a minimal synthetic example. [Contribute](CONTRIBUTING.md) or [report a security issue privately](SECURITY.md).
+This is an independent **AI-assisted implementation** based on public AFP specifications. The [provenance record](docs/provenance.md) describes the clean-room approach, references, interoperability work and limits of validation.
+
+Original code is [MIT licensed](LICENSE). Dependencies, fonts, profiles and input documents retain their own terms. Keep customer documents out of public issues. [Contribute](CONTRIBUTING.md) · [Report a vulnerability privately](SECURITY.md)
+
+Cite Carsten Hammer, *AFP for Java*, [DOI 10.5281/zenodo.25653171](https://doi.org/10.5281/zenodo.25653171). Include the tag or commit you used. [Citation metadata](CITATION.cff)
