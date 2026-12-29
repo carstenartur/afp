@@ -9,7 +9,7 @@
 
 Mit AFP für Java liest du Druckdaten im Format **Advanced Function Presentation (AFP)**, untersuchst einzelne Datenfelder und gibst Seiten als SVG, mit Java2D oder als PDF aus. Java liefert jede Seite, sobald sie verarbeitet ist. Im Browser kannst du ohne Java-Installation direkt zu einer Seite springen.
 
-**[Galerie öffnen](https://carstenartur.github.io/afp/)** · [Schnellstart](#die-erste-seite-rendern) · [Dokumentation](docs/README.md) · [Versionshinweise](docs/releases/0.1.0-alpha.2.md) · [English](README.md)
+**[Galerie öffnen](https://carstenartur.github.io/afp/)** · [Schnellstart](#die-erste-seite-rendern) · [Dokumentation](docs/README.md) · [Versionshinweise](docs/releases/0.1.0-alpha.3.md) · [English](README.md)
 
 | Fahrkarte · 2 Seiten | Programm · 1 Seite | Messreihe · 1.000 Seiten |
 | :--- | :--- | :--- |
@@ -28,7 +28,7 @@ In der [Galerie](https://carstenartur.github.io/afp/) kannst du alle drei Beispi
 | Seiten zählen oder die Verschachtelung prüfen | [AfpParser](src/main/java/io/github/carstenartur/afp/AfpParser.java) meldet die Dokumentstruktur an einen Listener. Die Seiten müssen dafür nicht gerendert werden. |
 | Seiten darstellen oder Text und Grafik untersuchen | [AfpPageReader](src/main/java/io/github/carstenartur/afp/AfpPageReader.java) ermittelt Seitengröße, Text, Pfade und Bilder. Für Verweise im Druckauftrag kannst du [externe Ressourcen bereitstellen](docs/user-guide.md#supply-an-afp-resource-library). |
 | AFP in PDF umwandeln | Das [ausführbare PDF-Beispiel](docs/pdf.md#try-afp-to-pdf) prüft mit Poppler, ob der Text durchsuchbar ist. Für [PDF/A-2b](docs/pdf.md#export-on-the-jvm) gelten zusätzliche Anforderungen. |
-| Text und Bildbereiche extrahieren | Der lokale [Docling-Adapter](tools/docling/README.md) liefert Seiten, Textpositionen und Bildbereiche. Die Begrenzungen der Textzeilen sind geschätzt. |
+| Text, Tabellen und Bilder extrahieren | Der lokale [Docling-Adapter](tools/docling/README.md) kann Text nach Zeilen oder Spalten ordnen, Tabellen erkennen und Bilder einbetten. |
 | Einen Viewer integrieren oder große Seiten drucken | Die [Browser-API](docs/browser-rendering.md) unterstützt JavaScript und WebAssembly GC sowie die [streifenweise Rasterausgabe](docs/browser-rendering.md#raster-output). |
 
 ## Die erste Seite rendern
@@ -51,15 +51,16 @@ Für einen eigenständigen Druckauftrag hängst du den Dateipfad an den Java-Bef
 
 | Variante | Verwendung |
 | --- | --- |
-| [Java-Vorabversion 0.1.0-alpha.2](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.2) | Für reproduzierbare Builds den [markierten Quellstand](https://github.com/carstenartur/afp/tree/v0.1.0-alpha.2) in einem eigenen Arbeitsverzeichnis auschecken und [lokal mit Maven einbinden](docs/user-guide.md#embed-the-library). |
+| [Java-Vorabversion 0.1.0-alpha.2](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.2) | Für reproduzierbare Builds den [markierten Quellstand](https://github.com/carstenartur/afp/tree/v0.1.0-alpha.2) in einem eigenen Arbeitsverzeichnis auschecken und [lokal mit Maven einbinden](https://github.com/carstenartur/afp/blob/v0.1.0-alpha.2/docs/user-guide.md#embed-the-library). |
 | [Browser-Paket auf npm](https://www.npmjs.com/package/@carstenhammer/afp) | `npm install @carstenhammer/afp@0.1.0-alpha.2` · [API dieser Version](https://github.com/carstenartur/afp/blob/v0.1.0-alpha.2/tools/teavm/npm/README.md) |
-| [Aktueller Quellstand](https://github.com/carstenartur/afp/tree/main) | Der Schnellstart verwendet diesen Stand. Er enthält das ICC-Farbmanagement im Browser, das Lesen einzelner Bildobjekte, die Codepage-Zuordnung je Schrift im PDF-Beispiel und den Docling-Adapter. Halte neben der Maven-Version auch den Git-Commit fest. |
+| [Quellversion 0.1.0-alpha.3](docs/releases/0.1.0-alpha.3.md) | Dieser Stand enthält das ICC-Farbmanagement im Browser, das Lesen einzelner Bildobjekte, die Codepage-Zuordnung je Schrift im PDF-Beispiel und den Docling-Adapter. Halte neben der Maven-Version auch den Git-Commit fest. |
 
 Die Galerie folgt den erfolgreichen Veröffentlichungen aus `main`. Ihr Funktionsumfang kann vom npm-Paket abweichen. Wenn du AFP und [JavaPostScript](https://github.com/carstenartur/JavaPostScript) zusammen nutzt, baue den [gemeinsamen Dokumentenkern](document-core/README.md#building-the-consumers) einmal für beide Bibliotheken. Das eigenständige AFP-Paket enthält ihn bereits.
 
 ## Was ist geprüft?
 
 - Der [Vergleich mit externen AFP-Dateien](docs/rafptor-comparison.md) umfasst 20 geprüfte Eingaben, 404 strukturierte Felder und drei Dokumentseiten. Er unterscheidet die bytegenaue Wiedergabe der Daten von der Ressourcenprüfung und der Seitendarstellung.
+- Der [Bildvergleich](docs/visual-fidelity.md) prüft 528.832 Pixel aus sechs externen Ressourcen und vergleicht generierte AFP-Seiten mit separat gerasterten PDF-Referenzen.
 - Die [Farbtests](docs/browser-rendering.md#manual-icc-regression-on-macos) vergleichen zwei CMYK-Profile in Chromium, Firefox und Safari mit Java. Gemessen wird die digitale Ausgabe vor der Kalibrierung eines Ausgabegeräts.
 - Die [Messungen mit 600 dpi](docs/raster-600.md) dokumentieren Speicherbedarf und Pixelvergleiche für ausgewählte Druckaufträge. Die [Architektur](docs/architecture.md) erklärt, welche Daten über Seitengrenzen hinweg im Speicher bleiben.
 

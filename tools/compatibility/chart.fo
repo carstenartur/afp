@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<fo:root xmlns:fo="http://www.w3.org/1999/XSL/Format">
+  <fo:layout-master-set>
+    <fo:simple-page-master master-name="chart" page-width="288pt" page-height="216pt">
+      <fo:region-body/>
+    </fo:simple-page-master>
+  </fo:layout-master-set>
+  <fo:page-sequence master-reference="chart">
+    <fo:flow flow-name="xsl-region-body">
+      <fo:block-container absolute-position="absolute" left="24pt" top="18pt"
+          width="240pt" height="180pt">
+        <fo:block line-height="0pt">
+          <fo:instream-foreign-object alignment-baseline="before-edge">
+            <svg xmlns="http://www.w3.org/2000/svg" width="240pt" height="180pt" viewBox="0 0 240 180">
+              <rect x="15" y="108" width="45" height="48" fill="#125289"/>
+              <rect x="69" y="51" width="45" height="105" fill="#197354"/>
+              <rect x="123" y="21" width="45" height="135" fill="#d45727"/>
+              <rect x="177" y="78" width="45" height="78" fill="#125289"/>
+              <rect x="9" y="156" width="219" height="6" fill="#201844"/>
+              <path d="M24 144 L93 87 L141 114 L216 39" stroke="#201844" stroke-width="6" fill="none"/>
+              <circle cx="141" cy="114" r="15" fill="#ffffff"/>
+              <circle cx="141" cy="114" r="9" fill="#201844"/>
+            </svg>
+          </fo:instream-foreign-object>
+        </fo:block>
+      </fo:block-container>
+    </fo:flow>
+  </fo:page-sequence>
+</fo:root>

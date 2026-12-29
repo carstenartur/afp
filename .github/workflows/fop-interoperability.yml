@@ -6,6 +6,9 @@ on:
       - 'tools/fop-runtime/pom.xml'
       - 'tools/StockCheck.java'
       - 'tools/check-stock.sh'
+      - 'tools/compatibility/VisualCheck.java'
+      - 'tools/compatibility/check-visual.sh'
+      - 'tools/compatibility/*.fo'
       - 'src/main/**'
       - 'src/test/java/**'
       - 'src/test/resources/interoperability/**'
@@ -41,6 +44,9 @@ jobs:
         run: |
           mvn -B org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
           bash tools/check-stock.sh "$(cat "$RUNNER_TEMP/fop-runtime/classpath")" "target/classes:$(cat target/classpath.txt)"
+      - name: Compare AFP and PDF rasters on original card and chart layouts
+        run: |
+          bash tools/compatibility/check-visual.sh "$(cat "$RUNNER_TEMP/fop-runtime/classpath")" "target/classes:$(cat target/classpath.txt)"
       - name: Exercise embedded Unicode fonts outside the uploaded corpus
         run: |
           work=$(mktemp -d)

@@ -6,6 +6,10 @@ AFP for Java is public. A push to `main` can update the hosted viewer.
 A successful browser build or Pages deployment does not publish an npm
 version or create a Java release.
 
+The [0.1.0-alpha.3 release notes](releases/0.1.0-alpha.3.md) describe this
+source version. Check the registry and release list before installing a
+specific version. A version recorded in this checkout can precede publication.
+
 ## Choose the artifact
 
 | Channel | How to identify the build | Contents and limits |
@@ -25,6 +29,29 @@ The [release workflow](../.github/workflows/deploy-release.yml) uses the tested 
 3. Inspect the [browser package check](../tools/teavm/check_pack.py) and the [distribution notices](provenance.md#browser-distribution). Keep customer files, external test data, font programs and profiles out of release artifacts.
 4. Match checksums to assets from that release. Run `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS in a directory containing the listed files. Verify registry integrity separately with `npm view @carstenhammer/afp@0.1.0-alpha.2 dist.integrity` for the second alpha.
 5. Check the installed version, the release link, the archived record and both README entry points. Report discrepancies with the exact artifact and revision.
+
+### Check local release files
+
+After the Java build and the [browser package check](browser-rendering.md#test-and-package),
+stage the same four files used by the release workflow. The following
+commands run offline from the repository root and use a new directory.
+
+```sh
+set -eu
+version=0.1.0-alpha.3
+assets=$(mktemp -d "$PWD/target/release-XXXXXX")
+cp "target/afp-$version.jar" "target/carstenhammer-afp-$version.tgz" "$assets/"
+cp pom.xml "$assets/afp-$version.pom"
+(cd target/viewer && zip -qr "$assets/afp-demo-$version.zip" .)
+python3 tools/check-release.py "$version" "$assets"
+(cd "$assets" && sha256sum -- * > SHA256SUMS && sha256sum -c SHA256SUMS)
+```
+
+The [offline checker](../tools/check-release.py) matches the version,
+metadata and licenses to this checkout and compares the npm files byte
+for byte with their counterparts in the demo. Only the demo includes the
+three generated documents. Local hashes identify this build. The release
+workflow uses its own tested artifacts and generates fresh checksums.
 
 ## Repository operations
 

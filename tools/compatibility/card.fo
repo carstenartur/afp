@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<fo:root xmlns:fo="http://www.w3.org/1999/XSL/Format">
+  <fo:layout-master-set>
+    <fo:simple-page-master master-name="card" page-width="216pt" page-height="288pt">
+      <fo:region-body/>
+    </fo:simple-page-master>
+  </fo:layout-master-set>
+  <fo:page-sequence master-reference="card">
+    <fo:flow flow-name="xsl-region-body">
+      <fo:block-container absolute-position="absolute" left="12pt" top="12pt"
+          width="186pt" height="258pt" border="3pt solid #201844"><fo:block/></fo:block-container>
+      <fo:block-container absolute-position="absolute" left="36pt" top="36pt"
+          width="144pt" height="96pt">
+        <fo:block line-height="0pt">
+          <fo:external-graphic alignment-baseline="before-edge" src="url('pattern.png')" content-width="144pt" content-height="96pt"/>
+        </fo:block>
+      </fo:block-container>
+      <fo:block-container absolute-position="absolute" left="36pt" top="156pt"
+          width="54pt" height="36pt">
+        <fo:block line-height="0pt">
+          <fo:external-graphic alignment-baseline="before-edge" src="url('pattern.png')"
+              content-width="54pt" content-height="36pt"/>
+        </fo:block>
+      </fo:block-container>
+      <fo:block-container absolute-position="absolute" left="108pt" top="204pt"
+          width="72pt" height="48pt">
+        <fo:block line-height="0pt">
+          <fo:external-graphic alignment-baseline="before-edge" src="url('pattern.png')" content-width="72pt" content-height="48pt"/>
+        </fo:block>
+      </fo:block-container>
+    </fo:flow>
+  </fo:page-sequence>
+</fo:root>

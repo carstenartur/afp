@@ -12,6 +12,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -27,6 +30,16 @@ jobs:
           test -s /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf
       - run: /usr/bin/python3 tools/make-test-font.py
       - run: mvn --batch-mode -Dafp.test.harfBuzz=true verify org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+      - name: Check AFP import when the optional Docling adapter changes
+        if: github.event_name == 'pull_request'
+        run: |
+          # The first parent of the PR merge commit is its base.
+          if git diff --quiet HEAD^1 HEAD -- tools/docling/; then
+            exit 0
+          fi
+          python3 -m venv "$RUNNER_TEMP/afp-docling"
+          "$RUNNER_TEMP/afp-docling/bin/python" -m pip install -r tools/docling/requirements.txt
+          "$RUNNER_TEMP/afp-docling/bin/python" -m unittest discover -s tools/docling -v
       - name: Check documentation and render the quick start
         run: |
           python3 tools/check-docs.py

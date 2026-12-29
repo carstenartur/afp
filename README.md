@@ -9,7 +9,7 @@
 
 Read **Advanced Function Presentation (AFP)** print streams in Java, inspect individual records, or render pages to SVG, Java2D and PDF. The Java reader delivers each page as it is ready. The browser viewer lets you jump to a page without installing Java.
 
-**[Open the gallery](https://carstenartur.github.io/afp/)** · [Quick start](#render-your-first-page) · [Documentation](docs/README.md) · [Release notes](docs/releases/0.1.0-alpha.2.md) · [Deutsch](README.de.md)
+**[Open the gallery](https://carstenartur.github.io/afp/)** · [Quick start](#render-your-first-page) · [Documentation](docs/README.md) · [Release notes](docs/releases/0.1.0-alpha.3.md) · [Deutsch](README.de.md)
 
 | Train ticket · 2 pages | Museum programme · 1 page | Weather log · 1,000 pages |
 | :--- | :--- | :--- |
@@ -28,7 +28,7 @@ Open the [gallery](https://carstenartur.github.io/afp/) to try the three generat
 | Count pages or validate nesting | [AfpParser](src/main/java/io/github/carstenartur/afp/AfpParser.java) sends events to a listener without rendering. |
 | Render pages or inspect text and graphics | [AfpPageReader](src/main/java/io/github/carstenartur/afp/AfpPageReader.java) resolves page geometry, text, paths and images. [Supply resources](docs/user-guide.md#supply-an-afp-resource-library) for jobs that refer to external objects. |
 | Convert a job to PDF | [Run the PDF example](docs/pdf.md#try-afp-to-pdf) and check a searchable page with Poppler. See the [PDF/A-2b requirements](docs/pdf.md#export-on-the-jvm) for archival output. |
-| Extract text and picture regions | [Import into Docling](tools/docling/README.md) with the optional local Python adapter. Text boxes are estimates. |
+| Extract text, tables and pictures | [Import into Docling](tools/docling/README.md) locally. Choose source, row or column order. Table detection and image embedding are optional. |
 | Embed a viewer or print large pages | [Browser API](docs/browser-rendering.md) for JavaScript and WebAssembly GC, including [raster bands](docs/browser-rendering.md#raster-output). |
 
 ## Render your first page
@@ -51,15 +51,16 @@ For a self-contained print stream, append its path to the Java command. The read
 
 | Distribution | How to use it |
 | --- | --- |
-| [Java prerelease 0.1.0-alpha.2](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.2) | Check out the tag in a fresh clone and use [Maven locally](docs/user-guide.md#embed-the-library). Use the [tagged source](https://github.com/carstenartur/afp/tree/v0.1.0-alpha.2) for reproducible builds. |
+| [Java prerelease 0.1.0-alpha.2](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.2) | Check out the tag in a fresh clone and use [Maven locally](https://github.com/carstenartur/afp/blob/v0.1.0-alpha.2/docs/user-guide.md#embed-the-library). Use the [tagged source](https://github.com/carstenartur/afp/tree/v0.1.0-alpha.2) for reproducible builds. |
 | [npm browser package](https://www.npmjs.com/package/@carstenhammer/afp) | `npm install @carstenhammer/afp@0.1.0-alpha.2` · [API for that version](https://github.com/carstenartur/afp/blob/v0.1.0-alpha.2/tools/teavm/npm/README.md) |
-| [Current source](https://github.com/carstenartur/afp/tree/main) | The quick start builds this version. Use it for browser ICC conversion, standalone image decoding, named font mappings in the PDF example and Docling. Record the Git revision alongside the Maven version. |
+| [Source build 0.1.0-alpha.3](docs/releases/0.1.0-alpha.3.md) | Build this checkout for browser ICC conversion, standalone image decoding, named font mappings in the PDF example and Docling. Record the Git revision alongside the Maven version. |
 
 The browser gallery follows successful deployments from `main`. Its features can differ from the npm package. For AFP and [JavaPostScript](https://github.com/carstenartur/JavaPostScript) in one application, build the [shared Document Core](document-core/README.md#building-the-consumers) once. A standalone AFP build already includes it.
 
 ## What we verify
 
 - [External AFP comparison](docs/rafptor-comparison.md) covers 20 verified inputs, 404 structured fields and three source pages. It distinguishes field preservation, resource checks and rendering.
+- [Visual comparisons](docs/visual-fidelity.md) check 528,832 pixels in six external resources and compare generated AFP pages with independently rasterized PDFs.
 - [Browser colour tests](docs/browser-rendering.md#manual-icc-regression-on-macos) compare two CMYK profiles against Java in Chromium, Firefox and Safari. They measure digital output before device calibration.
 - [600 dpi measurements](docs/raster-600.md) report memory use and pixel comparisons for specific jobs. [Architecture](docs/architecture.md) explains what remains in memory between pages.
 

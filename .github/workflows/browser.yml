@@ -26,7 +26,22 @@ jobs:
       - run: python3 -m pip install ziglang==0.14.1
       - run: bash tools/teavm/build.sh
       - run: python3 tools/teavm/check_pack.py
-      - run: sudo apt-get update && sudo apt-get install -y fonts-dejavu-core fonts-urw-base35 inkscape librsvg2-bin poppler-utils
+      - name: Install print renderers and test fonts
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          # Only the native Chromium job needs these utilities. Keep the runner's
+          # suites and signing keys, bypassing the slow Azure Ubuntu mirror.
+          apt_options=(-o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 -o Acquire::Retries=1)
+          sources=/etc/apt/sources.list.d/ubuntu.sources
+          if [[ -s "$sources" ]]; then
+            sed -E 's#https?://azure\.archive\.ubuntu\.com/#https://archive.ubuntu.com/#g' \
+              "$sources" > "$RUNNER_TEMP/print.sources"
+            apt_options+=(-o "Dir::Etc::sourcelist=$RUNNER_TEMP/print.sources" -o Dir::Etc::sourceparts=-)
+          fi
+          sudo apt-get "${apt_options[@]}" update --error-on=any
+          sudo apt-get "${apt_options[@]}" install -y --no-install-recommends \
+            fonts-dejavu-core fonts-urw-base35 inkscape librsvg2-bin poppler-utils
       - run: python3 -m pip install playwright==1.51.0 fonttools pillow
       - run: python3 tools/make-test-font.py
       - run: python3 tools/teavm/test_browser.py
@@ -63,42 +78,60 @@ jobs:
           if-no-files-found: error
 
   compatibility:
+    name: compatibility (ubuntu-24.04, ${{ matrix.browser }})
     needs: preview
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {os: ubuntu-24.04, browser: firefox}
-          - {os: ubuntu-24.04, browser: webkit}
-          - {os: macos-15, browser: safari}
-    runs-on: ${{ matrix.os }}
+        browser: [firefox, webkit]
+    runs-on: ubuntu-24.04
+    # Keep the image and Python client in sync. The image already contains
+    # both engines and their system libraries, so no apt upgrade is required.
+    container: &playwright_image
+      image: mcr.microsoft.com/playwright/python:v1.66.1-noble@sha256:1d5f6a9023d01cfbde83df74ac04bd7993bdde2ca3533ae78d1d06db8a2bc9f2
+      options: --init --shm-size=1g
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - &checkout_tests
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - &download_consumer
+        uses: actions/download-artifact@v8
         with:
           name: preview-consumer
           path: target/consumer
+      - &playwright_client
+        name: Install matching Playwright Python client
+        run: python3 -m pip install playwright==1.66.1
+      - name: Check the packed browser module
+        env:
+          DEBUG: pw:browser
+        run: python3 tools/teavm/test_compat.py ${{ matrix.browser }}
+
+  safari:
+    name: compatibility (macos-15, safari)
+    needs: preview
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - *checkout_tests
+      - *download_consumer
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - if: matrix.browser != 'safari'
-        run: |
-          python -m pip install playwright==1.56.0
-          python -m playwright install --with-deps ${{ matrix.browser }}
-      - if: matrix.browser == 'safari'
-        run: |
+      - run: |
           python -m pip install selenium==4.36.0 pillow
           sudo safaridriver --enable
       # Explicit opt-in for same-repository PRs. Keep the fixture out of the package and artifacts.
       - name: Set up Java for the external Safari ICC comparison
-        if: matrix.browser == 'safari' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.body, '<!-- afp-test-safari-bim -->')
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.body, '<!-- afp-test-safari-bim -->')
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '25'
       - name: Verify the pinned BIM image for Safari
-        if: matrix.browser == 'safari' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.body, '<!-- afp-test-safari-bim -->')
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.body, '<!-- afp-test-safari-bim -->')
         shell: bash
         run: |
           cd "$RUNNER_TEMP"
@@ -107,24 +140,25 @@ jobs:
           test "$(wc -c < bim.afp)" -eq 260651
           echo 'ef9e2670e934a18e72c66ad0dd7860e02f964688f32a527d8becae0540c078d0  bim.afp' | shasum -a 256 -c -
           echo "AFP_TEST_BIM=$RUNNER_TEMP/bim.afp" >> "$GITHUB_ENV"
-      - run: python tools/teavm/test_compat.py ${{ matrix.browser }}
+      - run: python tools/teavm/test_compat.py safari
       - name: Compare both external CMYK profiles on explicit PR opt-in
-        if: matrix.browser == 'safari' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.body, '<!-- afp-icc-regression -->')
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.body, '<!-- afp-icc-regression -->')
         uses: ./.github/actions/icc-regression
 
   site:
-    needs: compatibility
+    needs: [compatibility, safari]
     runs-on: ubuntu-24.04
+    container: *playwright_image
+    timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v7
+      - *checkout_tests
       - uses: actions/download-artifact@v8
         with:
           name: afp-demo
           path: target/viewer
       - run: python3 tools/teavm/pages.py
+      - *playwright_client
       - run: |
-          python3 -m pip install playwright==1.56.0
-          python3 -m playwright install --with-deps webkit
           python3 -m http.server 8836 --bind 127.0.0.1 --directory target/site &
           trap 'kill "$!"' EXIT
           python3 tools/teavm/test_tablet.py http://127.0.0.1:8836/afp/
@@ -153,18 +187,18 @@ jobs:
   live-tablet:
     needs: deploy
     runs-on: ubuntu-24.04
+    container: *playwright_image
+    timeout-minutes: 12
     env:
       SITE_URL: ${{ needs.deploy.outputs.url }}
     steps:
-      - uses: actions/checkout@v7
+      - *checkout_tests
       - uses: actions/download-artifact@v8
         with:
           name: afp-demo
           path: target/viewer
-      - run: |
-          python3 -m pip install playwright==1.56.0
-          python3 -m playwright install --with-deps webkit
-          python3 tools/teavm/test_tablet.py "$SITE_URL"
+      - *playwright_client
+      - run: python3 tools/teavm/test_tablet.py "$SITE_URL"
 
   ipad-safari:
     needs: deploy

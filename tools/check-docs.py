@@ -4,7 +4,8 @@ import re
 import sys
 
 root = Path(__file__).resolve().parents[1]
-for page in [*root.glob("*.md"), *root.glob("docs/*.md")]:
+for page in [*root.glob("*.md"), *root.glob("docs/**/*.md"),
+             root / "tools/docling/README.md", root / "tools/teavm/npm/README.md"]:
     for link in re.findall(r'\]\(([^)]+)\)', page.read_text(encoding="utf-8")):
         if "://" in link or link.startswith("mailto:"):
             continue

@@ -6,7 +6,6 @@ from threading import Thread
 import os
 import shutil
 import sys
-import re
 from external_icc import RENDER, check_external, selenium_render
 
 def check_native(browser):
@@ -106,15 +105,20 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
             browser.find_element('id','next').click()
             WebDriverWait(browser,30).until(lambda b:b.find_element('css selector','output').text=='Seite 2 von 2')
     else:
-        from playwright.sync_api import sync_playwright, expect
+        from playwright.sync_api import sync_playwright
         with sync_playwright() as pw:
             exe = (os.getenv('CHROME_BIN') or shutil.which('google-chrome')) if engine=='chromium' else None
             browser = getattr(pw,engine).launch(executable_path=exe)
-            print(engine,browser.version)
+            print(engine, browser.version, flush=True)
             tab = browser.new_page()
-            tab.on('pageerror',lambda error:print(error))
+            tab.on('crash', lambda page: print(engine, 'page crashed', flush=True))
+            tab.on('pageerror', lambda error: print(error, flush=True))
+            tab.on('console', lambda message: print(message.text, flush=True)
+                   if message.text.startswith('AFP check ') else None)
             tab.goto(url)
-            expect(tab).to_have_title(re.compile("^(passed|failed)"),timeout=60000)
+            # Preserve a renderer crash as a Playwright error. A title assertion
+            # alone can report only the initial title after the page disappears.
+            tab.wait_for_function("() => /^(passed|failed)/.test(document.title)", timeout=60000)
             assert tab.title()=='passed', tab.title()
             print('ICC', tab.evaluate('iccResult'))
             check_external(lambda args: tab.evaluate(RENDER,args))
