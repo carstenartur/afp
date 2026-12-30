@@ -26,6 +26,7 @@ jobs:
       - run: python3 -m pip install ziglang==0.14.1
       - run: bash tools/teavm/build.sh
       - run: python3 tools/teavm/check_pack.py
+      - run: node tools/teavm/test_outline.mjs
       - name: Install print renderers and test fonts
         timeout-minutes: 5
         shell: bash

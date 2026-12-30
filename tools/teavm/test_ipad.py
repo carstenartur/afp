@@ -7,7 +7,11 @@ from PIL import Image
 
 
 def sim(*args):
-    return subprocess.check_output(['xcrun','simctl',*args],text=True,timeout=180)
+    start = time.monotonic()
+    try:
+        return subprocess.check_output(['xcrun','simctl',*args],text=True,timeout=180)
+    finally:
+        print(f'simctl {args[0]} took {time.monotonic()-start:.1f}s', flush=True)
 
 
 devices = json.loads(sim('list','devices','available','-j'))['devices']
@@ -17,7 +21,23 @@ runtime,device = max(ipads,key=lambda pair:tuple(map(int,pair[0].split('iOS-')[1
 print(runtime,device['name'],flush=True)
 udid = device['udid']
 sim('bootstatus',udid,'-b')
-sim('openurl',udid,sys.argv[1])
+# A booted simulator can still be cold when the first URL is handed off.
+# Start Mobile Safari separately. Only open the deployed URL once.
+try:
+    sim('launch',udid,'com.apple.mobilesafari')
+except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+    if isinstance(error, subprocess.CalledProcessError) and error.returncode != 60:
+        raise
+    print('Safari launch timed out. Checking URL delivery separately.', flush=True)
+try:
+    sim('openurl',udid,sys.argv[1])
+except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+    # Preserve the screen at failure as well as the original exit status.
+    try:
+        sim('io',udid,'screenshot','ipad.png')
+    except subprocess.SubprocessError as capture:
+        print('Screenshot unavailable', capture, flush=True)
+    raise
 for attempt in range(15):
     time.sleep(4)
     sim('io',udid,'screenshot','ipad.png')

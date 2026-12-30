@@ -60,12 +60,19 @@ def panorama(kind):
              + chunk(b'IDAT',zlib.compress(b''.join(b'\0'+row for row in rows))) + chunk(b'IEND',b''))
     (root/(kind+'.png')).write_bytes(thumb)
     raw = b''.join(rows)
-    data = bytes.fromhex('70009101ff94090005a005a0') + u16(w) + u16(h) + bytes.fromhex('950203019601189b080001000000080808')
+    # Give the validator and the renderer the same geometry for the image.
+    units = u16(1440) * 2
+    size = bytes(1) + units + u16(w) + u16(h)
+    area = bytes.fromhex('034301 084b0000') + units + bytes.fromhex('094c02') + w.to_bytes(3, 'big') + h.to_bytes(3, 'big')
+    position = bytes.fromhex('0117 000000 000000 00002d00 00 000000 000000 00002d00 01')
+    environment = (field('d3a8c7') + field('d3a66b',area) + field('d3ac6b',position)
+                   + field('d3a6fb',size) + field('d3a9c7'))
+    data = bytes.fromhex('70009101ff9409') + size + bytes.fromhex('950203019601189b080001000000080808')
     for start in range(0,len(raw),60000):
         part = raw[start:start+60000]
         data += b'\xfe\x92' + u16(len(part)) + part
     data += bytes.fromhex('93007100')
-    return (field('d3a8fb') + b''.join(field('d3eefb',data[i:i+16000]) for i in range(0,len(data),16000))
+    return (field('d3a8fb') + environment + b''.join(field('d3eefb',data[i:i+16000]) for i in range(0,len(data),16000))
             + field('d3a9fb'))
 
 
@@ -79,12 +86,14 @@ def page(lines, image=b''):
             ptx += b'\x07\xe4'+u16(round(value/.24))+b'\x00\x03\x00'
         else:
             ptx += bytes([len(value)+2,0xda])+value.encode('cp500')
-    return (field('d3a8af') + field('d3a8c9') + field('d3a6af',geometry) + field('d3a9c9') + image
+    descriptor = field('d3b19b', geometry[:14])
+    return (field('d3a8af') + field('d3a8c9') + field('d3a6af',geometry) + descriptor + field('d3a9c9') + image
             + field('d3a89b') + field('d3ee9b',ptx) + field('d3a99b') + field('d3a9af'))
 
 
 def document(kind, pages):
-    (root/(kind+'.afp')).write_bytes(field('d3a8a8') + b''.join(pages) + field('d3a9a8'))
+    name = kind.upper().ljust(8).encode('cp500') + bytes(2)
+    (root/(kind+'.afp')).write_bytes(field('d3a8a8',name) + b''.join(pages) + field('d3a9a8'))
 
 
 def ticket(start, end, times, number):
@@ -115,7 +124,22 @@ def report(i):
     for j,value in enumerate(values):
         lines.extend([(24,y,f'{j*6:02d}.00'),(85,y-3,value*7),(321,y,f'{value} km/h')])
         y+=22
-    return page(lines+[(24,332,'WINDGESCHWINDIGKEIT  /  SIMULATION')],sea if i==1 else b'')
+    return page(lines+[(24,332,'WINDGESCHWINDIGKEIT  /  SIMULATION')], sea if i==1 else b'')
 
 
-document('meer',(report(i) for i in range(1,1001)))
+# Group the measurements without adding printable marks. The contents panel
+# can show the block ranges even when names and tags remain hidden.
+def series():
+    for block in range(10):
+        first = 100*block + 1
+        name = f'BLOCK {block+1:02d}'.encode('cp500')
+        yield field('d3a8ad',name)
+        key = 'Messungen'.encode('cp500')
+        value = f'{first:04d} bis {first+99:04d}'.encode('cp500')
+        yield field('d3a090', bytes([4+len(key),2,11,0]) + key + bytes([4+len(value),54,0,0]) + value)
+        for i in range(first, first+100):
+            yield report(i)
+        yield field('d3a9ad',name)
+
+
+document('meer', series())

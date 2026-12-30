@@ -10,6 +10,7 @@ one page at a time. Individual pages can still fail after indexing.
 | Goal | Start here |
 | --- | --- |
 | Test a document in the browser | [Gallery and viewer](#afp-gallery) |
+| Jump to a document or page group | [Use the optional contents panel](#navigate-a-print-job) |
 | Host the viewer yourself | [Build the viewer](#build-the-viewer) |
 | Resolve missing resources or wrong characters | [Resource files](#external-afp-resources) and [mixed EBCDIC](#mixed-foca-text) |
 | Display many pages without retaining every result | [Long documents and shared photos](#long-documents-and-shared-photos) |
@@ -54,6 +55,52 @@ In the extracted directory, run `python3 start_demo.py`. The launcher
 serves files on loopback and opens the gallery. Stop it with Ctrl+C.
 Direct `file:` URLs cannot start the module worker. The npm package
 contains the rendering API and omits the sample UI and documents.
+
+## Navigate a print job
+
+[Open the 1,000-page example with Contents](https://carstenartur.github.io/afp/viewer.html?sample=meer).
+The ten groups come from the AFP file. Choose **Group 2** to view page
+101, or use **+** to expand the group without moving. Try entering `1000`
+in the search box. Choose the result and then **Locate page** to see it
+in context.
+
+For your own file, choose **Open AFP file** and then **Contents**.
+The panel opens beside the page on wide screens and above it on narrow
+screens. Closing it leaves the current page open.
+
+| Task | Action |
+| --- | --- |
+| Find a document or group | Search for `Document 2` or `Group 3`. Select the entry to jump to its first page. Empty groups have no jump target. |
+| Find a page in a batch | Enter a file page number. Numbers count from one across all documents. The panel also shows the page within its document. |
+| Search metadata | Enable **Show names and tags**. In the example, search for `Block 09` or `0801 bis 0900`. Valid file page numbers take priority over numeric labels. |
+| Follow a problem | Run [Validate document](validator.md) and enable **Only entries with validation findings**. Select a count to open the first error or warning in that branch. Use **Inspect byte** to reveal local bytes. |
+
+The panel indexes explicit document, named-group and page boundaries
+(BDT, BNG and BPG). It does not infer headings from font size, guess
+reading order or search printed body text. The ordinary page controls
+remain available without an outline. Page jumps are disabled when the
+preview index is unavailable or page counts disagree. A damaged field
+boundary stops the outline scan. The [field inspector](field-inspection.md)
+remains independent.
+
+**Names and metadata are private by default.** Opting in enables an IBM500
+or UTF-8 preview of names, inline TLE attributes and locally verified IEL
+labels. Attributes stay on their source group or page. The viewer checks
+each index offset relative to the following document's BDT against the
+observed page or group boundary. It skips unresolved or external references.
+It never follows a link from the input or interprets private NOPs. See
+[logical tags and indexes](metadata-tags.md) for additional JVM encodings
+and inheritance rules.
+
+Opening the panel starts one extra scan in a dedicated worker. Changing
+the metadata setting rebuilds the outline and clears the query. Closing
+the panel stops the worker and discards decoded labels. The UI displays
+up to 60 entries at a time. The index accepts up to 100,000 pages,
+200,000 entries, 64 nested groups and four million fields within a file
+smaller than 2 GiB. Optional labels share a budget of 1,048,576 UTF-16
+code units with at most 16 tags per entry. A notice identifies omitted
+metadata. The viewer can still render the document if this optional scan
+fails.
 
 ## Build the viewer
 
