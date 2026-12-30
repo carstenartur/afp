@@ -69,11 +69,29 @@ Use `RasterPage.renderBands(page,4960,7015,128,sink)` on an immutable,
 repeatable page. The sink receives the first output row, the number of valid
 rows and a borrowed ARGB array. Consume it synchronously. Discard partial
 output after an exception. Each strip replays the page with a translated
-viewport. Width and height are limited to 16,384, the page to 64 million
-pixels and each strip to four million. The 4×4 sample mask uses two bytes per
-pixel for strokes. Clip masks have a separate 32 MB budget. Text and JPEG
-host callbacks are available through rgbaBand. Embedded resources, host
-buffers and any output retained by the consumer add to working memory.
+viewport. Choose the surface size for the API that consumes it.
+
+| API | Maximum width × height | Pixels per page | Pixels per strip |
+| --- | --- | ---: | ---: |
+| [`RasterPage.render`](src/main/java/io/github/carstenartur/document/raster/RasterPage.java) | 16,384 × 16,384 | 4,000,000 | Full page |
+| `RasterPage.renderBands` and [`RasterTarget`](src/main/java/io/github/carstenartur/document/raster/RasterTarget.java) | 16,384 × 32,768 | 100,000,000 | 4,000,000 |
+| [`RasterExport`](src/main/java/io/github/carstenartur/document/pdf/RasterExport.java) and [browser bands and files](../docs/browser-rendering.md#raster-output) | 16,384 × 16,384 | 64,000,000 | 4,000,000 |
+
+All limits apply together. A strip may contain at most 16,384 rows. For
+example, at 4,960 pixels wide, 806 rows fit and 807 exceed the pixel budget.
+A [job budget](../docs/document-jobs.md#memory-accounting) may be tighter.
+
+For very narrow pages taller than 16,384 pixels, `RasterTarget` can choose
+too many rows with the default byte budget. Set `DocumentJob.Limits.bandBytes`
+for the output width to at most `min(16_000_000, 4L * width * 16_384)`
+and allow at least one full row. For example, a 1 × 32,768 page fails with
+the default budget and succeeds in two strips with 65,536 bytes. For mixed
+page widths the budget must also fit a row of the widest page.
+
+The 4×4 sample mask uses two bytes per pixel for strokes. Clip masks have a
+separate 32 MB budget. Text and JPEG host callbacks are available through
+`rgbaBand`. Embedded resources, host buffers and output retained by the
+consumer add to working memory.
 
 For direct file output instantiate `io.github.carstenartur.document.pdf.RasterExport`
 with width, height and strip height, then call `png(page,output)` or
@@ -115,8 +133,9 @@ The comparison uses the JVM export as a consistency check. Both outputs share
 the AFP interpreter, so this check cannot establish fidelity to a printer.
 
 PDF/A-2b is an output target. Validate each final file independently, especially
-when using a custom profile or new content producer. See the AFP PDF guide and
-JavaPostScript document-core guide for reproducible checks.
+when using a custom profile or new content producer. See the [AFP PDF guide](../docs/pdf.md#reproduction) for reproducible checks.
+For CMYK print output, use the [JVM press target](../docs/production-pdf.md)
+and review its [separation checks](../tools/press-check/plates.md).
 
 The [document job guide](../docs/document-jobs.md#portable-svg-pages)
 covers standalone SVG pages, the single-array PNG encoder, and shared

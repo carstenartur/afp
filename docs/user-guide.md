@@ -1,17 +1,22 @@
 # User guide
 
-[Project home](../README.md) · [Documentation](README.md) · [Developer guide](developer-guide.md) · [Troubleshooting](#troubleshooting)
+[Project home](../README.md) · [Documentation](README.md) · [Java recipes](cookbook.md) · [Compatibility](compatibility.md) · [Developer guide](developer-guide.md) · [Troubleshooting](#troubleshooting)
 
 Choose the result you need from an Advanced Function Presentation (AFP)
 file. This guide follows the checked-out source. For a packaged build,
-check its [release notes](publication.md#choose-the-artifact) before using a newer API.
+check its [version](compatibility.md#versions) before using a newer API.
+The [npm module](npm.md) and full viewer have different entry points.
 
 | Goal | Start here | What you get |
 | --- | --- | --- |
 | Preview a document | [Browser gallery](browser-rendering.md#afp-gallery) | Local page selection without installing Java |
 | Render pages in Java | [Run the sample](#run-the-sample) | One SVG per page |
 | Inspect a print stream | [Count pages](#count-pages-without-rendering) | Structural events without font resolution |
+| Diagnose a writer | [Validate a file](validator.md) | Byte offsets, rule references and a JSON report for supported checks |
+| Export attributes | [Inspect fields](field-inspection.md#export-decoded-attributes) | Logical tags, index entries and optional [private NOPs](nop-profiles.md) |
 | Convert to PDF | [PDF example](pdf.md#try-afp-to-pdf) | A searchable test page and a command for your own input |
+| Split a job | [Check group boundaries](cookbook.md#check-recipient-ranges) | [PDF per recipient and manifests](production.md#separate-recipients) |
+| Prepare for printing | [Review output targets](compatibility.md#output-targets) | PCL, PWG Raster and IPP, experimental PDF/X-4 and PDF/VT-1 |
 | Extract text and positions | [Docling adapter](../tools/docling/README.md) | JSON with text runs and picture regions, optionally including tables and image data |
 | Read an image object | [Standalone images](#standalone-images) | The decoded raster without a page wrapper |
 
@@ -96,6 +101,8 @@ your local Maven repository. Add this dependency to the application POM.
 The source tree and a published release can share the same Maven
 version. Record `git rev-parse HEAD` with the build. When combining AFP
 with JavaPostScript, [build the shared core once](developer-guide.md#build-with-javapostscript).
+The [cookbook](cookbook.md#prepare-the-sample) uses one generated job to
+walk through field inspection, recipient checks, splitting and comparison.
 
 ### Count pages without rendering
 
@@ -375,13 +382,15 @@ stop rendering. See [format limits](foca-resource-architecture.md#advanced-color
 ## Compatibility
 
 Before relying on a new document family, compare representative pages
-with the producer's output and check the following boundaries.
+with the producer's output. This section covers the JVM reader. Use the
+[compatibility matrix](compatibility.md#input-and-inspection) for browser
+differences, output targets and verification results.
 
 | Input | Supported behavior | Boundary |
 | --- | --- | --- |
 | MO:DCA | Framing, structural events, page groups, print-file resources and selected legacy form maps | [One-up sheet plans](production-sheets.md) are optional. No printer finishing. |
 | PTOCA | Positioning, rules, orthogonal axes and selected TRN, UCT and GLC controls | No arbitrary printer control emulation |
-| FOCA | Single-byte code pages, raster strikes and selected Type 1 outlines | No general double-byte FOCA support |
+| FOCA | [Fixed single-byte and double-byte codes](foca-resource-architecture.md#code-widths-and-unicode-mappings), raster strikes and selected Type 1 outlines | Each TRN must carry whole codes. [Shifted mixed text](browser-rendering.md#mixed-foca-text) requires explicit browser font pairs. |
 | TrueType and OpenType | Embedded or supplied fonts, collections, links, vertical metrics and optional native shaping | [Features depend on the font](foca-resource-architecture.md) |
 | Images | Selected IOCA objects, named images, JPEG containers and [tiled CMYK](external-afp-corpus.md#tile-assembly-and-color-checks) | Uniform tile resolution and full coverage. Position mapping rejects oversized images. |
 | Overlays | External or inline definitions, distinct wrapper and object names, orthogonal rotation | Mappings are page-local |
@@ -408,13 +417,20 @@ are supported.
   GIMD. Dotted and hatch fills use an eight-pixel tile with preview
   spacing. Custom patterns require a single bilevel image covering the
   tile. Nested artwork and full-color pattern definitions are unsupported.
-- Linear and concentric point-to-ellipse radial gradients accept 8-bit RGB
-  stops in strictly increasing order inside the endpoints. Both ends must
-  specify the same pad, repeat or reflect mode. Separate spread modes,
-  two moving circles, hard stops and palette-based spot colors are unsupported.
-- Device CMYK colors use an approximation. The preview assumes black
-  default ink and white medium. Attribute changes within area boundaries
-  and complex resource mappings are restricted.
+- Linear and concentric point-to-ellipse radial gradients accept either
+  8-bit RGB or 8-bit CMYK components throughout. Interior offsets must
+  increase strictly between the endpoints. Both ends must specify the same
+  pad, repeat or reflect mode. Two moving circles, hard stops and
+  palette-based spot colors are unsupported.
+- The [Document Core bridge](document-jobs.md#capability-and-budget-semantics)
+  used for PDF requires opaque gradients with pad extension at both ends.
+  Repeating gradients and tiled path patterns can display in a native
+  preview and still fail export.
+- The preview approximates device CMYK, assuming black default ink and
+  white medium. [Press output](production-pdf.md#which-separations-survive)
+  retains the original process components for supported marks and stops.
+  Attribute changes within area boundaries and complex resource mappings
+  are restricted.
 
 See [external graphics checks](external-afp-corpus.md#large-graphics-checks)
 for the scope of each comparison.
@@ -437,6 +453,9 @@ for the scope of each comparison.
 | One read | 100 million raster pixels, 64 million encoded bytes and one million outline segments, including repeated placements |
 | One AFP resource library | 64 streams, 100,000 fields and 32 million encoded bytes including synthesized group envelopes |
 | One Java2D photo cache | 256 decoded JPEGs and 16 million pixels in total |
+
+These budgets apply to input processing. Check the [separate raster surface limits](../document-core/README.md#high-resolution-replay)
+before selecting a resolution and strip height.
 
 For trusted jobs with many outlines,
 `new DocumentLimits(100_000_000L, 64_000_000L, 8_000_000)` increases

@@ -1,6 +1,6 @@
 # Check and convert an AFP print job
 
-[Documentation](README.md) · [Viewer comparison](compare-viewer.md) · [Java example](../tools/AfpProduction.java)
+[Documentation](README.md) · [Viewer comparison](compare-viewer.md) · [Java example](../tools/AfpProduction.java) · [Java recipes](cookbook.md) · [Target comparison](compatibility.md#output-targets)
 
 Start with a known job, a trusted reference and the producer's resource
 mappings. The examples below use JDK 25, IBM500, a ten-point monospaced
@@ -15,6 +15,28 @@ cp="target/classes:$(cat target/classpath.txt)"
 javac -cp "$cp" -d target tools/AfpProduction.java tools/AfpPress.java
 cp="target:$cp"
 ```
+
+**First run with a recipient job.** Confirm the group boundaries with the
+[range check](cookbook.md#check-recipient-ranges). [Rehearse the export](#rehearse-pdf-output)
+and resolve any findings before [splitting the job](#separate-recipients).
+For variable print exchange in one file, use [PDF/VT-1](production-pdf.md#export-pdfvt-1).
+
+To try the first two steps without customer data, use the [synthetic job](cookbook.md#prepare-the-sample).
+Keep the classpath from the commands above. Set `TTF` to the path of a
+trusted, embeddable static TrueType font. The CLI requires a fallback file
+even though this sample contains image pages only.
+
+```sh
+work=$(mktemp -d)
+job="$work/data/job.afp"
+java -cp "$cp" examples/MakeCookbookJob.java "$work/data"
+java -cp "$cp" examples/ScanGroups.java "$job"
+java -cp "$cp" AfpProduction check "$job" "$TTF"
+```
+
+Expect two groups covering pages 1–2 and 3. Check that the JSON reports
+`"ready":true`, three pages, 51 physical fields and no issues. Keep the
+same shell for the [private metadata example](#separate-recipients).
 
 ## Compare a migration
 
@@ -87,8 +109,18 @@ and inclusive, one-based page range for each numbered PDF against
 `index.csv` or `index.json`. Both indexes carry document and group
 ordinals. File names never contain customer values. Only the JSON index
 can receive selected values from the immediate outer group. For example,
-to add a company-defined field, append `--nop-profile local.json NOP:Order`
-using a [local decoder profile](nop-profiles.md). Missing keys are omitted.
+to include a contract number from the [sample group profile](nop-profiles.md#select-a-profile),
+save that UTF-8 Java properties file as `archive.properties` in the working
+directory. Continue with the synthetic job from the start of this guide.
+
+```sh
+java -cp "$cp" AfpProduction split "$job" "$work/contracts" "$TTF" \
+    --nop-profile archive.properties NOP:contract
+cat "$work/contracts/index.json"
+```
+
+Only the first group's `attributes` should contain `"NOP:contract":"000000000001"`.
+The second group's object is empty. Missing keys are omitted.
 Duplicate selected values fail the job. Raw NOPs and page-local attributes
 are excluded. No index fields are added to the PDF metadata. The pages
 still contain all their visible data.
