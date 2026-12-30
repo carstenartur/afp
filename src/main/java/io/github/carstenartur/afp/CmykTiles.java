@@ -20,7 +20,7 @@ final class CmykTiles {
     private final DocumentBudget budget;
     private final CmykTransform transform;
     private final BitSet covered=new BitSet();
-    private int[] pixels;
+    private int[] inks,preview;
     private int cols,rows,scale,x,y,width,height,count,total;
     private long previous=-1;
     private CmykTile tile;
@@ -61,10 +61,7 @@ final class CmykTiles {
             }
             tile.accept(id,body);
             if (tile.closed()) {
-                int[] rgb=tile.pixels(transform);
-                if (rgb.length!=width*height) throw new IOException("Invalid CMYK conversion size");
-                if (pixels==null) pixels=rgb;
-                else for (int j=0;j<height;j++) System.arraycopy(rgb,j*width,pixels,(y+j)*cols+x,width);
+                tile.writeTo(inks,preview,y*cols+x,cols,transform);
                 tile=null;
                 next=0x8c;
             }
@@ -104,11 +101,11 @@ final class CmykTiles {
             limits.checkDimensions(width,height);
             if (width>cols-x || height>rows-y || (long)width*height>1_000_000)
                 throw new IOException("Invalid tile extent");
-            if (pixels==null) {
+            if (inks==null) {
                 limits.checkDimensions(cols,rows);
                 budget.reserveRaster(cols,rows);
-                // A single full-size tile already supplies the complete output buffer.
-                if (width!=cols || height!=rows) pixels=new int[cols*rows];
+                inks=new int[cols*rows];
+                if (transform!=null) preview=new int[cols*rows];
             }
             for (int j=0;j<height;j++) {
                 int first=(y+j)*cols+x;
@@ -123,12 +120,13 @@ final class CmykTiles {
     }
 
     boolean closed() {
-        return pixels!=null && next==0x8c && tile==null && directory.isEmpty()
-                && covered.cardinality()==pixels.length;
+        return inks!=null && next==0x8c && tile==null && directory.isEmpty()
+                && covered.cardinality()==inks.length;
     }
 
     PageModel.Image render(ObjectArea area) throws IOException {
         if (!closed()) throw new IOException("Incomplete tile coverage");
-        return new PageModel.Image(area.x(),area.y(),area.width(),area.height(),cols,rows,pixels);
+        return new PageModel.Image(area.x(),area.y(),area.width(),area.height(),cols,rows,preview,null,
+                inks,transform==null ? null : transform.sourceProfile());
     }
 }

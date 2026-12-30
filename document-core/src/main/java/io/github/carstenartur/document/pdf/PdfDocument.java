@@ -19,7 +19,8 @@ public final class PdfDocument implements DocumentJob.Target {
     private boolean finished;
     private final PdfFont font;
     private final IdentityHashMap<Object, Integer> photos = new IdentityHashMap<>();
-    private final IdentityHashMap<Object, Integer> symbols = new IdentityHashMap<>();
+    private record Symbol(int id, int fill, Integer cmyk) {}
+    private final IdentityHashMap<Object, Symbol> symbols = new IdentityHashMap<>();
     private int symbolCost;
     private boolean failed;
     private int fontId;
@@ -116,18 +117,18 @@ public final class PdfDocument implements DocumentJob.Target {
         failed = false;
     }
 
-    int symbol(Object key, int cost, Page.Shape shape, boolean evenOdd, int fill)
+    int symbol(Object key, int cost, Page.Shape shape, boolean evenOdd, int fill, Integer cmyk)
             throws IOException {
-        Integer old = symbols.get(key);
-        if (old != null) return old;
+        Symbol old = symbols.get(key);
+        if (old != null) return old.fill == fill && Objects.equals(old.cmyk,cmyk) ? old.id : 0;
         if (cost < 1 || cost > 100000 - symbolCost || symbols.size() >= 2048) return 0;
         var form = new PdfCanvas(this);
-        form.path(shape, evenOdd, fill, null, null);
+        form.path(shape, evenOdd, fill, null, null, cmyk, null);
         int id =
                 stream(
                         "/Type /XObject /Subtype /Form /Resources << >> /BBox " + form.bounds(),
                         form.content());
-        symbols.put(key, id);
+        symbols.put(key, new Symbol(id,fill,cmyk));
         symbolCost += cost;
         return id;
     }

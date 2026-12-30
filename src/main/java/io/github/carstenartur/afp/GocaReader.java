@@ -160,7 +160,7 @@ final class GocaReader {
         private Join join=defaults.join;
         private int type=defaults.type;
         private List<Double> custom=List.of();
-        private int color=defaults.color;
+        private GocaColor color=defaults.color;
         private boolean filling, boundary, alternate;
         private final GocaPatterns patterns=new GocaPatterns(scale,budget,defaults.pattern);
         private int symbol=defaults.symbol;
@@ -204,9 +204,12 @@ final class GocaReader {
             require(path.size()>=2);
             budget.reserveOutlineSegments(path.size()+5+custom.size());
             boolean fill=filling && patterns.visible();
-            if (type!=8 && (!filling || boundary) || fill) {
-                var shape=new Path(path,fill?color:null,type!=8 && (!filling || boundary)?color:null,
-                        width,filling && alternate,stroke(),fill ? patterns.tile(color) : null);
+            boolean outline=type!=8 && (!filling || boundary);
+            if (outline || fill) {
+                var style=fill ? patterns.tile(color) : null;
+                var shape=new Path(path,fill?color.argb():null,outline?color.argb():null,
+                        width,filling && alternate,stroke(),style,
+                        fill && style==null ? color.cmyk() : null,outline ? color.cmyk() : null);
                 output.add(new Positioned(shape,state));
             }
             path.clear();
@@ -415,7 +418,8 @@ final class GocaReader {
                 if (op==0x93) {
                     require(row==h);
                     for (int j=0;j<n;j++) require(b[i+j]==0);
-                    var image=new Image(x,y,w*pixelWidth,h*pixelHeight,w,h,pixels);
+                    var image=new Image(x,y,w*pixelWidth,h*pixelHeight,w,h,pixels,null,
+                            key==0 ? color.mask(pixels.length) : null);
                     if (key==0) output.add(new Positioned(image,state));
                     else patterns.define(key,image);
                     return i+n;
@@ -423,7 +427,7 @@ final class GocaReader {
                 if (op==0x92) {
                     require(row<h && n==(w+7)/8);
                     for (int j=0;j<w;j++)
-                        if ((b[i+j/8]&(128>>(j%8)))!=0) pixels[row*w+j]=color;
+                        if ((b[i+j/8]&(128>>(j%8)))!=0) pixels[row*w+j]=color.argb();
                     row++;
                 } else require(op==1);
                 i+=n;

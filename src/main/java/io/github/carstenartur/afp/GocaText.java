@@ -55,7 +55,7 @@ final class GocaText {
         } // GSCH is a No-Op in AFP GOCA.
     }
 
-    void draw(Run run,int color,double x,double y,GraphicsState state,List<Mark> output,
+    void draw(Run run,GocaColor color,double x,double y,GraphicsState state,List<Mark> output,
               DocumentBudget budget) throws IOException {
         double w=cell ? width : run.advance(), h=cell ? height : run.size();
         if (w==0 || h==0) return;
@@ -71,7 +71,7 @@ final class GocaText {
             int cp=text.codePointAt(i);
             require(cp>=32 && cp!=0xffff && cp!=0xfffe && (cp<0xd800 || cp>0xdfff));
             int next=i+Character.charCount(cp);
-            output.add(new Positioned(new Text(px,py,text.substring(i,next),run.family(),run.size(),color,true),local));
+            output.add(new Positioned(new Text(px,py,text.substring(i,next),run.family(),run.size(),color.argb(),true,color.cmyk()),local));
             px+=dx; py+=dy;
             i=next;
         }

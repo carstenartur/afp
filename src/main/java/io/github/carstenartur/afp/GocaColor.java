@@ -5,20 +5,20 @@ import static io.github.carstenartur.afp.GocaReader.require;
 import java.io.IOException;
 
 /** AFPC-0008-03 table 5. Preview assumes black ink and white medium. */
-final class GocaColor {
-    private GocaColor() {}
+record GocaColor(int argb, Integer cmyk) {
+    static final GocaColor BLACK = new GocaColor(0xff000000,null);
     private static final int[] TABLE={0,0xff,0xff0000,0xff00ff,0xff00,0xffff,0xffff00,
             0xffffff,0,0xaa,0xff8000,0xaa00aa,0x009200,0x0092aa,0xc4a020,0x838383,0x903000};
 
-    static int indexed(int index) throws IOException {
+    static GocaColor indexed(int index) throws IOException {
         if (index==0xff07) index=8;
         else if (index==0xff08) index=7;
         else if (index>=0xff00 && index<=0xff06) index&=255;
         require(index>=0 && index<TABLE.length);
-        return 0xff000000|TABLE[index];
+        return new GocaColor(0xff000000|TABLE[index],null);
     }
 
-    static int process(byte[] b,int i,int n,boolean compact) throws IOException {
+    static GocaColor process(byte[] b,int i,int n,boolean compact) throws IOException {
         require(n>=9);
         int space=u16(b,i);
         if (compact && n==9) require(space==1);
@@ -30,19 +30,33 @@ final class GocaColor {
             }
             if (space==8) {
                 require(n==13 && u16(b,i+6)==0x0808 && u16(b,i+8)==0x0800);
-                return lab((b[i+10]&255)*100.0/255,b[i+11],b[i+12]);
+                return new GocaColor(lab((b[i+10]&255)*100.0/255,b[i+11],b[i+12]),null);
             }
             if (space==4) {
                 require(n==14 && u16(b,i+6)==0x0808 && u16(b,i+8)==0x0808);
-                // Device-independent preview approximation without an output ICC profile.
-                int k=255-(b[i+13]&255);
-                return 0xff000000 | component(b[i+10],k)<<16 | component(b[i+11],k)<<8 | component(b[i+12],k);
+                return channels(b,i+10,4);
             }
             require(space==1 && (n==13 || n==14 && b[i+13]==0));
             i+=4;
         }
         require(u16(b,i+2)==0x0808 && u16(b,i+4)==0x0800);
-        return 0xff000000 | u16(b,i+6)<<8 | (b[i+8]&255);
+        return channels(b,i+6,3);
+    }
+
+    /** Use the same RGB fallback for flat colors and every gradient stop. */
+    static GocaColor channels(byte[] b,int i,int count) {
+        if (count==3) return new GocaColor(0xff000000 | u16(b,i)<<8 | (b[i+2]&255),null);
+        int k=255-(b[i+3]&255);
+        int screen=0xff000000 | component(b[i],k)<<16 | component(b[i+1],k)<<8 | component(b[i+2],k);
+        return new GocaColor(screen,u16(b,i)<<16 | u16(b,i+2));
+    }
+
+    /** Uniform ink for a bilevel image. Coverage remains in its ARGB alpha channel. */
+    int[] mask(int length) {
+        if (cmyk==null) return null;
+        int[] samples=new int[length];
+        java.util.Arrays.fill(samples,cmyk);
+        return samples;
     }
 
     // CIELAB with D50 reference white to sRGB via the D50-adapted XYZ matrix.

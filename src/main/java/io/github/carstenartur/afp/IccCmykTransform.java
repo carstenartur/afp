@@ -13,12 +13,17 @@ import java.nio.ByteBuffer;
 /** A caller-selected source profile. No path or profile is resolved from document data. */
 final class IccCmykTransform implements CmykTransform {
     private final ColorConvertOp conversion;
+    private final io.github.carstenartur.document.Page.CmykProfile source;
+
+    @Override public io.github.carstenartur.document.Page.CmykProfile sourceProfile() { return source; }
 
     IccCmykTransform(byte[] data) throws IOException {
         if (data.length<132 || data.length>16_777_216 || ByteBuffer.wrap(data).getInt()!=data.length)
             throw new IOException("Invalid CMYK profile length");
         try {
-            var profile=ICC_Profile.getInstance(data.clone());
+            data=data.clone();
+            source=new io.github.carstenartur.document.Page.CmykProfile(data);
+            var profile=ICC_Profile.getInstance(data);
             if (profile.getColorSpaceType()!=ColorSpace.TYPE_CMYK
                     || (profile.getPCSType()!=ColorSpace.TYPE_XYZ && profile.getPCSType()!=ColorSpace.TYPE_Lab)
                     || (profile.getProfileClass()!=ICC_Profile.CLASS_INPUT

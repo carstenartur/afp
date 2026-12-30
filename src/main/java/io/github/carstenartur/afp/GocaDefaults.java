@@ -8,7 +8,8 @@ import java.io.IOException;
 
 /** Descriptor defaults are scoped to a graphics object, not shared between pages. */
 final class GocaDefaults {
-    int color=0xff000000, type, width=1, symbol=1;
+    GocaColor color=GocaColor.BLACK;
+    int type, width=1, symbol=1;
     Cap cap=Cap.ROUND;
     Join join=Join.ROUND;
     int cellX,cellY;
@@ -84,7 +85,7 @@ final class GocaDefaults {
                     referenceY=flag==15 ? 0 : (short)u16(b,i+2);
                 }
                 case 0xb0,0xb1,0xb2,0xb3 -> arc[bit]=flag==15 ? (bit<2 ? 1 : 0) : (short)n;
-                case 0x102 -> color=flag==15 ? 0xff000000 : GocaColor.process(b,i,length,false);
+                case 0x102 -> color=flag==15 ? GocaColor.BLACK : GocaColor.process(b,i,length,false);
                 case 0x110 -> normal=n/20.0;
                 default -> throw new IOException("Unsupported GOCA default attribute");
             }

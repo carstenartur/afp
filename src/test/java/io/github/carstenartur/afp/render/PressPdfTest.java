@@ -24,7 +24,7 @@ import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.junit.jupiter.api.Test;
 
-class PressPdfTest {
+public class PressPdfTest {
     static final PressPdf.Settings SETTINGS = new PressPdf.Settings("Run <A> & B München", "Press #7", 9, 3);
 
     @FunctionalInterface interface Draw { void draw(Page.Canvas c) throws IOException; }
@@ -39,40 +39,65 @@ class PressPdfTest {
 
     // Synthetic ICC v2 output device for CI. Both directions use 2^N nodes.
     // Test serialization and 3->4 channel conversion only, never production colors.
-    static byte[] testProfile() {
+    public static byte[] testProfile() {
         var b = ByteBuffer.allocate(8192);
         b.position(8);
         b.putInt(0x02100000).putInt(ICC_Profile.icSigOutputClass).putInt(ICC_Profile.icSigCmykData)
             .putInt(ICC_Profile.icSigLabData);
         b.position(36).putInt(0x61637370);
         b.position(68).putInt(63190).putInt(65536).putInt(54061);
-        b.position(128).putInt(3);
-        b.position(168);
-        for (int tag = 0; tag < 3; tag++) {
+        b.position(24).putShort((short)2026).putShort((short)1).putShort((short)1);
+        String[] tags={"A2B0","B2A0","wtpt","desc","cprt","gamt","A2B1","B2A1","A2B2","B2A2"};
+        b.position(128).putInt(tags.length);
+        b.position(132+12*tags.length);
+        for (int tag = 0; tag < tags.length; tag++) {
+            int index=132+12*tag;
+            b.put(index,tags[tag].getBytes(StandardCharsets.US_ASCII));
+            if (tag>=6) {
+                // All test intents share the same two LUTs.
+                b.putLong(index+4,b.getLong(136+(tag%2)*12));
+                continue;
+            }
             int start = b.position();
             if (tag == 2) {
                 b.putInt(0x58595a20).putInt(0).putInt(63190).putInt(65536).putInt(54061);
+            } else if (tag == 3) {
+                b.putInt(0x64657363).putInt(0).putInt(5).putInt(0x54657374).put((byte)0);
+                b.position(b.position()+78);
+            } else if (tag == 4) {
+                b.putInt(0x74657874).putInt(0).putInt(0x4d495400);
             } else {
-                int inputs = tag == 0 ? 4 : 3, outputs = 7 - inputs;
+                int inputs = tag == 0 ? 4 : 3, outputs = tag == 5 ? 1 : 7 - inputs;
                 b.putInt(0x6d667431).putInt(0).put((byte) inputs).put((byte) outputs).put((byte) 2).put((byte) 0);
                 for (int i = 0; i < 9; i++) b.putInt(i % 4 == 0 ? 65536 : 0);
                 for (int i = 0; i < inputs * 256; i++) b.put((byte) i);
                 for (int i = 0; i < (1 << inputs); i++) {
-                    if (inputs == 4) b.put((byte) ((i & 1) == 0 ? 255 : 0)).putShort((short) 0x8080);
+                    if (tag == 5) b.put((byte)0);
+                    else if (inputs == 4) b.put((byte) ((i & 1) == 0 ? 255 : 0)).putShort((short) 0x8080);
                     else b.put((byte) 0).put((byte) 0).put((byte) 0).put((byte) (i < 4 ? 255 : 0));
                 }
                 for (int i = 0; i < outputs * 256; i++) b.put((byte) i);
             }
-            int index = 132 + tag * 12;
-            b.putInt(index, switch (tag) {
-                case 0 -> ICC_Profile.icSigAToB0Tag;
-                case 1 -> ICC_Profile.icSigBToA0Tag;
-                default -> ICC_Profile.icSigMediaWhitePointTag;
-            });
             b.putInt(index + 4, start).putInt(index + 8, b.position() - start);
+            b.position((b.position()+3)&~3);
         }
         b.putInt(0, b.position());
         return java.util.Arrays.copyOf(b.array(), b.position());
+    }
+
+    @Test
+    void refusesIncompleteOutputProfilesEvenIfThePreviewTransformWorks() {
+        for (int i : new int[]{3,4,5,6,7,8,9}) {
+            byte[] profile=testProfile();
+            profile[132+12*i]='?';
+            assertThrows(IllegalArgumentException.class, () -> new CmykPress(profile));
+        }
+        byte[] truncated=testProfile();
+        ByteBuffer.wrap(truncated).putInt(132+5*12+8,32);
+        assertThrows(IllegalArgumentException.class, () -> new CmykPress(truncated));
+        byte[] channels=testProfile();
+        channels[ByteBuffer.wrap(channels).getInt(136+5*12)+9]=4;
+        assertThrows(IllegalArgumentException.class, () -> new CmykPress(channels));
     }
 
     @Test
@@ -111,6 +136,9 @@ class PressPdfTest {
         var s = out.toString(StandardCharsets.ISO_8859_1);
         assertTrue(s.startsWith("%PDF-1.6"));
         assertTrue(s.contains("/S /GTS_PDFX"));
+        assertTrue(s.contains("/Trapped /False"));
+        assertTrue(s.substring(s.lastIndexOf("trailer")).contains("/Info "));
+        assertTrue(s.contains("pdf:Trapped=\"False\""));
         assertTrue(s.contains("/N 4"));
         assertTrue(s.contains(new String(saved, StandardCharsets.ISO_8859_1)));
         assertTrue(s.contains("/TrimBox [9 9 135 63]"));
@@ -169,7 +197,7 @@ class PressPdfTest {
 
     @Test
     void colorsImagesJpegAndGradientsAndEmbedsFont() throws Exception {
-        var path = Path.of(System.getProperty("afp.test.cmyk", "/usr/share/color/icc/ghostscript/default_cmyk.icc"));
+        var path = Path.of(System.getProperty("afp.test.press", "target/test-press.icc"));
         var ttf = Path.of("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
         org.junit.jupiter.api.Assumptions.assumeTrue(Files.isRegularFile(ttf));
         byte[] profile = Files.isRegularFile(path) ? Files.readAllBytes(path) : testProfile();

@@ -51,7 +51,7 @@ public record DocumentPage(PageModel model) implements Page {
                             path.segments().size(),
                             shape(path.segments(), Transform.IDENTITY),
                             path.evenOdd(),
-                            path.fillArgb());
+                            path.fillArgb(),path.fillCmyk());
                 else draw(c, p.mark());
                 c.restore();
             }
@@ -63,7 +63,7 @@ public record DocumentPage(PageModel model) implements Page {
                     for(var stop:g.stops()){
                         int rgb=stop.argb();
                         if(rgb>>>24!=255)throw new IOException("Gradient alpha requires a soft mask");
-                        stops.add(new Page.Stop(stop.offset(),(rgb>>16&255)/255.,(rgb>>8&255)/255.,(rgb&255)/255.));
+                        stops.add(new Page.Stop(stop.offset(),(rgb>>16&255)/255.,(rgb>>8&255)/255.,(rgb&255)/255.,stop.cmyk()));
                     }
                     c.save();
                     c.clip(shape(p.segments(),Transform.IDENTITY),p.evenOdd());
@@ -91,7 +91,8 @@ public record DocumentPage(PageModel model) implements Page {
                         p.evenOdd(),
                         p.fillStyle()==null?p.fillArgb():null,
                         p.strokeArgb(),
-                        new Stroke(p.strokeWidth(), cap, join, 10, s.dash(), 0));
+                        new Stroke(p.strokeWidth(), cap, join, 10, s.dash(), 0),
+                        p.fillStyle()==null?p.fillCmyk():null,p.strokeCmyk());
             }
             case PageModel.Line l ->
                     c.path(
@@ -102,15 +103,16 @@ public record DocumentPage(PageModel model) implements Page {
                             false,
                             null,
                             l.argb(),
-                            new Stroke(l.width(), 0, 0, 10, List.of(), 0));
+                            new Stroke(l.width(), 0, 0, 10, List.of(), 0),null,l.cmyk());
             case PageModel.Text t ->
-                    c.text(t.fontFamily(), t.value(), t.size(), t.x(), t.y(), t.argb());
+                    c.text(t.fontFamily(), t.value(), t.size(), t.x(), t.y(), t.argb(),t.cmyk());
             case PageModel.Jpeg j -> c.jpeg(j, j.width(), j.height(), j::bytes);
             case PageModel.Image i -> {
                 if (i.vector() != null) throw new IOException("Unresolved SVG image");
                 c.save();
                 c.transform(i.width(), 0, 0, i.height(), i.x(), i.y());
-                c.pixels(i.pixelWidth(), i.pixelHeight(), i.argb());
+                if (i.hasCmyk()) c.processPixels(i);
+                else c.pixels(i.pixelWidth(), i.pixelHeight(), i.argb());
                 c.restore();
             }
         }

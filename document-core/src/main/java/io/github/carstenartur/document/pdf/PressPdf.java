@@ -48,6 +48,7 @@ public abstract class PressPdf {
         if (cmyk.length > 16_777_216 || srgb.length > 16_777_216)
             throw new IllegalArgumentException("ICC profile too large");
         checkVersion(cmyk);
+        OutputProfile.check(cmyk);
         checkVersion(srgb);
         profile = cmyk.clone();
         rgb = srgb.clone();
@@ -99,6 +100,14 @@ public abstract class PressPdf {
         final byte[] metadata;
         final PdfParts parts;
         private int rgbId;
+        private io.github.carstenartur.document.Page.CmykProfile checked;
+
+        void requireMatchingProfile(io.github.carstenartur.document.Page.CmykProfile source) throws IOException {
+            if (source == null || checked == source) return;
+            if (!source.matches(colors.profile))
+                throw new IOException("CMYK source and output profiles differ. Preserving plates requires the same printing condition");
+            checked = source;
+        }
 
         Job(PressPdf colors, Settings settings, PdfParts parts) {
             this.parts = parts;
@@ -107,7 +116,7 @@ public abstract class PressPdf {
             metadata = xmp();
         }
 
-        // ISO 15930-7:2010 clauses 6.10 and 6.11. No separate Info dictionary to drift out of sync.
+        // ISO 15930-7:2010 clauses 6.10 and 6.11. Info mirrors only pdf:Trapped.
         byte[] xmp() {
             String date = Instant.now().truncatedTo(ChronoUnit.SECONDS).toString();
             String title = settings.title().replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");

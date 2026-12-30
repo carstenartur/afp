@@ -120,7 +120,8 @@ public final class AfpPageReader implements DocumentReader {
         this(source,external,language,source.cmyk);
     }
 
-    /** Apply a trusted CMYK input profile to tiled IOCA image data, producing sRGB. */
+    /** Use a trusted source profile for the sRGB preview of tiled IOCA images.
+     * Original separations are retained. The press target requires a byte-identical output profile. */
     public AfpPageReader withCmykProfile(byte[] profile) throws IOException {
         return new AfpPageReader(this,library,language,new IccCmykTransform(profile));
     }

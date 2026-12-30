@@ -31,10 +31,16 @@ public final class AfpPress {
         var source = Path.of(args[1]);
         var destination = Path.of(args[2]).toAbsolutePath();
         byte[] font = resource(args[3]);
-        var press = new CmykPress(resource(args[4]));
+        byte[] outputProfile = resource(args[4]);
+        var press = new CmykPress(outputProfile);
         var settings = new PressPdf.Settings(args[5], args[6], Double.parseDouble(args[7]), Double.parseDouble(args[8]));
         var reader = new AfpPageReader(new FontResource("Monospaced", Charset.forName("IBM500"), 10, Map.of()));
-        if (args.length == 10) reader = reader.withCmykProfile(resource(args[9]));
+        if (args.length == 10) {
+            byte[] inputProfile = resource(args[9]);
+            if (!java.util.Arrays.equals(inputProfile,outputProfile))
+                throw new IllegalArgumentException("Preserving CMYK plates requires identical input and output profiles");
+            // The CLI never displays the image. Avoid allocating an unused ICC preview.
+        }
         var temporary = Files.createTempFile(destination.getParent(), ".press-", ".tmp");
         try {
             try (var output = new BufferedOutputStream(Files.newOutputStream(temporary))) {

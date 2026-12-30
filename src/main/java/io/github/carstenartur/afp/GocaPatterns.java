@@ -54,7 +54,7 @@ final class GocaPatterns {
     void gradient(byte[] b,int i,int end,boolean radial,double left,double top,int p,int q,int r,int s)
             throws IOException {
         int base=radial ? 35 : 31;
-        require(end-i>=base && (end-i-base)%5==0 && u16(b,i)==0);
+        require(end-i>=base && u16(b,i)==0);
         int key=u16(b,i+2);
         require(key>=256 && key<0xfe00 && (key&255)!=0);
         double x0=left+scale*(short)u16(b,i+4), y0=top-scale*(short)u16(b,i+6);
@@ -72,28 +72,35 @@ final class GocaPatterns {
             matrix=new Transform(dx,dy,-dy,dx,x0,y0);
             i+=12;
         }
-        require(b[i]==13 && u16(b,i+1)==1 && b[i+17]==b[i+18]);
-        var spread=switch (b[i+17]) {
+        // AFPC-0008-03 linear and radial gradients. Only the first color carries the full
+        // process descriptor. Subsequent values inherit its component layout.
+        int channels=u16(b,i+1)==4 ? 4 : 3;
+        require(b[i]==10+channels && u16(b,i+1)==(channels==4?4:1));
+        int finish=i+11+channels, flags=finish+channels;
+        require(flags+2<=end && (end-flags-2)%(2+channels)==0 && b[flags]==b[flags+1]);
+        var spread=switch (b[flags]) {
             case 1 -> Spread.PAD;
             case 2 -> Spread.REPEAT;
             case 3 -> Spread.REFLECT;
             default -> throw new IOException("Unsupported GOCA gradient spread");
         };
         var stops=new ArrayList<Stop>();
-        stops.add(new Stop(0,GocaColor.process(b,i+1,13,false)));
-        int last=rgb(b,i+14);
-        for (i+=19;i<end;i+=5) {
+        stops.add(stop(0,GocaColor.process(b,i+1,10+channels,false)));
+        for (i=flags+2;i<end;i+=2+channels) {
             double offset=u16(b,i)/10000.0;
             require(offset>stops.getLast().offset() && offset<1);
-            stops.add(new Stop(offset,rgb(b,i+2)));
+            stops.add(stop(offset,GocaColor.channels(b,i+2,channels)));
         }
-        stops.add(new Stop(1,last));
+        stops.add(stop(1,GocaColor.channels(b,finish,channels)));
         define(key,new Gradient(radial,matrix,spread,stops));
     }
 
-    private static int rgb(byte[] b,int i) { return 0xff000000|u16(b,i)<<8|(b[i+2]&255); }
+    private static Stop stop(double offset,GocaColor color) {
+        return new Stop(offset,color.argb(),color.cmyk());
+    }
 
-    Fill tile(int color) throws IOException {
+    Fill tile(GocaColor paint) throws IOException {
+        int color=paint.argb();
         if (set!=0) {
             var fill=custom.get(set*256+symbol);
             if (fill instanceof Gradient gradient) {
@@ -106,7 +113,7 @@ final class GocaPatterns {
             budget.reserveRaster(w,h);
             var pixels=template.argb();
             for (int i=0;i<pixels.length;i++) if (pixels[i]!=0) pixels[i]=color;
-            return new Image(x,y,w*scale,h*scale,w,h,pixels);
+            return new Image(x,y,w*scale,h*scale,w,h,pixels,null,paint.mask(pixels.length));
         }
         if (symbol==16 || symbol==0) return null;
         budget.reserveRaster(8,8);
@@ -123,6 +130,6 @@ final class GocaPatterns {
             };
             if (ink) pixels[8*j+i]=color;
         }
-        return new Image(0,0,8*scale,8*scale,8,8,pixels);
+        return new Image(0,0,8*scale,8*scale,8,8,pixels,null,paint.mask(pixels.length));
     }
 }

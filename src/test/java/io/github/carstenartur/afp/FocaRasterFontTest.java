@@ -67,6 +67,22 @@ class FocaRasterFontTest {
         return new ByteArrayInputStream(out.toByteArray());
     }
 
+    @Test void processInkColorsOnlyThePlacedRasterGlyph() throws IOException {
+        var reader=new PtocaTextInterpreter(Charset.forName("IBM500"),"mono",10,1,1);
+        var font=FocaRasterFont.read(font(0),codePage(3));
+        reader.nativeFonts(Map.of(1,font),DocumentLimits.DEFAULT.newBudget());
+        PtocaReader.read(hex("2bd304c7000104d3000203f10110810004000000000808080800ff000003db410475000003da41"),reader);
+        var marks=reader.resolvedMarks();
+        var magenta=(PageModel.Image)((PageModel.Positioned)marks.getFirst()).mark();
+        assertEquals(0x00ff0000,magenta.ink(0));
+        assertEquals(0xffff00ff,magenta.pixel(0));
+        assertEquals(0,magenta.alpha(1));
+        var black=(PageModel.Image)((PageModel.Positioned)marks.getLast()).mark();
+        assertSame(font.resolve(0x41,null).mask(),black);
+        assertFalse(black.hasCmyk());
+        assertEquals(0xff000000,black.pixel(0));
+    }
+
     @Test void bareExternalFocaObjectsResolveInEitherOrder() throws IOException {
         for (boolean coded : List.of(true,false)) {
             var library = coded ? AfpResourceLibrary.read(alias(),codePage(3),font(0))

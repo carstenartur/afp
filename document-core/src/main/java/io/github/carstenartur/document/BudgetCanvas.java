@@ -47,16 +47,28 @@ final class BudgetCanvas implements Page.Canvas {
     public void path(Page.Shape s,boolean evenOdd,Integer fill,Integer ink,Page.Stroke stroke) {
         out.path(bounded(s),evenOdd,fill,ink,stroke);
     }
+    public void path(Page.Shape s,boolean evenOdd,Integer fill,Integer ink,Page.Stroke stroke,
+                     Integer fillCmyk,Integer strokeCmyk) {
+        out.path(bounded(s),evenOdd,fill,ink,stroke,fillCmyk,strokeCmyk);
+    }
     public void graphic(Page.Shape s,boolean evenOdd,Integer fill,Integer ink,Page.Stroke stroke) {
         out.graphic(bounded(s),evenOdd,fill,ink,stroke);
     }
     public void symbol(Object key,int cost,Page.Shape s,boolean evenOdd,int fill) throws IOException {
         out.symbol(key,cost,bounded(s),evenOdd,fill);
     }
+    public void symbol(Object key,int cost,Page.Shape s,boolean evenOdd,int fill,Integer cmyk) throws IOException {
+        out.symbol(key,cost,bounded(s),evenOdd,fill,cmyk);
+    }
     public void text(String family,String text,double size,double x,double y,int color) throws IOException {
         require(caps.text() || text.isEmpty(),"text");
         job.spend(1L + text.length());
         out.text(family,text,size,x,y,color);
+    }
+    public void text(String family,String text,double size,double x,double y,int color,Integer cmyk) throws IOException {
+        require(caps.text() || text.isEmpty(),"text");
+        job.spend(1L + text.length());
+        out.text(family,text,size,x,y,color,cmyk);
     }
     public void printPaint(boolean overprint,Page.Screen screen) throws IOException {
         require(caps.printPreview(),"print preview");
@@ -81,6 +93,10 @@ final class BudgetCanvas implements Page.Canvas {
         require(!interpolate || caps.interpolation(),"interpolation");
         job.image(w,h);
         out.pixels(w,h,argb,interpolate);
+    }
+    public void processPixels(Page.ProcessImage image) throws IOException {
+        job.image(image.pixelWidth(),image.pixelHeight());
+        out.processPixels(image);
     }
     public void samples(int w,int h,IntUnaryOperator source,boolean interpolate) throws IOException {
         require(!interpolate || caps.interpolation(),"interpolation");

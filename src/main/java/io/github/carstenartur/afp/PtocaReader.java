@@ -10,6 +10,8 @@ public final class PtocaReader {
 
     public interface Listener {
         default void textColor(int argb) throws IOException {}
+        /** Original CMYK components in byte order C, M, Y, K when the SEC supplies them. */
+        default void textColor(int argb,Integer cmyk) throws IOException { textColor(argb); }
         /** Before a control other than TRN. A split code unit must be complete here. */
         default void endTransparentRun() throws IOException {}
         default void variableSpaceIncrement(int coordinate) throws IOException {
@@ -109,11 +111,14 @@ public final class PtocaReader {
             if (runs!=null && function!=0x6a) runs.flush(listener);
             if ((function&0xfe)!=0xda) listener.endTransparentRun();
             switch (function & 0xfe) {
-                case 0x80 -> listener.textColor(GocaColor.process(payload,parameterOffset,parameterLength,false));
+                case 0x80 -> {
+                    var color=GocaColor.process(payload,parameterOffset,parameterLength,false);
+                    listener.textColor(color.argb(),color.cmyk());
+                }
                 case 0x74 -> {
                     if ((parameterLength!=2 && parameterLength!=3) || coordinate(payload,parameterOffset,2)!=0)
                         throw new IOException("Unsupported text color");
-                    listener.textColor(0xff000000);
+                    listener.textColor(0xff000000,null);
                 }
                 case 0xd0 -> {
                     int units=coordinate(payload,parameterOffset,parameterLength);

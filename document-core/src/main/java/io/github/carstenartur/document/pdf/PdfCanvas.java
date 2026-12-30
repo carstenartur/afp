@@ -39,8 +39,13 @@ final class PdfCanvas implements Page.Canvas, Page.Pen {
     @Override
     public void symbol(Object key, int cost, Shape shape, boolean evenOdd, int fill)
             throws IOException {
-        int id = doc.symbol(key, cost, shape, evenOdd, fill);
-        if (id == 0) Page.Canvas.super.symbol(key, cost, shape, evenOdd, fill);
+        symbol(key,cost,shape,evenOdd,fill,null);
+    }
+
+    @Override public void symbol(Object key,int cost,Shape shape,boolean evenOdd,int fill,Integer cmyk)
+            throws IOException {
+        int id = doc.symbol(key, cost, shape, evenOdd, fill, doc.press == null ? null : cmyk);
+        if (id == 0) path(shape,evenOdd,fill,null,null,cmyk,null);
         else {
             images.add(id);
             op("/I" + id + " Do");
@@ -105,13 +110,13 @@ final class PdfCanvas implements Page.Canvas, Page.Pen {
         op(evenOdd ? "W* n" : "W n");
     }
 
-    private void paint(String op, int color) {
+    private void paint(String op, int color, Integer cmyk) {
         if ((color >>> 24) != 255)
             throw new IllegalArgumentException("Translucent vector paint unsupported");
         if (doc.press == null) {
             op(op, ((color >> 16) & 255) / 255., ((color >> 8) & 255) / 255., (color & 255) / 255.);
         } else {
-            int ink = doc.press.colors.convert(color);
+            int ink = cmyk == null ? doc.press.colors.convert(color) : cmyk;
             op(op.equals("rg") ? "k" : "K", (ink >>> 24) / 255., ((ink >>> 16) & 255) / 255.,
                     ((ink >>> 8) & 255) / 255., (ink & 255) / 255.);
         }
@@ -119,9 +124,14 @@ final class PdfCanvas implements Page.Canvas, Page.Pen {
 
     @Override
     public void path(Shape shape, boolean evenOdd, Integer fill, Integer ink, Stroke stroke) {
-        if (fill != null) paint("rg", fill);
+        path(shape,evenOdd,fill,ink,stroke,null,null);
+    }
+
+    @Override public void path(Shape shape, boolean evenOdd, Integer fill, Integer ink, Stroke stroke,
+                               Integer fillCmyk, Integer strokeCmyk) {
+        if (fill != null) paint("rg", fill, fillCmyk);
         if (ink != null) {
-            paint("RG", ink);
+            paint("RG", ink, strokeCmyk);
             op("w", stroke.width());
             op("J", stroke.cap());
             op("j", stroke.join());
@@ -138,11 +148,16 @@ final class PdfCanvas implements Page.Canvas, Page.Pen {
     @Override
     public void text(String family, String text, double size, double x, double y, int color)
             throws IOException {
+        text(family,text,size,x,y,color,null);
+    }
+
+    @Override public void text(String family,String text,double size,double x,double y,int color,Integer cmyk)
+            throws IOException {
         if (text.isEmpty()) return;
         if (family.startsWith("AFPEmbedded") || family.startsWith("Vertical"))
             throw new IOException("Unresolved embedded font");
         font = doc.fontId();
-        paint("rg", color);
+        paint("rg", color, cmyk);
         code.append("BT /F ");
         op("Tf", size);
         op("Tm", 1, 0, 0, -1, x, y);
@@ -178,7 +193,13 @@ final class PdfCanvas implements Page.Canvas, Page.Pen {
 
     @Override public void shade(Page.Gradient gradient) throws IOException {
         int id=doc.reserve();
-        String space = doc.press == null ? "/DeviceRGB" : doc.press.gradientSpace(doc);
+        String space = "/DeviceRGB";
+        if (doc.press != null) {
+            boolean process = gradient.stops().getFirst().cmyk() != null;
+            for (Page.Stop stop : gradient.stops())
+                if (process != (stop.cmyk() != null)) throw new IOException("Mixed gradient color spaces");
+            space = process ? "/DeviceCMYK" : doc.press.gradientSpace(doc);
+        }
         doc.object(id, PdfShading.gradient(gradient, space));
         shades.add(id);
         op("/Sh"+id+" sh");
@@ -186,8 +207,38 @@ final class PdfCanvas implements Page.Canvas, Page.Pen {
 
     @Override public void pixels(int w,int h,int[] argb,boolean interpolate) throws IOException {
         if (interpolate && doc.archival) throw new IOException("PDF/A requires interpolation off");
-        if (w < 1 || h < 1 || (long) w * h != argb.length || argb.length > 16000000)
-            throw new IOException("Invalid PDF raster");
+        if ((long) w * h != argb.length) throw new IOException("Invalid PDF raster length");
+        raster(w,h,argb,null,interpolate);
+    }
+
+    @Override public void processPixels(ProcessImage source) throws IOException {
+        if (doc.press == null) {
+            Page.Canvas.super.processPixels(source);
+            return;
+        }
+        doc.press.requireMatchingProfile(source.sourceProfile());
+        raster(source.pixelWidth(),source.pixelHeight(),null,source,false);
+    }
+
+    private static void writeInks(ProcessImage image,int count,java.io.OutputStream dest) throws IOException {
+        byte[] buffer = new byte[4 * Math.min(count, 16384)];
+        int pos = 0;
+        for (int i = 0; i < count; i++) {
+            int ink = image.ink(i);
+            buffer[pos++] = (byte)(ink >>> 24);
+            buffer[pos++] = (byte)(ink >>> 16);
+            buffer[pos++] = (byte)(ink >>> 8);
+            buffer[pos++] = (byte)ink;
+            if (pos == buffer.length) {
+                dest.write(buffer);
+                pos = 0;
+            }
+        }
+        if (pos > 0) dest.write(buffer,0,pos);
+    }
+
+    private void raster(int w,int h,int[] argb,ProcessImage source,boolean interpolate) throws IOException {
+        if (w < 1 || h < 1 || (long) w * h > 16000000) throw new IOException("Invalid PDF raster");
         String dict =
                 "/Type /XObject /Subtype /Image /Width "
                         + w
@@ -196,15 +247,23 @@ final class PdfCanvas implements Page.Canvas, Page.Pen {
                         + (interpolate ? " /Interpolate true" : "")
                         + " /BitsPerComponent 8 /ColorSpace ";
         String mask = "";
-        for (int p : argb) {
-            if ((p >>> 24) == 255) continue;
-            byte[] a = new byte[argb.length];
-            for (int i = 0; i < a.length; i++) a[i] = (byte) (argb[i] >>> 24);
-            mask = " /SMask " + doc.stream(dict + "/DeviceGray", a) + " 0 R";
-            break;
+        byte[] coverage = null;
+        for (int i=0;i<w*h;i++) {
+            int alpha = source == null ? argb[i] >>> 24 : source.alpha(i);
+            if (alpha == 255) continue;
+            if (alpha < 0 || alpha > 255) throw new IOException("Invalid raster alpha");
+            if (coverage == null) {
+                coverage = new byte[w*h];
+                java.util.Arrays.fill(coverage,(byte)255);
+            }
+            coverage[i] = (byte)alpha;
         }
+        if (coverage != null) mask = " /SMask " + doc.stream(dict + "/DeviceGray", coverage) + " 0 R";
         if (doc.press != null) {
-            image(doc.cmykImage(dict + "/DeviceCMYK" + mask, out -> doc.press.colors.pixels(argb, out)), 1, 1);
+            image(doc.cmykImage(dict + "/DeviceCMYK" + mask, out -> {
+                if (source == null) doc.press.colors.pixels(argb, out);
+                else writeInks(source,w*h,out);
+            }), 1, 1);
             return;
         }
         byte[] rgb = new byte[3 * argb.length];
