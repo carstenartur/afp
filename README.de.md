@@ -59,11 +59,17 @@ einen Tag oder hältst den Commit mit `git rev-parse HEAD` fest. [Versionen und 
 
 | Variante | Verwendung |
 | --- | --- |
-| [Java-Vorabversion 0.1.0-alpha.2](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.2) | Für reproduzierbare Builds den [markierten Quellstand](https://github.com/carstenartur/afp/tree/v0.1.0-alpha.2) in einem eigenen Arbeitsverzeichnis auschecken und [lokal mit Maven einbinden](https://github.com/carstenartur/afp/blob/v0.1.0-alpha.2/docs/user-guide.md#embed-the-library). |
-| [Browser-Paket auf npm](https://www.npmjs.com/package/@carstenhammer/afp) | `npm install --save-exact --ignore-scripts @carstenhammer/afp@0.1.0-alpha.2` · [API dieser Version](https://github.com/carstenartur/afp/blob/v0.1.0-alpha.2/tools/teavm/npm/README.md) |
-| [Quellversion 0.1.0-alpha.3](docs/releases/0.1.0-alpha.3.md) | Lokal bauen für ICC im Browser, Zugriff auf Seitentext und Bytebereiche, Validierung, Metadaten, Docling und die Druckwerkzeuge der JVM. [npm-Archiv bauen und testen](docs/npm.md#build-the-npm-archive). |
+| [Java 0.1.0-alpha.3](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.3) | Lade JAR, POM und Prüfsummen herunter. Binde die [Laufzeitabhängigkeiten mit Maven](docs/user-guide.md#embed-the-library) ein. |
+| [Browser-Paket auf npm](https://www.npmjs.com/package/@carstenhammer/afp/v/0.1.0-alpha.3) | [Die erste Seite in HTML anzeigen](tools/teavm/npm/README.md#display-the-first-page) oder [TypeScript verwenden](docs/npm.md#use-typescript). |
+| [Quellstand der dritten Alpha](https://github.com/carstenartur/afp/tree/v0.1.0-alpha.3) | [Neuerungen nachlesen](docs/releases/0.1.0-alpha.3.md) oder [das npm-Archiv bauen und testen](docs/npm.md#build-the-npm-archive). |
 
-Das **npm-Modul** enthält die Browser-API und den Worker. Der [vollständige Viewer](docs/browser-rendering.md#build-the-viewer) ergänzt die Bedienoberfläche für Navigation, Feldanzeige und Dateivergleich. Am 30. Dezember 2026 verwiesen `latest` und `alpha` auf npm beide auf `0.1.0-alpha.2`.
+Für deine Webanwendung installierst du die geprüfte Version und speicherst die Datei `package-lock.json` im Projekt.
+
+```sh
+npm install --save-exact --ignore-scripts @carstenhammer/afp@0.1.0-alpha.3
+```
+
+Das **npm-Modul** enthält die Browser-API und den Worker. Der [vollständige Viewer](docs/browser-rendering.md#build-the-viewer) ergänzt die Bedienoberfläche für Navigation, Feldanzeige und Dateivergleich. Die [Installationsanleitung](docs/npm.md#install-from-npm) zeigt, wie du die aktuellen Tags `latest` und `alpha` prüfst und das Paket offline installierst.
 
 Wenn du AFP und [JavaPostScript](https://github.com/carstenartur/JavaPostScript) zusammen nutzt, baue den [gemeinsamen Dokumentenkern](document-core/README.md#building-the-consumers) einmal für beide Bibliotheken. Das eigenständige AFP-Paket enthält ihn bereits.
 

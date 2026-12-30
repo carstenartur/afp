@@ -1,6 +1,6 @@
 # Embed the AFP renderer with npm
 
-[Browser package](https://www.npmjs.com/package/@carstenhammer/afp) · [First page in HTML](../tools/teavm/npm/README.md#display-the-first-page) · [TypeScript](#use-typescript) · [Local build](#build-the-npm-archive) · [Troubleshooting](#troubleshooting)
+[Install from npm](#install-from-npm) · [First page in HTML](../tools/teavm/npm/README.md#display-the-first-page) · [TypeScript](#use-typescript) · [Local build](#build-the-npm-archive) · [Troubleshooting](#troubleshooting)
 
 Use **`@carstenhammer/afp`** when your web application owns the file picker,
 navigation and output. It reads a local `File` or `Blob` in a dedicated
@@ -10,12 +10,15 @@ or [run a downloaded copy](browser-rendering.md#run-a-downloaded-viewer).
 
 ## Choose a version
 
-On 30 December 2026 both `latest` and `alpha` pointed to `0.1.0-alpha.2`.
-The repository builds `0.1.0-alpha.3`. A deployment to GitHub Pages and a
-[release to npm](publication.md) happen independently. The viewer column
-describes the controls in the full application built from this checkout.
+Use [0.1.0-alpha.3 on npm](https://www.npmjs.com/package/@carstenhammer/afp/v/0.1.0-alpha.3)
+for all examples below. The [GitHub prerelease](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.3)
+includes the same npm archive, a separate viewer demo and the Java library.
+[0.1.0-alpha.2](https://www.npmjs.com/package/@carstenhammer/afp/v/0.1.0-alpha.2)
+remains available for existing applications. The viewer column describes
+the full application. Its [Pages deployment and npm releases](publication.md)
+can change independently.
 
-| Task | npm `0.1.0-alpha.2` | Local `0.1.0-alpha.3` | Full viewer |
+| Task | npm `0.1.0-alpha.2` | npm `0.1.0-alpha.3` | Full viewer |
 | --- | --- | --- | --- |
 | Display pages and load external AFP resources | `page()`, `pages()`, `resources` | Same | File picker and page controls |
 | Preview selected [barcode objects](production-sheets.md#barcode-profile) | Data Matrix | Also Code 128, QR Code and PDF417 | Drawn on the page |
@@ -32,23 +35,49 @@ browser, including when integrating with a server-rendered application.
 
 ## Install from npm
 
-In a new project directory, pin a tested version. Keep the lockfile with
-your application. To check for changes in the registry, inspect the tags
-and compare `dist.integrity` with the package entry in `package-lock.json`.
+The README bundled with `0.1.0-alpha.3` shows a local archive for this
+version. You can install it directly from the registry. In a new project
+directory, pin the release and keep the lockfile with your application.
 
 ```sh
-npm view @carstenhammer/afp dist-tags --json
-npm view @carstenhammer/afp@0.1.0-alpha.2 dist.integrity
-npm install --save-exact --ignore-scripts @carstenhammer/afp@0.1.0-alpha.2
+npm install --save-exact --ignore-scripts @carstenhammer/afp@0.1.0-alpha.3
 npm ls @carstenhammer/afp
 ```
 
-For the second alpha the registry and downloaded 847,576-byte archive
-gave the following integrity value.
+To follow a tag, check which version it selects before installing. With
+the default npm configuration, `npm install @carstenhammer/afp` uses
+`latest` in a new project. `npm install @carstenhammer/afp@alpha` requests
+the `alpha` tag explicitly. Both tags can move. To reproduce an older
+installation, use `@carstenhammer/afp@0.1.0-alpha.2` in the pinned command.
+
+```sh
+npm view @carstenhammer/afp dist-tags --json
+npm view @carstenhammer/afp@latest version
+npm view @carstenhammer/afp@alpha version
+npm view @carstenhammer/afp@0.1.0-alpha.3 dist.integrity
+```
+
+For `0.1.0-alpha.3`, compare `dist.integrity` and the package entry in
+`package-lock.json` with this SHA-512 value for the 1,154,610-byte archive.
 
 ```text
-sha512-9S5qmS23pgd6ckuRhDb6vjrLfgkAKwz3rviyjJ1YxOV8cC+jlpqvLMA2QuaH409bQazqr7IuWQvzWwlR6CjX0Q==
+sha512-7PYT06zcB+OkK0lG8jN+Mfig8ogpjT/X7QUg3E1ao7XtwKZOimQm5F2ZJF9YUqOm+ayPXAv2I6nqZf2QvaNw+A==
 ```
+
+For an offline installation, download the
+[release archive](https://github.com/carstenartur/afp/releases/download/v0.1.0-alpha.3/carstenhammer-afp-0.1.0-alpha.3.tgz)
+and [SHA256SUMS](https://github.com/carstenartur/afp/releases/download/v0.1.0-alpha.3/SHA256SUMS).
+In the download directory, verify just the tarball before installing it.
+On macOS, replace `sha256sum` with `shasum -a 256`.
+
+```sh
+file=carstenhammer-afp-0.1.0-alpha.3.tgz
+awk -v file="$file" '$2 == file' SHA256SUMS | sha256sum -c - &&
+  npm install --offline --ignore-scripts "./$file"
+```
+
+For all four artifacts, follow the [release checklist](publication.md#verify-a-release).
+For a development checkout, see [Build the npm archive](#build-the-npm-archive).
 
 ## Show one page
 
