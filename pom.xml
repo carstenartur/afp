@@ -101,7 +101,7 @@
       <id>core-source</id>
       <activation><property><name>!document.core.jar</name></property></activation>
       <build><plugins><plugin>
-        <groupId>org.codehaus.mojo</groupId><artifactId>build-helper-maven-plugin</artifactId><version>3.6.1</version>
+        <groupId>org.codehaus.mojo</groupId><artifactId>build-helper-maven-plugin</artifactId><version>3.9.0</version>
         <executions><execution>
           <id>compile-document-core</id><phase>generate-sources</phase><goals><goal>add-source</goal></goals>
           <configuration><sources><source>document-core/src/main/java</source></sources></configuration>
