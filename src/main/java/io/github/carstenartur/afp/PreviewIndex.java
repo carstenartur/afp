@@ -200,10 +200,12 @@ public final class PreviewIndex {
             try {
                 if (++fields>4_000_000 || offset>Integer.MAX_VALUE-field.encodedLength())
                     throw new IOException("Preview index limit");
-                if (field.flags()!=0) throw new IOException("Unsupported preview field flags");
+                if (field.flags()!=0 && !field.isNonPrinting())
+                    throw new IOException("Unsupported preview field flags");
                 int id=field.identifier();
                 if (id==0xd3a8af) start=offset;
                 offset+=field.encodedLength();
+                if (field.isNonPrinting()) return;
                 if (id==0xd3a9af) {
                     if (pageCount>=100000 || offset-start>16*1024*1024) throw new IOException("Preview page limit");
                     if (pageCount*2==offsets.length)

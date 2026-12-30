@@ -29,6 +29,7 @@ final class StandaloneImage implements AfpListener {
 
     @Override public void field(StructuredField field) {
         try {
+            if (field.identifier()==0xd3eeee) return;
             if (field.flags() != 0) throw new IOException("Unsupported image flags");
             switch (field.identifier()) {
                 case 0xd3a8fb -> {

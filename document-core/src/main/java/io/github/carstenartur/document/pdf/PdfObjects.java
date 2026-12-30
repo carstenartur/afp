@@ -9,12 +9,19 @@ import java.util.*;
  * validates page content and supplies trusted sRGB data for archival output.
  * Discard all output after a failed write. */
 public final class PdfObjects {
+    static final int MAX_DESCRIPTION_CHARS = 1_048_576;
     private final int maxObjects;
     private final byte[] archive;
+    private final byte[] xmp;
     private final String fileId;
 
     public PdfObjects(OutputStream output, byte[] profile, byte[] id, long limit,
                       int maxObjects, boolean legacy) throws IOException {
+        this(output, profile, id, limit, maxObjects, legacy, null);
+    }
+
+    PdfObjects(OutputStream output, byte[] profile, byte[] id, long limit,
+               int maxObjects, boolean legacy, String description) throws IOException {
         this.maxObjects = maxObjects;
         if (limit < 1 || limit > 9999999999L)
             throw new IllegalArgumentException("Invalid PDF size limit");
@@ -30,6 +37,7 @@ public final class PdfObjects {
                         || length(profile) != profile.length))
             throw new IllegalArgumentException(
                     "Expected trusted sRGB display profile and 16-byte ID");
+        xmp = profile == null && description == null ? null : metadata(profile != null, description);
         archive = profile == null ? null : profile.clone();
         fileId = profile == null ? "" : hex(id);
         out = new Limited(output, limit);
@@ -166,18 +174,44 @@ public final class PdfObjects {
 
     public enum Duplex { Simplex, DuplexFlipLongEdge, DuplexFlipShortEdge }
 
-    static byte[] metadata() {
-        return """
+    private static byte[] metadata(boolean archival, String description) {
+        var packet = new StringBuilder("""
         <?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?>
         <x:xmpmeta xmlns:x="adobe:ns:meta/">
           <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+        """);
+        if (archival) packet.append("""
             <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/"
               pdfaid:part="2" pdfaid:conformance="B"/>
+        """);
+        if (description != null) {
+            if (description.length() > MAX_DESCRIPTION_CHARS)
+                throw new IllegalArgumentException("PDF description too long");
+            packet.append("    <rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\">")
+                  .append("<dc:description><rdf:Alt><rdf:li xml:lang=\"x-default\">");
+            for (int i = 0; i < description.length(); ) {
+                int c = description.codePointAt(i);
+                i += Character.charCount(c);
+                switch (c) {
+                    case '&' -> packet.append("&amp;");
+                    case '<' -> packet.append("&lt;");
+                    case '>' -> packet.append("&gt;");
+                    case '\r' -> packet.append("&#13;");
+                    default -> {
+                        if ((c < 32 && c != '\n' && c != '\t') || (c >= 0xd800 && c <= 0xdfff)
+                                || c == 0xfffe || c == 0xffff)
+                            throw new IllegalArgumentException("Invalid XML character in PDF description");
+                        packet.appendCodePoint(c);
+                    }
+                }
+            }
+            packet.append("</rdf:li></rdf:Alt></dc:description></rdf:Description>\n");
+        }
+        return packet.append("""
           </rdf:RDF>
         </x:xmpmeta>
         <?xpacket end="w"?>
-        """
-                .getBytes(StandardCharsets.UTF_8);
+        """).toString().getBytes(StandardCharsets.UTF_8);
     }
 
     public void finish(Duplex duplex) throws IOException {
@@ -193,8 +227,11 @@ public final class PdfObjects {
         for (int id : pages) kids.append(id).append(" 0 R ");
         object(2, "<< /Type /Pages /Count " + pages.size() + " /Kids [" + kids + "] >>");
         String catalog = "";
+        if (xmp != null) {
+            int metadata = stream("/Type /Metadata /Subtype /XML", xmp);
+            catalog = " /Metadata " + metadata + " 0 R";
+        }
         if (archive != null) {
-            int metadata = stream("/Type /Metadata /Subtype /XML", metadata());
             int profile = stream("/N 3", archive);
             int intent = reserve();
             object(
@@ -203,7 +240,7 @@ public final class PdfObjects {
                         + " /DestOutputProfile "
                             + profile
                             + " 0 R >>");
-            catalog = " /Metadata " + metadata + " 0 R /OutputIntents [" + intent + " 0 R]";
+            catalog += " /OutputIntents [" + intent + " 0 R]";
         }
         if (duplex != null)
             catalog += (archive == null ? " /Version /1.7" : "")

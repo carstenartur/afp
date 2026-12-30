@@ -63,7 +63,7 @@ public final class AfpResourceLibrary {
             }
 
             private void append(StructuredField field) {
-                if (field.flags()!=0 || fields.size() >= 100_000 || (remaining -= field.encodedLength()) < 0)
+                if ((field.flags()!=0 && field.identifier()!=0xd3eeee) || fields.size() >= 100_000 || (remaining -= field.encodedLength()) < 0)
                     throw new UncheckedIOException(new IOException("Resource library limit or unsupported flags"));
                 fields.add(field);
             }

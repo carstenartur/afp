@@ -199,6 +199,7 @@ public final class AfpPageReader implements DocumentReader {
                             (old, placed) -> {});
                 }
                 @Override public void field(StructuredField field) {
+                    if (field.isNonPrinting()) return;
                     if (field.flags() != 0) fail("Unsupported structured field flags");
                     try {
                         field=forms.route(field);

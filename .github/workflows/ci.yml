@@ -48,6 +48,11 @@ jobs:
           java -cp "$cp" examples/RenderAfp.java | tee target/example.log
           grep -Fx 'Pages rendered = 1' target/example.log
           grep -F 'Hello, AFP!' afp-pages-*/page-1.svg
+          javac -cp "$cp" -d target/doc-examples tools/AfpMetadataCli.java tools/AfpPdf.java tools/compatibility/CheckReadCompatibility.java
+          java -cp "$cp" examples/RenderAfp.java --write-sample target/sample.afp
+          java -cp "target/doc-examples:$cp" CheckReadCompatibility nop target/sample.afp
+          java -cp "target/doc-examples:$cp" AfpMetadataCli target/sample.afp target/sample.json json
+          grep -Fx '[]' target/sample.json
       - name: Preserve the verified Java library for GitHub Releases
         run: |
           cd target

@@ -26,6 +26,7 @@ Open the [gallery](https://carstenartur.github.io/afp/) to try the three generat
 | --- | --- |
 | Inspect or preserve raw fields | [StructuredField](src/main/java/io/github/carstenartur/afp/StructuredField.java) reads and writes identifiers, flags and bodies, including unknown fields. |
 | Count pages or validate nesting | [AfpParser](src/main/java/io/github/carstenartur/afp/AfpParser.java) sends events to a listener without rendering. |
+| Inspect a print stream or export metadata | [Inspect fields locally](docs/field-inspection.md), read logical tags and decode private NOPs with an explicit profile. |
 | Render pages or inspect text and graphics | [AfpPageReader](src/main/java/io/github/carstenartur/afp/AfpPageReader.java) resolves page geometry, text, paths and images. [Supply resources](docs/user-guide.md#supply-an-afp-resource-library) for jobs that refer to external objects. |
 | Convert a job to PDF | [Run the PDF example](docs/pdf.md#try-afp-to-pdf) and check a searchable page with Poppler. See the [PDF/A-2b requirements](docs/pdf.md#export-on-the-jvm) for archival output. |
 | Extract text, tables and pictures | [Import into Docling](tools/docling/README.md) locally. Choose source, row or column order. Table detection and image embedding are optional. |

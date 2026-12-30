@@ -18,6 +18,17 @@ We compared the reader with output files from AFP generation software, including
 | [PTOCA Reference, edition 03](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/ptoca-reference-03.pdf) | Positions, text axes, glyph layout and Unicode controls |
 | [OpenType GSUB](https://learn.microsoft.com/en-us/typography/opentype/spec/gsub) | Font substitutions and contextual lookup behavior |
 
+## Structured fields and metadata
+
+The [field inspector](field-inspection.md) uses the identifiers from Table 53 of the
+MO:DCA Reference, edition 10. The same edition describes extensions and padding
+on pp. 24–25, print files on p. 76, NOP placement on p. 299 and logical tags
+on pp. 342–343. The [index notes](metadata-tags.md) list the triplets used.
+The [InfoPrint XT profile](nop-profiles.md) implements the record layout in
+[RICOH G550-1339-07, pp. 92–95](https://help.ricohsoftware.com/swinfocenter/infoprint-xt/en-us/pdfs/G550-1339-07.pdf#page=94).
+The tests construct their own records. No vendor implementation, manual,
+customer profile or external document is bundled with this feature.
+
 ## What has been checked
 
 Synthetic streams isolate byte-level invariants, truncation and invalid ordering. The [interoperability workflow](../.github/workflows/fop-interoperability.yml) generates AFP and reference material with independent tools. Some tests modify a generated stream to exercise controls the producer did not emit. Other tests rely on installed fonts and constructed resource envelopes. These cases are identified separately from independent output in the [corpus record](external-afp-corpus.md).

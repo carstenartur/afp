@@ -1,3 +1,4 @@
+import {inspect} from './inspector.mjs'
 import {openAfp} from './index.mjs'
 
 const input = document.querySelector('#document')
@@ -43,14 +44,15 @@ download.onclick = async () => {
   }
 }
 
-function stop(message) {
+function stop(message, keepFile = false) {
+  if (!keepFile) inspect(null)
   controller?.abort()
   controller = handle = undefined
   pages.replaceChildren()
   panel.hidden = nav.hidden = true
   result.textContent = ''
   download.disabled = false
-  cancel.disabled = true
+  cancel.disabled = !keepFile
   status.textContent = message
 }
 
@@ -97,6 +99,7 @@ input.onchange = async () => {
   const cmykProfile = profile.files[0]
   profile.value = ''
   stop('Indexing document…')
+  inspect(file)
   const active = controller = new AbortController()
   cancel.disabled = false
   try {
@@ -111,6 +114,6 @@ input.onchange = async () => {
     panel.hidden = nav.hidden = false
     await show(1)
   } catch (error) {
-    if (controller === active) stop(error.message)
+    if (controller === active) stop(error.message, true)
   }
 }

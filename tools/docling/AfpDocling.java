@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: MIT
+import io.github.carstenartur.afp.AfpMetadata;
+import io.github.carstenartur.afp.AfpMetadataExport;
 import io.github.carstenartur.afp.AfpPageReader;
+import io.github.carstenartur.afp.AfpScanner;
+import io.github.carstenartur.afp.NopDecoder;
+import io.github.carstenartur.afp.NopProfile;
 import io.github.carstenartur.afp.model.FontResource;
 import io.github.carstenartur.afp.model.Transform;
 import io.github.carstenartur.afp.render.PageModel;
@@ -8,12 +13,15 @@ import java.io.BufferedWriter;
 import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
+import java.nio.channels.Channels;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import javax.imageio.ImageIO;
 
@@ -22,6 +30,8 @@ public final class AfpDocling {
     private final BufferedWriter out = new BufferedWriter(
             new OutputStreamWriter(System.out, StandardCharsets.US_ASCII));
     private final boolean embed = Boolean.getBoolean("afp.docling.embedImages");
+    private int metadataCount;
+    private int metadataBudget = 4 * 1024 * 1024;
 
     public static void main(String[] args) throws IOException {
         if (args.length < 2 || args.length % 2 != 0)
@@ -35,11 +45,34 @@ public final class AfpDocling {
         }
         var bridge = new AfpDocling();
         if (bridge.embed) ImageIO.setUseCache(false);
-        try (var input = Files.newInputStream(Path.of(args[0]))) {
-            new AfpPageReader(fallback, Map.of(), named).read(input, bridge::page);
+        try (var channel = Files.newByteChannel(Path.of(args[0]))) {
+            if (Boolean.getBoolean("afp.docling.metadata")) {
+                bridge.metadata(channel, Charset.forName(args[1]));
+                channel.position(0);
+            }
+            new AfpPageReader(fallback, Map.of(), named).read(Channels.newInputStream(channel), bridge::page);
         }
         bridge.out.flush();
         if (System.out.checkError()) throw new IOException("Broken output stream");
+    }
+
+    private void metadata(SeekableByteChannel channel, Charset charset) throws IOException {
+        List<NopDecoder> profiles = List.of();
+        String path = System.getProperty("afp.docling.nopProfile");
+        if (path != null) {
+            try (var input = Files.newInputStream(Path.of(path))) {
+                profiles = List.of(NopProfile.load(input).decoder());
+            }
+        }
+        // Keep private fields out of display text and diagnostics. Pass the same
+        // ordered JSON objects as the standalone exporter over the ASCII pipe.
+        AfpMetadata.read(Channels.newInputStream(channel), AfpScanner.Mode.COMPATIBLE, charset, profiles, item -> {
+            if (item.name() == null) return;
+            byte[] json = AfpMetadataExport.json(item).getBytes(StandardCharsets.UTF_8);
+            if (++metadataCount > 10_000 || (metadataBudget -= json.length) < 0)
+                throw new IOException("Docling metadata limit exceeded");
+            out.write("M " + Base64.getEncoder().encodeToString(json) + "\n");
+        }, diagnostic -> {});
     }
 
     private void page(PageModel page) throws IOException {
