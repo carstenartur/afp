@@ -112,6 +112,11 @@ public interface Page {
         record Band(int width,int height,int top,int rows,int left,int right,int first,int end){}
         default Band band(){return null;}
 
+        /** A non-rendering inventory sink can accept complex shadings by count alone. */
+        default boolean inventory() { return false; }
+        default void shadingResource() { throw new UnsupportedOperationException(); }
+        default void resource(String type, String value) {}
+
         /** RGB preview of a process or alternate spot color. Strict vector sinks reject it. */
         default void printPaint(boolean overprint,Screen screen)throws IOException{
             throw new IOException("Use native PostScript output for print-specific inks or halftones");

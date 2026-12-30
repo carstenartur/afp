@@ -8,6 +8,7 @@ and JavaPostScript requires [matching core sources](../document-core/README.md#b
 
 | Task | API and guide |
 | --- | --- |
+| Find color pages, estimate costs or compare AFP and PostScript | [Analyze a print job](#analyze-a-print-job) · [Compare AFP and PostScript](#compare-afp-and-postscript) |
 | Read a PPML job, build a proof or compare formats | [PPML sources and recipient ranges](#ppml-sources-and-recipient-ranges) |
 | Write PDF, PDF/A-2b or high-resolution raster output | [Connect inputs and outputs](#connecting-inputs-and-outputs) |
 | Write an SVG for each page | [Portable SVG](#portable-svg-pages) |
@@ -19,6 +20,114 @@ The optional thin build uses the local reactor version
 `io.github.carstenartur:document-core:0.1.0-alpha.2-SNAPSHOT`. The two
 standalone builds bundle identical Java sources. Do not mix the two
 standalone JARs on one classpath.
+
+## Analyze a print job
+
+Use the current AFP checkout, JDK 25 with `java.desktop` and Python 3.
+Run these commands from the AFP root on Linux or macOS. The
+[gallery generator](../tools/teavm/samples.py) creates sample files locally.
+
+```sh
+mvn -B clean compile org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath \
+    -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+AFP_CP="target/classes:$(cat target/classpath.txt)"
+tool=io.github.carstenartur.document.analysis.PrintTool
+python3 tools/teavm/samples.py
+java -cp "$AFP_CP" "$tool" analyze afp target/viewer/samples/meer.afp \
+    --dpi 72 --sets 2 --mono 0.01 --color 0.06 --format html > target/meer.html
+```
+
+Open `target/meer.html`. The first page carries the color image. The other
+999 pages are gray. Two sets cost **20.10** at the example rates, compared
+with **20.00** if all nonblank sides use the monochrome rate. The report
+lists each source page once. Set count multiplies the totals, including
+areas. The tariff charges per emitted side, treats blank sides as free and
+uses the same currency unit as the two rates. Both rates default to zero.
+
+| Report field | How to read it |
+| --- | --- |
+| Appearance | The scanner composites onto white at the selected resolution. Any pixel with unequal RGB channels makes a page `COLOR`. A tiny colored mark can change the charge. |
+| Marked and colored | Fractions of all page pixels in JSON, percentages in CSV and HTML. A fully obscured object contributes no visible area. |
+| `RGB_ESTIMATE` | Neutral density goes to black and the remaining channel differences to cyan, magenta and yellow. Equivalent areas in cm² depend on the raster. Actual toner mass requires printer-specific calibration. AFP rejects `--plates`. |
+| Timings and resources | The JVM measures interpretation and rasterization separately. Resource counts come from one inventory pass. Device processing and printer throughput are outside the measurement. |
+| Findings | Look for `TRACE_COLOR` below 0.5% colored area, `LOW_DPI` below 150 ppi, `MEDIA_CHANGE` or `FONT_SUBSTITUTION`. A `TRUNCATED` warning means some findings were omitted. |
+
+Use `--format json` (default), `csv` or `html`. Reports omit printed text
+but can contain resource names. Keep them private. Exit status **0** means
+success, **1** indicates a difference or a warning or error under
+`--fail-on-warning`, and **2** indicates a failed command. Check the status
+before using redirected output.
+
+The [AFP provider](../src/main/java/io/github/carstenartur/afp/AfpPrintInput.java)
+reads the dimensions of each page from its AFP descriptor. It reports a
+warning on pages where unbound text uses its 10 pt monospaced IBM500
+fallback, including the gallery example. An unresolved explicit font
+selection can still fail. For a strict reader use `new AfpPrintInput(new AfpPageReader())`.
+Pass a [configured reader](user-guide.md#supply-an-afp-resource-library)
+when the producer supplies font mappings or color profiles.
+
+### Analyze pages in Java
+
+With a caller-owned input stream and a configured `AfpPageReader reader`,
+use `JobAnalyzer.scan` to process one side at a time. Positive dpi selects
+the raster size from each page, so the two fixed device dimensions here
+are unused.
+
+```java
+var source = new io.github.carstenartur.afp.AfpPrintInput(reader).source(input, 612, 792);
+var usage = io.github.carstenartur.document.analysis.JobAnalyzer.scan(
+        source, io.github.carstenartur.document.DocumentJob.Limits.DEFAULT, 0, 0, 72,
+        io.github.carstenartur.document.desktop.PrintRaster::bands,
+        side -> System.out.println(side.number() + " " + side.coverage().appearance()));
+```
+
+For a complete in-memory report, call `PrintInput.require("afp").analyze(input, 612, 792, 72, false)`
+from `io.github.carstenartur.document.analysis` with a fresh stream.
+The scanner accepts up to two billion output pixels per job. The
+[replay limits](#capability-and-budget-semantics) also apply. Discard
+provisional results if a later page or the trailer fails.
+
+## Compare AFP and PostScript
+
+Use sibling checkouts containing both `PrintInput` providers. Build a single
+core with two thin consumers. The clean build removes previous standalone
+classes. The second Maven command obtains AFP's runtime dependencies.
+
+```sh
+python3 integration/check-core.py ../JavaPostScript
+mvn -B -f integration/pom.xml -Ddocument.core.jar -Dpostscript.dir=../../JavaPostScript clean package
+mvn -B org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath \
+    -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+CP="document-core/target/classes:target/classes:../JavaPostScript/target/classes:$(cat target/classpath.txt)"
+java -cp "$CP" integration/PrintInputs.java
+```
+
+The [integration example](../integration/PrintInputs.java) generates matching
+AFP and PostScript jobs in memory. It checks blank, black, cyan and small red
+marks, then detects changes, insertions, removals and moves. For packaged
+use, replace the three class directories with their corresponding JARs.
+Keep both `META-INF/services` entries so `PrintInput.require("afp")` and
+`PrintInput.require("ps")` can discover the providers.
+
+For your own files, supply the default PostScript width and height in points.
+The example assumes Letter. Use the same fonts and resolution on both systems.
+
+```sh
+java -cp "$CP" io.github.carstenartur.document.analysis.PrintTool \
+    compare afp approved.afp ps candidate.ps --width 612 --height 792 \
+    --dpi 72 --format csv > target/comparison.csv
+```
+
+`JobComparison.compare(leftSource, rightSource, 72)` aligns pages by physical
+size and exact raster fingerprints. Each input has a one-billion-pixel
+budget. Page numbers start at one. Zero marks an absent page. Check
+ambiguous matches and recipient boundaries separately, especially when
+blank sheets or forms repeat. Add `--text` for mapped text structure or
+`--resources` for selected resource information. Up to 32
+`--ignore X,Y,W,H` rectangles mask pixels from the top left at the chosen
+dpi. Text and resource checks still cover those areas. For AFP field
+differences and pixel bounds on corresponding pages, use the
+[positional AFP comparison](production.md#compare-a-migration).
 
 ## Connecting inputs and outputs
 

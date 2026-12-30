@@ -150,7 +150,7 @@ public final class IppPrinter {
             for (ByteBuffer data : parts) {
                 if (data.remaining() > MAX_RESPONSE - bytes.size()) {
                     result.completeExceptionally(new IOException("IPP response size limit"));
-                    subscription.cancel();
+                    if (subscription != null) subscription.cancel();
                     return;
                 }
                 byte[] part = new byte[data.remaining()];

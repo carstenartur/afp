@@ -45,13 +45,28 @@ public abstract class PressPdf {
 
     /** Supply verified, embeddable output and source profiles matching the actual transform. */
     protected PressPdf(byte[] cmyk, byte[] srgb) {
-        if (cmyk.length > 16_777_216 || srgb.length > 16_777_216)
-            throw new IllegalArgumentException("ICC profile too large");
-        checkVersion(cmyk);
-        OutputProfile.check(cmyk);
-        checkVersion(srgb);
-        profile = cmyk.clone();
-        rgb = srgb.clone();
+        this(new Profiles(cmyk, srgb));
+    }
+
+    private PressPdf(Profiles profiles) {
+        profile = profiles.output;
+        rgb = profiles.source;
+    }
+
+    // Validate the private copies before invoking the superclass constructor.
+    private static final class Profiles {
+        final byte[] output;
+        final byte[] source;
+
+        Profiles(byte[] cmyk, byte[] srgb) {
+            if (cmyk.length > 16_777_216 || srgb.length > 16_777_216)
+                throw new IllegalArgumentException("ICC profile too large");
+            output = cmyk.clone();
+            source = srgb.clone();
+            checkVersion(output);
+            OutputProfile.check(output);
+            checkVersion(source);
+        }
     }
 
     // ISO 15930-7:2010, 6.4.2 and 6.4.3. Apply the same ceiling to ICCBased shadings.
@@ -123,7 +138,7 @@ public abstract class PressPdf {
             String vt = parts == null ? "" : """
                         <rdf:Description rdf:about="" xmlns:pdfvtid="http://www.npes.org/pdfvt/ns/id/"
                             pdfvtid:GTS_PDFVTVersion="PDF/VT-1" pdfvtid:GTS_PDFVTModDate="%s"/>
-                    """.formatted(date);
+                    """.replace("%s",date);
             return ("""
                     <?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?>
                     <x:xmpmeta xmlns:x="adobe:ns:meta/">
@@ -140,7 +155,8 @@ public abstract class PressPdf {
                       %4$s</rdf:RDF>
                     </x:xmpmeta>
                     <?xpacket end="w"?>
-                    """).formatted(date, id, title, vt).getBytes(StandardCharsets.UTF_8);
+                    """).replace("%1$s",date).replace("%2$s",id.toString()).replace("%4$s",vt)
+                    .replace("%3$s",title).getBytes(StandardCharsets.UTF_8);
         }
 
         // Interpolate gradients in the declared source space. Converting just the

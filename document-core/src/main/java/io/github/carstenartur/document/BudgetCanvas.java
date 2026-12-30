@@ -36,6 +36,9 @@ final class BudgetCanvas implements Page.Canvas {
         });
     }
 
+    public boolean inventory() { return out.inventory(); }
+    public void shadingResource() { job.spend(1); out.shadingResource(); }
+    public void resource(String type,String value) { job.spend(1); out.resource(type,value); }
     public Band band() { return out.band(); }
     public void save() { job.spend(1); out.save(); }
     public void restore() { job.spend(1); out.restore(); }
