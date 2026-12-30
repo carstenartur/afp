@@ -1,4 +1,4 @@
-# AFP compatibility
+# AFP and PPML compatibility
 
 [Documentation](README.md) · [Java recipes](cookbook.md) · [Browser viewer](browser-rendering.md) · [npm](npm.md)
 
@@ -13,7 +13,8 @@ code pages and resource files. Keep the original stream.
 | --- | --- | --- |
 | [0.1.0-alpha.1](releases/0.1.0-alpha.1.md) | [GitHub assets](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.1) | First reader, structure checks, Java2D, SVG and browser preview |
 | [0.1.0-alpha.2](releases/0.1.0-alpha.2.md) | [Java tag](https://github.com/carstenartur/afp/tree/v0.1.0-alpha.2) and [npm package](https://www.npmjs.com/package/@carstenhammer/afp/v/0.1.0-alpha.2) | Shared core, raster bands, native PDF and PDF/A-2b. Use the [tagged API](https://github.com/carstenartur/afp/blob/v0.1.0-alpha.2/tools/teavm/npm/README.md). |
-| [0.1.0-alpha.3](releases/0.1.0-alpha.3.md) | [GitHub assets](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.3) and [npm package](https://www.npmjs.com/package/@carstenhammer/afp/v/0.1.0-alpha.3) | The tables below cover the third alpha. See the [browser API comparison](npm.md#choose-a-version) for differences from the second alpha. |
+| [0.1.0-alpha.3](releases/0.1.0-alpha.3.md) | [GitHub assets](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.3) and [npm package](https://www.npmjs.com/package/@carstenhammer/afp/v/0.1.0-alpha.3) | AFP inspection, profiled preview, [browser API](npm.md#choose-a-version) and JVM print targets. No PPML. |
+| Development (`main`) | [Source](https://github.com/carstenartur/afp), [live viewer](https://carstenartur.github.io/afp/viewer.html) or [locally built npm package](npm.md#build-the-npm-archive) | Adds the optional JVM PPML module, `openPpml` and cross-format page alignment. Record the commit when comparing builds. |
 
 Run `npm view @carstenhammer/afp dist-tags --json` to check `latest` and
 `alpha`, or [install an exact version](npm.md#install-from-npm).
@@ -21,12 +22,30 @@ The [live viewer](https://carstenartur.github.io/afp/viewer.html)
 follows successful deployments from `main`. Check the [distribution guide](publication.md#verify-a-release)
 before depending on a particular binary.
 
+## Formats at a glance
+
+Start with the input in the first column. The table lists available
+routes in this checkout. PPML features require a build after alpha.3.
+
+| Input | JVM processing and output | Browser |
+| --- | --- | --- |
+| [AFP print stream](user-guide.md) | [Page outputs](#output-targets) include SVG, Java2D, PNG, PDF, PDF/A-2b, PDF/X-4, PDF/VT-1, PCL 5e and PWG Raster. Also [PPML proofs](ppml.md#convert-a-job). | View, inspect, validate and compare. Export SVG, PNG, PDF or PDF/A-2b with the [browser API](npm.md#read-and-export-a-page). |
+| [AFP fields and metadata](field-inspection.md) | Copy complete fields with `StructuredField.write`. Export selected tags and indexes to CSV or JSON, diagnostics to JSON and [content to Docling](../tools/docling/README.md). | Search text, inspect field bytes and hierarchy or download a [JSON validation report](validator.md#interpret-the-json). |
+| [PPML 3.0 XML or ZIP](#ppml-in-the-development-build) | Read and validate a subset, compare pages and export PDF, PDF/A-2b or experimental PDF/VT-1. [Compose new ZIP jobs](ppml.md#write-a-reusable-object) with local assets. | Preview JPEG and PNG in live SVG. Jump between documents. No PPML writer or PDF export for these pages. |
+| [PDF and PDF/VT-1](ppml.md#convert-a-job) | Render RGB pages for comparison. Convert the supported PDF/VT-1 recipient layout to a PPML proof. A separate [PDF input module](document-jobs.md#additional-channels) supplies rasterized pages to Document Core. | No PDF reader in the AFP viewer. |
+| [PostScript](document-jobs.md#connecting-inputs-and-outputs) | Use JavaPostScript for shared page targets or [explicitly enable it for PPML](ppml.md#use-javapostscript). | No PostScript interpreter in the AFP viewer. |
+| [PCL text](document-jobs.md#additional-channels) | Optional ASCII text reader with a fixed Letter layout. [XSL-FO](document-jobs.md#additional-channels) reflows structured text. The reader cannot parse raster PCL 5e output. | No PCL reader. |
+
+The [shared core](../document-core/README.md#building-the-consumers) also
+supports custom source and target combinations. Copying physical AFP
+fields preserves existing bytes. There is no general AFP document writer.
+
 ## Input and inspection
 
-The **viewer** includes a user interface, inspector and validator. The
-**module** exposes the [browser API](npm.md) for your application. Both use
-the same preview worker. Viewer controls and Java command-line tools are
-separate from that API.
+For AFP, the **viewer** includes the inspector and validator. The
+**module** exposes the [browser API](npm.md) for your application.
+Both use the same AFP preview worker. Viewer controls and Java
+command-line tools are separate from that API.
 
 | Input or task | JVM | Browser in this checkout |
 | --- | --- | --- |
@@ -46,10 +65,25 @@ separate from that API.
 
 ## PPML in the development build
 
-The optional [PPML module and viewer](ppml.md) postdate 0.1.0-alpha.3.
-Use the current checkout for the JVM reader, browser preview and conversion tools.
+Try the [two-recipient sample](https://carstenartur.github.io/afp/?sample=muster)
+or [open a local job](ppml.md#open-a-local-job). The two readers share a
+[print profile](ppml.md#supported-print-profile) with different media limits.
+
+| Artwork or task | JVM module | Browser preview |
+| --- | --- | --- |
+| JPEG, PNG | Place and reuse images | Place and reuse images |
+| TIFF, PDF, AFP | One TIFF image, one unencrypted PDF page or one AFP page per source | Inspect page information. Rendering a page containing this artwork fails. |
+| PostScript | One page via an explicit interpreter | Unsupported for rendering |
+| Recipient boundaries | One nonempty `DOCUMENT` per PDF/VT-1 recipient | One-based page ranges and optional labels |
+| [Page alignment](ppml.md#align-pages-across-formats) | Compare AFP, PPML and PDF using geometry and RGB pixels. Review ambiguous pairs. | The [viewer comparison](compare-viewer.md) pairs AFP pages by number. |
+
+**Color and text** · Converting AFP or PDF/VT-1 to a PPML proof rasterizes
+the job in RGB. Original CMYK separations, vector objects, searchable text
+and private metadata are lost. Keep the sources for production.
 
 ## Output targets
+
+These are the AFP routes. For PPML use the [conversion guide](ppml.md#convert-a-job).
 
 | Target | Where | Before delivery |
 | --- | --- | --- |
@@ -63,9 +97,9 @@ Use the current checkout for the JVM reader, browser preview and conversion tool
 | [PWG Raster and IPP](production-ipp.md) | JVM | Stage grayscale or sRGB locally. IPP submission of PDF or PWG Raster is explicit, one-sided and one copy. |
 | [Docling](../tools/docling/README.md) | JVM and separate Python environment | Review estimated positions and inferred tables. No OCR. Embedded images can expose uncropped content. |
 
-The optional [integration modules](document-jobs.md#additional-channels) add
-rasterized PDF input, a limited PCL text reader and XSL-FO output. For AFP
-and JavaPostScript together, [build Document Core once](../document-core/README.md#building-the-consumers).
+For [XSL-FO](document-jobs.md#additional-channels), the JVM needs supported
+text roles and known reading order or explicit permission to use source
+order. IPP is a separate submission step for already prepared output.
 
 ## Limits
 
@@ -74,6 +108,7 @@ document, a particular page or its output fits the others.
 
 | Stage | Selected limits |
 | --- | --- |
+| [PPML XML and ZIP](ppml.md#supported-print-profile) | Up to 8 MiB XML, 2,048 entries, 32 MiB per file and 64 MiB total expanded input. The [browser](../tools/teavm/npm/README.md#ppml-image-preview-in-a-development-checkout) caps decoded images at 16 million pixels per page. |
 | [JVM page reader](user-guide.md#limits-and-memory) | Default per read of 100 million raster pixels, 64 million encoded bytes and one million outline segments. Repeated placements count. |
 | [Browser index and page](browser-rendering.md#limits) | File below 2 GiB, four million fields, 100,000 pages and 64 nested groups. One page can use 16 MiB of input including up to 256 KiB of PTX. |
 | [Single surface](../document-core/README.md#high-resolution-replay) | `RasterPage.render` and browser `raster` allow four million pixels, up to 16,384 per axis. |
@@ -90,6 +125,7 @@ they arrive and measure [actual memory use](document-jobs.md#memory-accounting).
 | --- | --- | --- |
 | Were original fields preserved? | [20 external inputs and 404 fields](rafptor-comparison.md) | Only three source pages. Check resource resolution separately. |
 | Does the page look right? | [Image samples and reference PDFs](visual-fidelity.md) | Compare representative pages against a trusted independent rendering. |
+| Does the PPML layout survive conversion? | [ZIP, XML, placement and pixel checks](ppml.md#reproduce-the-checks) | Results depend on the rasterizer. Verify the supported subset and your printer's interpretation on a real job. |
 | Does the preview match Java? | [Twelve browser ICC comparisons](browser-rendering.md#manual-icc-regression-on-macos) | Digital sRGB only. Monitor and printer calibration are separate. |
 | Are original inks preserved? | [Four exports of `bim.afp`](../tools/press-check/plates.md) each retained 1,413,468 decoded component samples. | Verify the printing condition and real RIP settings. This fixture uses opaque, unscaled pixels. |
 | Is the file ready for production? | [pdf0 and pypdf](production-pdf.md#check-the-finished-file) check parts of PDF/X-4 and PDF/VT-1. [PDF/A results](pdf.md#local-evidence-26-december-2026) apply to separate jobs. | Obtain independent standards validation for the exact output profile and proof the physical result. |

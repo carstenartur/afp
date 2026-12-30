@@ -24,4 +24,7 @@ python3 tools/teavm/direction.py > "$out/direction.mjs"
 bash tools/teavm/fonts.sh
 bash tools/teavm/icc.sh
 python3 tools/teavm/samples.py
+# Keep the gallery generator and its desktop graphics out of the TeaVM and npm bundles.
+javac -proc:none -Xlint:all -Werror -sourcepath ppml/src/main/java -d target/gallery-classes tools/teavm/PpmlSample.java
+java -Djava.awt.headless=true -cp target/gallery-classes PpmlSample "$out/samples"
 cp tools/teavm/start_demo.py "$out/"

@@ -1,25 +1,32 @@
-# @carstenhammer/afp · AFP browser preview
+# @carstenhammer/afp · Local print preview
 
-Render an Advanced Function Presentation document one page at a time in a browser.
-The viewer reads a local `File` or `Blob` in a dedicated worker. It can return live SVG,
-print SVG, raster pixels and PDF. No conversion service is required.
+Use **`openAfp`** to display an Advanced Function Presentation (AFP)
+document one page at a time. A dedicated worker reads a local `File` or
+`Blob` and supports SVG, raster and PDF output. No conversion service is
+required.
+
+**Building from source?** The [PPML preview](#ppml-image-preview-in-a-development-checkout)
+adds `openPpml` for image-based variable data jobs. Try the
+[two-document example](https://carstenartur.github.io/afp/?sample=muster)
+in the hosted gallery. The PPML API is absent from the published alpha.3.
 
 [Try the gallery](https://carstenartur.github.io/afp/) · [Full viewer](https://carstenartur.github.io/afp/viewer.html) · [Integration and TypeScript](https://github.com/carstenartur/afp/blob/main/docs/npm.md) · [API declarations](https://github.com/carstenartur/afp/blob/main/tools/teavm/npm/index.d.ts) · [Source](https://github.com/carstenartur/afp)
 
-**Version scope.** This README covers
+**Choose a build.** The [first-page example](#display-the-first-page) uses
 [0.1.0-alpha.3 on npm](https://www.npmjs.com/package/@carstenhammer/afp/v/0.1.0-alpha.3).
 The [second alpha](https://www.npmjs.com/package/@carstenhammer/afp/v/0.1.0-alpha.2)
 remains available and also runs the first-page example. Check the installed
 `index.d.ts` for your exact API. The hosted viewer adds controls for navigation,
 validation, inspection and comparison.
 
-| Browser API | `0.1.0-alpha.2` | `0.1.0-alpha.3` |
-| --- | --- | --- |
-| SVG, raster images, PDF, external AFP resources | Yes | Yes |
-| `text()`, `pageRange()` | No | Yes |
-| PDF `bookmarks`, ICC `cmykProfile` | No | Yes |
+| Browser API | npm `0.1.0-alpha.2` | npm `0.1.0-alpha.3` | Local build from `main` |
+| --- | --- | --- | --- |
+| AFP to SVG, raster images and PDF, external AFP resources | Yes | Yes | Yes |
+| AFP `text()`, `pageRange()` | No | Yes | Yes |
+| AFP PDF `bookmarks`, ICC `cmykProfile` | No | Yes | Yes |
+| PPML `documents`, `pageInfo()`, JPEG and PNG preview | No | No | Yes |
 
-> **Experimental support.** The worker indexes the complete stream before it
+> **Experimental support.** The AFP worker indexes the complete stream before it
 > renders a page. An individual page can still fail if a resource is missing
 > or a drawing operation is unsupported. Check representative files before
 > relying on the output.
@@ -125,7 +132,8 @@ worker, module and WebAssembly URLs in the deployed output.
 
 ## Choose an output
 
-All page numbers start at 1. Both ends of a range are inclusive.
+The following calls use an AFP document. All page numbers start at 1.
+Both ends of a range are inclusive.
 Keep the handle open while using live SVG. Call `doc.close()` when
 finished or abort the signal passed to `openAfp`.
 
@@ -285,12 +293,13 @@ GOCA colors and the PDF/A output intent are independent settings.
   Both modes use the WebAssembly font module.
 - Check your content security policy for local workers, same-origin
   fetches, WebAssembly compilation, dynamic styles and `data:` images.
-  Shared photos and print SVG raster fallback also require `blob:` images.
+  Shared AFP photos, print SVG raster fallback and PPML previews also
+  require `blob:` images.
 - The worker reads selected files locally. Serve your own copy for sensitive
   jobs and review any logging, third-party scripts or upload handlers in
   the host application. Treat exported files as sensitive too.
 - Use only documents and fonts you have permission to display or embed.
-  The original AFP sources are MIT licensed. The browser package includes
+  The original AFP and PPML sources are MIT licensed. The browser package includes
   third-party components under their own terms. Retain `LICENSE`, `NOTICE`
   and `licenses/` with redistributed bundles.
 
@@ -302,17 +311,20 @@ Portions of this software are copyright © 2025 The FreeType Project (www.freety
 ## PPML image preview in a development checkout
 
 **Unreleased.** Build the [local npm archive](https://github.com/carstenartur/afp/blob/main/docs/npm.md#build-the-npm-archive)
-from a checkout containing `ppml.mjs`. The published `0.1.0-alpha.3` package
-has no PPML API. Serve the complete module from localhost or HTTPS.
+from a checkout containing `ppml.mjs`. Install that tarball in a fresh
+project and serve the complete module from localhost or HTTPS. Use a
+bundler or [import map](https://github.com/carstenartur/afp/blob/main/docs/npm.md#use-typescript)
+to resolve the package name in this example.
 
 ```js
 import {openPpml} from '@carstenhammer/afp'
 
-export async function showPpml(file, host, resources = new Map()) {
+export async function showPpml(file, host, resources = new Map(), number = 1) {
   const job = await openPpml(file, {resources})
   try {
-    const {first} = job.documents[0]
-    host.replaceChildren(await job.page(first))
+    const record = job.documents.find(item => item.number === number)
+    if (!record) throw new RangeError('Unknown PPML document')
+    host.replaceChildren(await job.page(record.first))
     return () => { host.replaceChildren(); job.close() }
   } catch (error) {
     job.close()
@@ -321,8 +333,15 @@ export async function showPpml(file, host, resources = new Map()) {
 }
 ```
 
+Download the [three-page PPML sample](https://carstenartur.github.io/afp/samples/muster.zip)
+and select the ZIP as `file`. With a dedicated preview element named
+`host`, run `const close = await showPpml(file, host, new Map(), 2)`.
+The second document starts on page 3. Call `close()` before replacing
+or removing the preview.
+
 Pass a local XML or ZIP `Blob`. For separate resources, map each exact
-relative path to a local `Blob`. To cancel, supply an `AbortSignal` as
+relative path to a local `Blob`, for example
+`new Map([['images/logo.png', logoFile]])`. To cancel, supply an `AbortSignal` as
 `signal`. The browser reads the XML on the main thread. It never follows
 a resource URL. The [PPML guide](https://carstenartur.github.io/afp/docs/ppml.html)
 explains the supported subset.

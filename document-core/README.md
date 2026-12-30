@@ -5,6 +5,9 @@ library with no runtime Maven dependencies. It can be built from this directory
 alone with `mvn verify` or installed locally with `mvn install`. The sources
 originate in AFP and JavaPostScript (including revision ec052966 of the latter).
 Each interpreter owns its input, resource scopes and print policy.
+The [optional PPML module](../docs/ppml.md) also uses this core through
+AFP. It adds a page source, reusable object placement and proof conversion
+without introducing an XML or PDFBox dependency into Document Core.
 
 ## Building the consumers
 
@@ -37,11 +40,22 @@ AFP preview and JavaPostScript TeaVM consume only reachable portable code.
 
 See [portable document jobs](../docs/document-jobs.md) for the synchronous driver, target capabilities and limits.
 
+### Adding PPML
+
+The [PPML reactor](../ppml/reactor.xml) builds AFP and PPML together.
+It is separate from the JavaPostScript integration reactor. For a
+standalone PPML build, [run the PPML checks](../docs/developer-guide.md#verify-the-ppml-module)
+from the AFP root. For [PostScript artwork in PPML](../docs/ppml.md#use-javapostscript),
+use JavaPostScript classes from a matching thin build with the core
+already supplied by the standalone AFP JAR. PostScript execution is opt-in.
+
 ## Ownership and limits
 
 | Package | Shared behavior | Consumer responsibility |
 |---|---|---|
 | document | Page replay, paths, strokes, clipping, images and text | Interpret coordinates and resolve resources |
+| structure and fo | Logical nodes, provenance and [XSL-FO text output](../docs/document-jobs.md#additional-channels) | Supply the reading order or explicitly allow source order |
+| svg | [Per-page SVG](../docs/document-jobs.md#portable-svg-pages) and a payload budget | Store the page and review font substitution |
 | font | Unicode cmap formats 0, 4, 6, 10, 12 and 13, Type 1 charstring tokens, fixed-instance variation metrics and bounded TrueType fitting | FOCA mappings, PostScript font dictionaries, shaping, font embedding permissions |
 | raster | MSB-first T.4/T.6, sequential/progressive JPEG, 4×4 polygon scan conversion and page rasterization | Choose codecs and enforce document budgets. The portable JPEG decoder caps input and output samples at one million each |
 | desktop | ImageIO JPEG, CCITT strip reader, sRGB checks and AWT adapters | Supply trusted color profiles, RGB or straight ARGB surfaces and fallbacks |
@@ -140,4 +154,4 @@ and review its [separation checks](../tools/press-check/plates.md).
 The [document job guide](../docs/document-jobs.md#portable-svg-pages)
 covers standalone SVG pages, the single-array PNG encoder, and shared
 memory accounting for cooperating targets. The Java 21 core remains
-independent of AFP, PostScript and browser packages.
+independent of AFP, PPML, PostScript and browser packages.

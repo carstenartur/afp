@@ -1,15 +1,21 @@
-# Local AFP preview with TeaVM
+# Preview AFP and PPML locally
 
 Open an AFP print stream in a browser, inspect individual pages and export
 selected output. The browser reads the selected document and resources
 locally. A worker checks the field sequence, builds a page index and renders
 one page at a time. Individual pages can still fail after indexing.
 
+The [PPML gallery example](https://carstenartur.github.io/afp/?sample=muster)
+uses a separate XML and ZIP reader on the main thread. The hosted
+gallery and a local build from `main` include PPML. The third alpha
+includes the AFP examples only.
+
 [Open the gallery](https://carstenartur.github.io/afp/) · [Open the viewer](https://carstenartur.github.io/afp/viewer.html) · [Use the npm module](npm.md) · [Compare runtimes](compatibility.md#input-and-inspection) · [Java user guide](user-guide.md)
 
 | Goal | Start here |
 | --- | --- |
 | Test a document in the browser | [Gallery and viewer](#afp-gallery) |
+| Check a PPML recipient | [Switch documents in the gallery](#ppml-gallery) or [open a package in the viewer](ppml.md#open-a-local-job) |
 | Jump to a document or page group | [Use the optional contents panel](#navigate-a-print-job) |
 | Find words on a page | [Search decoded page text](#search-page-text) |
 | Inspect the source of a page | [Follow the preview](field-inspection.md#follow-the-preview), [read tags](metadata-tags.md) or [search private NOPs](nop-profiles.md#search-private-nops-in-the-browser) |
@@ -34,19 +40,21 @@ one page at a time. Individual pages can still fail after indexing.
 ## AFP gallery
 
 [Try the gallery](https://carstenartur.github.io/afp/) without installing
-anything. The interface uses German labels. Each displayed page is parsed
-from AFP. Only the sample thumbnails use prebuilt PNG images.
+anything. The interface uses German labels. The gallery renders each
+page from its print data. The four thumbnails serve as selectors.
 
 | Sample | What to try |
 | --- | --- |
-| **Fahrkarte** | Switch between the two pages of a return ticket and zoom in. |
-| **Programm** | Download the one-page AFP and reopen it in the viewer. |
-| **Messreihe** | Enter `1000` and press Enter to jump to the last page. |
+| [Fahrkarte](https://carstenartur.github.io/afp/?sample=reise) | Switch between the two pages of a return ticket and zoom in. |
+| [Museumsprogramm](https://carstenartur.github.io/afp/?sample=stadt) | Download the one-page AFP and reopen it in the viewer. |
+| [Messreihe](https://carstenartur.github.io/afp/?sample=meer) | Enter `1000` and press Enter to jump to the last page. |
+| [Seriendruck](https://carstenartur.github.io/afp/?sample=muster) | Switch from the first PPML document to the second. |
 
-Select **Eigene AFP-Datei öffnen** or drop a file on the gallery. The picker
-also accepts unknown extensions so iPadOS can offer AFP files in Files.
-The parser checks the content. The gallery requests static assets and
-generated samples. It does not upload the selected document.
+Select **Eigene Datei öffnen** or drop one file on the gallery. Files
+ending in `.zip`, `.xml` or `.ppml` go to the PPML reader. Other names
+go to the AFP reader, including files without extensions from iPadOS.
+The gallery loads static assets and generated examples. Your own file
+stays in this tab.
 
 For external resources, mixed EBCDIC text, a CMYK profile or PDF export,
 use the [full viewer](https://carstenartur.github.io/afp/viewer.html).
@@ -60,6 +68,19 @@ document** and choose **Trace a finding** to look up offsets and references.
 The help links contain only fixed documentation locations. The downloaded
 viewer opens the hosted guide when you follow a help link. Its rendering
 and inspection tools still work offline.
+
+### PPML gallery
+
+Choose **Seriendruck**. The first recipient has two pages. Select
+**Dokument → 2** to start the second recipient on page 3. Step back to
+page 2 and watch the selector return to the first recipient. Choose
+**ZIP** to download the complete job. Reopen it without extracting it.
+Only AFP pages offer the gallery's SVG download.
+
+For private jobs, use a self-contained XML manifest or a single ZIP
+with JPEG and PNG resources. The [full viewer](ppml.md#open-a-local-job)
+also accepts a loose manifest and sibling image files together. For
+conversion or other supported media, see [JVM output](ppml.md#convert-a-job).
 
 ### Run a downloaded viewer
 
@@ -160,6 +181,9 @@ Open the [local viewer](http://127.0.0.1:8080/) or
 [local gallery](http://127.0.0.1:8080/demo.html). The source build keeps
 the viewer at `index.html`. The [Pages staging script](../tools/teavm/pages.py)
 puts the gallery at the public site root and moves the viewer to `viewer.html`.
+The [PPML generator](../tools/teavm/PpmlSample.java) runs on the build
+JVM. It writes the sample and its thumbnail into the viewer directory.
+The generator and the examples stay outside the npm package.
 
 ### Embed the viewer in a site
 

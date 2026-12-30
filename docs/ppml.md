@@ -13,6 +13,13 @@ splitting or exchanging production data.
 
 ## Open a local job
 
+Try the [interactive sample](https://carstenartur.github.io/afp/?sample=muster)
+or download the [complete ZIP](https://carstenartur.github.io/afp/samples/muster.zip).
+It has two recipients and three pages. One frame appears on every page.
+The body changes each time. In the gallery, select **Dokument → 2** to
+jump to the orange page. To check the six placements independently,
+[inspect the sample on the JVM](developer-guide.md#verify-the-ppml-module).
+
 In the [viewer](https://carstenartur.github.io/afp/viewer.html), expand
 **Open PPML**. Select a manifest and its sibling images together or open
 a ZIP containing one top-level `.ppml` file. Use ZIP for nested paths.

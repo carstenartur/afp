@@ -9,6 +9,7 @@ helps distinguish a parser error from a rendering difference.
 | Task | Start here |
 | --- | --- |
 | Check a checkout and its examples | [Reproduce the build](#reproduce-the-build) |
+| Work on variable print jobs | [Verify the PPML module](#verify-the-ppml-module) |
 | Track down a defect | [Find the right layer](#find-the-right-layer) and [run a focused test](#iterate-on-a-regression) |
 | Work on fonts or glyphs | [Exercise native shaping](#exercise-native-shaping) |
 | Use both interpreters in one application | [Build with JavaPostScript](#build-with-javapostscript) |
@@ -31,6 +32,45 @@ Make grammar changes in that file. The [build](../pom.xml) enables
 `-Xlint:all` and `-Werror`. Review `target/surefire-reports` for failures
 and skips. Optional font fixtures and native libraries affect coverage.
 To use the full Java CI fixture set, follow [the native setup](#exercise-native-shaping).
+
+### Verify the PPML module
+
+The root build verifies AFP. For the [PPML profile](ppml.md#supported-print-profile),
+use the [separate reactor](../ppml/reactor.xml) to build the AFP dependency
+from the same checkout. The offline layout check needs Pillow and
+Poppler's `pdftocairo` (`python3-pil` and `poppler-utils` on Ubuntu).
+
+```sh
+mvn -B -f ppml/reactor.xml -pl :ppml -am verify \
+    org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath \
+    -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+python3 ppml/check_interop.py
+```
+
+The [independent check](ppml.md#reproduce-the-checks) builds a ZIP in
+Python, compares pixels from the Java PDF with a reference layout, then
+reads the Java writer's package with Python. Inspect the module's JUnit
+results in `ppml/target/surefire-reports`. To test PostScript placement
+also run the [JavaPostScript example](ppml.md#use-javapostscript).
+
+The [gallery example](../tools/teavm/PpmlSample.java) exercises the writer
+with two recipients and a shared background. After the [viewer build](browser-rendering.md#build-the-viewer),
+run the following in the same shell to inspect the generated ZIP.
+
+```sh
+java -cp "ppml/target/classes:$(cat ppml/target/classpath.txt)" \
+    io.github.carstenartur.ppml.PpmlTool inspect target/viewer/samples/muster.zip
+```
+
+Expect two documents, three pages, four sources and six occurrence references.
+
+When adding an instruction, check its position in `PpmlProfile`, its
+resource scope in `PpmlResources` and its visible effect in `PpmlRenderer`.
+Add a valid fixture and one case that must fail in the [PPML tests](../ppml/src/test/java/io/github/carstenartur/ppml).
+Include the specification clause and location in diagnostics. The
+[browser reader](../tools/teavm/viewer/ppml.mjs) has its own supported
+subset. Test changes with the [local file picker and API checks](../tools/teavm/check_ppml.py)
+in the [browser workflow](../.github/workflows/browser.yml).
 
 ### Check examples and documentation
 
@@ -107,6 +147,9 @@ run against the packed browser module.
 | Images | `ImageObjectReader`, `ObjectEnvironment`, `StandaloneImage` | Dimensions, position, exact pixels and strict rejection of malformed inputs |
 | Rendering | `PageModel`, `SvgRenderer`, `Java2DRenderer` | Same page and transforms across backends, including clips |
 | Export | `DocumentJob`, `PdfDocument` | Resource limits, incomplete output and a second reader's interpretation |
+| PPML XML and ZIP | `PpmlInput`, `PpmlJob.read` | Conflicting paths, missing attachments, forbidden references and expansion limits |
+| Variable content | `PpmlWriter`, `PpmlConversions`, `PpmlPdfInput` | One shared object, distinct placements and exact recipient boundaries in both directions |
+| Cross-format comparison | `JobComparison` | Insertions, moves, repeated images and changed pages at a fixed resolution |
 
 See the [architecture](architecture.md), [font reference](foca-resource-architecture.md)
 and [portable document jobs](document-jobs.md). The [Java tests](../src/test/java/io/github/carstenartur/afp)
@@ -211,9 +254,9 @@ to interpret an existing result and identify gaps in coverage.
 
 | Check | Evidence | Important boundary |
 | --- | --- | --- |
-| [Java CI](../.github/workflows/ci.yml) | Maven verification, architecture checks, native fixtures, guide links, executable Java examples, cookbook and raster limits | Tests the local Java library |
+| [Java CI](../.github/workflows/ci.yml) | AFP and PPML reactor, independent PPML layout check, architecture, native fixtures, guide links, Java examples, cookbook and raster limits | The release artifact contains the AFP JAR. PPML builds separately. |
 | [FOP interoperability](../.github/workflows/fop-interoperability.yml) | Independently generated AFP and reference PDF geometry, text, paths and images | Substitute font runs are diagnostic |
-| [Browser preview](../.github/workflows/browser.yml) | Packed npm examples, Chromium, Firefox, WebKit, Safari and site navigation | Distinguish Playwright WebKit from Safari on macOS |
+| [Browser preview](../.github/workflows/browser.yml) | Packed npm examples, PPML ZIP and document index, Chromium, Firefox, WebKit, Safari and site navigation | Distinguish Playwright WebKit from Safari on macOS. The iPad simulator checks the deployed AFP ticket. |
 | [ICC regression](../.github/workflows/icc-regression.yml) | [Two external CMYK profiles compared with JVM results](browser-rendering.md#manual-icc-regression-on-macos) | Manual Linux and macOS workflow. Digital sRGB differences do not measure printed color. |
 | [Streaming load](../.github/workflows/streaming-load.yml) and [rendering load](../.github/workflows/rendering-load.yml) | Throughput, heap behavior and backend comparisons | Compare matched inputs, runner, execution order and limits |
 | [Visual fidelity](visual-fidelity.md) | Foreground overlap, RGB error, geometry and native image samples | Specific generated layouts and six external FOP resources |

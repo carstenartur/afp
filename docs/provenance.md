@@ -17,6 +17,16 @@ We compared the reader with output files from AFP generation software, including
 | [FOCA Reference, edition 06](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/foca-reference-06.pdf) | Code pages, font indices, outlines and raster strikes |
 | [PTOCA Reference, edition 03](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/ptoca-reference-03.pdf) | Positions, text axes, glyph layout and Unicode controls |
 | [OpenType GSUB](https://learn.microsoft.com/en-us/typography/opentype/spec/gsub) | Font substitutions and contextual lookup behavior |
+| [PPML 3.0 functional specification](https://ppml.pages.dev/specs/PPML_v30_20100511.pdf) | Document structure, local resources, object placement and the [implemented profile](ppml.md#supported-print-profile) |
+| [PPML 3.0 packaging specification](https://ppml.pages.dev/specs/PPML_v30_PKGING_20100510.pdf) | ZIP packaging and file references |
+
+The [AFP gallery generator](../tools/teavm/samples.py) and the
+[PPML sample generator](../tools/teavm/PpmlSample.java) create fictional jobs
+from original artwork at build time. The latter uses Java2D for the raster
+artwork and the project's PPML writer for the package. It embeds no font
+programs. The [independent layout test](ppml.md#reproduce-the-checks)
+generates a different ZIP in Python. Its optional CC0 JPEG stays outside
+the repository and the distributed examples.
 
 ## Structured fields and metadata
 
