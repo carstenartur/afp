@@ -29,7 +29,7 @@ GROUPS = {
         'browser-rendering': 'Browser viewer', 'compare-viewer': 'Compare files',
         'validator': 'Validate a writer', 'field-inspection': 'Structured fields',
         'metadata-tags': 'Logical tags & indexes', 'nop-profiles': 'Private NOP data',
-        'docling': 'Docling import',
+        'docling': 'Docling import', 'ppml': 'PPML print jobs',
     },
     'Convert & print': {
         'pdf': 'PDF & PDF/A', 'production': 'Production jobs',

@@ -8,6 +8,9 @@ browser worker. A Java installation is unnecessary at runtime. For a ready-made
 interface, [open the full viewer](https://carstenartur.github.io/afp/viewer.html)
 or [run a downloaded copy](browser-rendering.md#run-a-downloaded-viewer).
 
+**Development build only.** [Open PPML print jobs](ppml.md) with the local
+package built from this checkout. The registry versions below predate that API.
+
 ## Choose a version
 
 Use [0.1.0-alpha.3 on npm](https://www.npmjs.com/package/@carstenhammer/afp/v/0.1.0-alpha.3)

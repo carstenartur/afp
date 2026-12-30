@@ -28,6 +28,7 @@ at the corresponding Git tag.
 | Find a phrase and inspect its source | [Search page text](browser-rendering.md#search-page-text) | [Follow the preview](field-inspection.md#follow-the-preview) to see the fields on the matching page. |
 | Export only one group | [Select a PDF range](browser-rendering.md#local-pdf-download) | Check numbered [bookmark destinations](pdf.md#bookmark-destinations) against the exported pages. |
 | Count pages without painting them | [Listen for page events](user-guide.md#count-pages-without-rendering) | A resource file can legitimately have no pages. |
+| Inspect a PPML job | [PPML 3.0 in the development build](ppml.md) | Check resource references, page placement and document boundaries. |
 | Compare two versions | [Open both files locally](compare-viewer.md) or [run a JVM comparison](production.md#compare-a-migration) | Check pixel changes, text, page counts and metadata independently. |
 | Check a delivery batch | [Rehearse PDF output](production.md#rehearse-pdf-output) and [split recipients](production.md#separate-recipients) | Verify the grouping policy and the page ranges in the manifest. |
 | Prepare physical output | [Inspect sheet sides and barcodes](production-sheets.md) | Verify [PCL margins and tray mappings](production.md#check-sheets-and-produce-pcl) or [IPP capabilities](production-ipp.md). |
