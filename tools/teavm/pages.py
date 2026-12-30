@@ -5,7 +5,7 @@ import shutil
 source = Path('target/viewer')
 site = Path('target/site/afp')
 site.mkdir(parents=True,exist_ok=False)
-for name in ['index.mjs','demo.mjs','viewer.mjs', 'inspector.mjs', 'validator.mjs', 'fields.mjs', 'outline.mjs', 'outline-worker.mjs', 'outline-model.mjs','worker.mjs','preview.mjs','preview-runtime.mjs','preview.wasm','fonts.mjs',
+for name in ['index.mjs','demo.mjs','viewer.mjs', 'inspector.mjs', 'validator.mjs', 'fields.mjs', 'outline.mjs', 'outline-worker.mjs', 'outline-model.mjs', 'text-search.mjs', 'nop-profile.mjs','worker.mjs','preview.mjs','preview-runtime.mjs','preview.wasm','fonts.mjs',
              'colr.mjs','direction.mjs','cp500.mjs','vector.mjs','portable.mjs',
              'icc.mjs','icc.wasm','fonts.wasm','LICENSE','NOTICE']:
     shutil.copyfile(source/name,site/name)

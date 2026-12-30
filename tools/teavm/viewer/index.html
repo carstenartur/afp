@@ -72,6 +72,33 @@
     #issues { max-height:12rem }
   }
   @media(max-width:46rem) { .field-grid { grid-template-columns:minmax(0,1fr) } #field-list { max-height:12rem } }
+  #text-search { padding:.6rem 0 0; min-width:0 }
+  #text-query { box-sizing:border-box; width:min(100%,26rem) }
+  #text-summary { margin:.6rem 0; font-variant-numeric:tabular-nums }
+  #text-results { overflow:auto; max-height:min(34dvh,18rem); background:#f3f7f8; border-radius:.4rem }
+  #text-results button { display:block; width:100%; text-align:left; font:inherit; padding:.55rem .7rem;
+    color:inherit; background:none; overflow-wrap:anywhere; border-radius:0 }
+  #text-results strong { display:inline-block; min-width:5rem; margin-right:.6rem }
+  #text-results button:hover { background:#ebf3f4 }
+  #text-results button[aria-current=page] { box-shadow:inset 4px 0 #075950; background:#deefeb; color:#074d46 }
+  #text-results mark { background:#ffdf86; color:#183448 }
+  #text-pages:not([hidden]) { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; margin-top:.5rem }
+  #text-pages button { padding:.45rem .6rem; background:#ebf3f4; color:#075950; font-weight:600 }
+  @media print { #text-search { display:none } }
+
+  #contents #nop-options { margin-top:.3rem; padding:.3rem 0; border-top:1px solid #d5e0e5 }
+  #nop-options summary { cursor:pointer; font-weight:600; color:#075950 }
+  #nop-options input { width:100%; min-width:0 }
+  #nop-options p { font-size:.86rem }
+  #contents .choose-pdf { background:transparent; color:#075950; font-size:.79rem;
+    border:1px solid #bed8d3; padding:.26rem .4rem; margin:.2rem }
+  #contents .choose-pdf:hover { background:#deefeb }
+  #pdf-range { max-width:100% }
+  #inspect, #export { min-width:0 }
+  #field-jump { margin:.25rem 0 }
+  #inspect:has(#field-follow:checked) .field-grid > * { max-height:15rem; overflow:auto }
+  #inspect:has(#field-follow:checked) #field-bytes { max-height:11rem }
+  @media print { #inspect, #export, #validation { display:none } }
   #contents-toggle[aria-expanded=true] { background:#183448; color:white }
   #reading.split { display:grid; grid-template-columns:minmax(18rem,22rem) minmax(0,1fr);
     gap:clamp(.75rem,2vw,2rem); align-items:start; width:min(94%,81rem); margin:1.2rem auto }
@@ -91,7 +118,7 @@
   #contents-position { font-weight:600 }
   #contents-list { margin:.6rem 0; padding:0; list-style:none; overflow:auto;
     max-height:clamp(10rem,100dvh - 23rem,42rem); overscroll-behavior:contain }
-  #contents-list li { display:grid; grid-template-columns:2rem minmax(0,1fr) auto; align-items:center;
+  #contents-list li { display:grid; grid-template-columns:2rem minmax(0,1fr) auto auto; align-items:center;
     padding-left:calc(.68rem * var(--level)); border-top:1px solid #e0e8ec }
   #contents-list .fold { grid-column:1; font-size:1.1rem; padding:.2rem }
   #contents-list .destination { grid-column:2; color:inherit; text-align:left; background:none; padding:.55rem }
@@ -153,8 +180,35 @@
   <output aria-live="polite">Choose an AFP file.</output>
   </div>
   <div class="bar">
+  <details id="text-search" hidden>
+    <summary>Search page text</summary>
+    <p>Find a word or phrase in decoded page text. Scanned images require OCR. Closing this panel clears the search.</p>
+    <form id="text-form" class="field-tools" role="search" aria-label="Page text" autocomplete="off">
+      <input id="text-query" type="search" aria-label="Word or phrase" placeholder="Word or phrase" maxlength="160"
+             autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" required>
+      <button id="text-run" type="submit">Search</button>
+      <button id="text-stop" type="button" hidden>Stop</button>
+    </form>
+    <p id="text-summary" role="status"></p>
+    <div id="text-results" role="group" aria-label="Matching pages"></div>
+    <div id="text-pages" hidden>
+      <button id="text-back" type="button">Previous matches</button>
+      <span id="text-range"></span>
+      <button id="text-next" type="button">Next matches</button>
+    </div>
+  </details>
   <details id="export" hidden>
-    <summary>Export all pages as PDF</summary>
+    <summary>Export PDF</summary>
+    <div class="field-tools">
+      <label>Pages <select id="pdf-range">
+        <option value="all">All pages</option>
+        <option value="page">Current page</option>
+        <option id="pdf-selection" value="selection" hidden></option>
+      </select></label>
+      <label><input id="pdf-bookmarks" type="checkbox" autocomplete="off"> Add document and group bookmarks</label>
+    </div>
+    <p>Choose <strong>PDF</strong> beside a document or group in Contents to export that range.
+      Bookmarks use numbers only. Private names and tags stay out of the outline.</p>
     <p>For live text choose an embeddable static TrueType font. Outlined letters stay graphics.
       Add a trusted sRGB display profile for PDF/A-2b and validate the result before archiving.</p>
     <p><label>Fallback font <input type="file" id="pdf-font" accept=".ttf"></label></p>
@@ -190,6 +244,7 @@
     <div class="field-tools">
       <label>Show <select id="field-kind"><option value="tags">Metadata and index</option><option value="all">All fields</option><option value="NOP">NOP</option><option value="TLE">TLE</option><option value="IEL">IEL</option></select></label>
       <label>Field ID <input id="field-id" size="7" maxlength="6" placeholder="D3EEEE" autocomplete="off"></label>
+      <label><input type="checkbox" id="field-follow" autocomplete="off" disabled> Follow preview page</label>
       <button id="field-scan" type="button">Scan from start</button>
       <button id="field-more" type="button" disabled>Next fields</button>
     </div>
@@ -198,6 +253,7 @@
       <div id="field-list" role="group" aria-label="Matching structured fields"></div>
       <div>
         <div id="field-location">No field selected.</div>
+        <button id="field-jump" hidden>Show page</button>
         <pre id="field-bytes" tabindex="0" aria-label="Field data"></pre>
       </div>
     </div>
@@ -214,6 +270,12 @@
            maxlength="160" autocomplete="off" spellcheck="false" disabled>
     <label><input id="contents-labels" type="checkbox" autocomplete="off"> Show names and tags (may be private)</label>
     <label><input id="contents-problems" type="checkbox" disabled> Only entries with validation findings</label>
+    <details id="nop-options">
+      <summary id="nop-heading">Private NOP profile</summary>
+      <p>Choose a trusted properties file (UTF-8, up to 64 KiB). Matching private fields become visible and searchable until you close Contents or remove the profile.</p>
+      <input id="nop-profile" type="file" aria-label="Private NOP profile" accept=".properties,.txt">
+      <button id="nop-clear" hidden>Remove profile</button>
+    </details>
     <p id="contents-position"></p>
     <p id="contents-info"></p>
     <ul id="contents-list" aria-label="Documents, groups and pages"></ul>

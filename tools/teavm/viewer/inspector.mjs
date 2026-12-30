@@ -15,11 +15,14 @@ const hex = n => n.toString(16).toUpperCase().padStart(2, '0')
 const printable = c => /[\u0000-\u001f\u007f-\u009f]/.test(c) ? '·' : c
 const ebcdic = b => printable(cp500[b])
 const ascii = b => b < 127 ? printable(String.fromCharCode(b)) : '·'
-let file, cursor, revision = 0, selection = 0
+const follow = $('field-follow'), jump = $('field-jump')
+let file, cursor, revision = 0, selection = 0, preview, current, show
 
 function reset() {
   revision++
   selection++
+  jump.hidden = true
+  jump.onclick = null
   cursor = null
   status.textContent = bytes.textContent = ''
   location.textContent = 'No field selected.'
@@ -34,6 +37,22 @@ export function inspect(source) {
   panel.hidden = !file
   filter.value = ''
   kind.value = 'tags'
+  preview = show = null
+  current = 0
+  follow.checked = false
+  follow.disabled = true
+  $('field-scan').textContent='Scan from start'
+}
+
+export function attachPreview(doc, navigate) {
+  preview = doc
+  show = navigate
+  follow.disabled = !doc
+}
+
+export function inspectPage(number) {
+  current = number
+  if (panel.open && follow.checked) scan(true)
 }
 
 function summary(name, data) {
@@ -62,6 +81,7 @@ function summary(name, data) {
 
 async function reveal(button, entry) {
   const token=++selection
+  jump.hidden = true
   for (const other of list.children) other.setAttribute('aria-pressed',String(other===button))
   bytes.textContent=''
   location.textContent=entry.name+' · Byte '+entry.at+' · Flags '+hex(entry.flags)+' · '+entry.scope
@@ -83,7 +103,24 @@ async function reveal(button, entry) {
     if (!data.length) lines.push('Empty payload')
     bytes.textContent=lines.join('\n')
     bytes.scrollTop=bytes.scrollLeft=0
+    // A structural counter alone cannot prove a field belongs to a rendered page.
+    if (preview && !follow.checked && entry.page && entry.page<=preview.pageCount) {
+      const {start,length} = await preview.pageRange(entry.page)
+      if (token!==selection || entry.at<start || entry.at+entry.length>start+length) return
+      jump.textContent='Show page '+entry.page
+      jump.onclick=()=>{ if (token===selection) show(entry.page) }
+      jump.hidden=false
+    }
   } catch { if (token===selection) bytes.textContent='Cannot read local file.' }
+}
+
+async function* pageFields(source, doc, number, running) {
+  const {start,length} = await doc.pageRange(number)
+  if (!running()) return
+  if (!Number.isInteger(start) || !Number.isInteger(length) || start<0 || length<18 || start+length>source.size)
+    throw Error('Invalid preview range')
+  for await (const entry of fields(source.slice(start,start+length), running, false))
+    yield {...entry, at:start+entry.at, page:number, scope:'Page '+number}
 }
 
 async function scan(restart) {
@@ -92,10 +129,13 @@ async function scan(restart) {
   const token=revision
   const prefix=filter.value.trim().toUpperCase()
   if (!/^[0-9A-F]{0,6}$/.test(prefix)) { status.textContent='Use a hexadecimal field ID.'; return }
-  if (!cursor) cursor=fields(file, () => revision === token, false)
+  const linked=follow.checked && preview && current
+  if (!cursor) cursor=linked ? pageFields(file,preview,current,()=>revision===token)
+                            : fields(file,()=>revision===token,false)
   const stream=cursor, match=kind.value
   more.disabled=true
   selection++
+  jump.hidden=true
   bytes.textContent=''
   location.textContent='Select a record to inspect its data.'
   list.replaceChildren()
@@ -107,7 +147,7 @@ async function scan(restart) {
       const {value:e,done}=await stream.next()
       if (revision!==token) return
       if (done) {
-        status.textContent=count+' matches in this batch · End of file.'
+        status.textContent=count+' matches in this batch · End of '+(linked?'page '+linked:'file')+'.'
         return
       }
       last=e.number
@@ -139,6 +179,11 @@ async function scan(restart) {
 }
 
 panel.ontoggle=()=>panel.open ? scan(true) : reset()
+follow.onchange=()=>{
+  if (follow.checked) { kind.value='all'; filter.value='' }
+  $('field-scan').textContent = follow.checked ? 'Scan page' : 'Scan from start'
+  scan(true)
+}
 $('field-scan').onclick=()=>scan(true)
 more.onclick=()=>scan(false)
 kind.onchange=()=>scan(true)

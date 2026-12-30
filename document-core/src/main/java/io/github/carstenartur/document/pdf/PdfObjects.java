@@ -107,6 +107,7 @@ public final class PdfObjects {
     private final Limited out;
     private final ArrayList<Long> offsets = new ArrayList<>();
     private final ArrayList<Integer> pages = new ArrayList<>();
+    private PdfOutline outline;
     private boolean finished;
 
     public int reserve() {
@@ -166,6 +167,11 @@ public final class PdfObjects {
 
     public long count() { return out.count; }
     public boolean hasPages() { return !pages.isEmpty(); }
+    void bookmark(int depth, String title, int page) {
+        if (outline == null) outline = new PdfOutline();
+        outline.add(depth, title, page);
+    }
+
     public void page(int id) {
         if (finished || id < 3 || id >= offsets.size() || offsets.get(id) < 0)
             throw new IllegalStateException("Invalid PDF page");
@@ -245,6 +251,7 @@ public final class PdfObjects {
         if (duplex != null)
             catalog += (archive == null ? " /Version /1.7" : "")
                     + " /ViewerPreferences << /Duplex /" + duplex + " >>";
+        if (outline != null) catalog += outline.write(this, pages);
         object(1, "<< /Type /Catalog /Pages 2 0 R" + catalog + " >>");
         long xref = out.count;
         out.ascii("xref\n0 " + offsets.size() + "\n0000000000 65535 f \n");

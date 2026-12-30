@@ -100,6 +100,8 @@ finished or abort the signal passed to `openAfp`.
 | Call on an open document | Result | Use |
 | --- | --- | --- |
 | `await doc.page(1)` | `SVGSVGElement` | Display in the DOM with document fonts and images |
+| `await doc.text(1)` | `string` | Read resolved text runs and mapped glyph labels in paint order, up to 1,048,576 UTF-16 units. No OCR. |
+| `await doc.pageRange(1)` | `{start, length}` | Locate BPG through EPG in the original file. The byte offset is zero-based. |
 | `doc.pages(first, last)` | Async iterator of SVG elements | Process a page range in order |
 | `await doc.printSvg(1)` | SVG string | Save a page with portable image references |
 | `await doc.raster(1, 600, 800)` | `ImageData` | Draw a white-backed preview on a canvas |
@@ -175,8 +177,12 @@ are limited to 16 MiB each.
 
 ```js
 const font = new Uint8Array(await fontFile.arrayBuffer())
-const pdf = await doc.pdf({first: 1, last: 1, font})
+const pdf = await doc.pdf({first: 1, last: 1, font, bookmarks: [{title:'Cover', page:1}]})
 ```
+
+Optional bookmark titles are visible to recipients. Supply entries in
+preorder with depth zero at the root and a one-based page number **within
+the PDF**. The first exported page is always PDF page 1.
 
 The exporter checks the ICC header only. Validate the output with veraPDF
 before archiving it. Existing outlines remain graphics. Unresolved live

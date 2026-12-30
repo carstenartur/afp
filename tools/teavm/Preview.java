@@ -224,6 +224,41 @@ public class Preview {
             catch (Exception e) { callback.done(message(e),null); }
         }).start();
     }
+
+    /** Read one page in paint order. Never serialize images, private fields or fonts as text. */
+    @JSExport public static void pageText(int number,String codePage,Uint8Array partners,double normalWidth,Reply callback) {
+        new Thread(()->{
+            try { callback.done(null,render(number,codePage,partners,normalWidth,false,false,null,true)); }
+            catch (Exception e) { callback.done(message(e),null); }
+        }).start();
+    }
+
+    private static void collectText(PageModel page,java.util.Map<PageModel.Positioned,String> labels,
+                                    StringWriter writer) throws IOException {
+        boolean glyph = false;
+        PageModel.Text previous = null;
+        int length = 0;
+        for (var mark:page.marks()) {
+            var raw=mark instanceof PageModel.Positioned p ? p.mark() : mark;
+            String value=raw instanceof PageModel.Text text ? text.value() : labels.get(mark);
+            if (value==null || value.isEmpty()) continue;
+            boolean nextGlyph=!(raw instanceof PageModel.Text);
+            boolean separate=length!=0 && !(glyph && nextGlyph);
+            // Plain TRN may divide a word at a control sequence boundary.
+            // Join only contiguous runs with the known fallback advance.
+            if (mark instanceof PageModel.Text t && t.fontFamily().equals("monospace")) {
+                if (previous!=null && previous.y()==t.y() &&
+                        Math.abs(previous.x()+previous.value().length()*FALLBACK_ADVANCE-t.x())<0.0001)
+                    separate=false;
+                previous=t;
+            } else previous=null;
+            length+=value.length()+(separate?1:0);
+            if (length>1_048_576) throw new IOException("Page text limit");
+            if (separate) writer.write('\n');
+            writer.write(value);
+            glyph=nextGlyph;
+        }
+    }
     @org.teavm.jso.JSBody(params={"data","length"},script="return data.subarray(0,length);")
     private static native Uint8Array slice(Uint8Array data,int length);
     private static byte[] copy(Uint8Array source) {
@@ -265,13 +300,24 @@ public class Preview {
         }).start();
     }
 
+    @org.teavm.jso.JSBody(params="list",script="return list.length;")
+    private static native int bookmarkCount(JSObject list);
+    @org.teavm.jso.JSBody(params={"list","i"},script="return list[i].title;")
+    private static native String bookmarkTitle(JSObject list,int i);
+    @org.teavm.jso.JSBody(params={"list","i"},script="return list[i].depth;")
+    private static native int bookmarkDepth(JSObject list,int i);
+    @org.teavm.jso.JSBody(params={"list","i"},script="return list[i].page;")
+    private static native int bookmarkPage(JSObject list,int i);
+
     /** Transfer completed chunks to the worker. Never build a document-sized TeaVM array. */
     @JSExport public static void exportPdf(int first,int last,String codePage,Uint8Array partners,double width,
-            boolean rounded,Uint8Array font,Uint8Array profile,Uint8Array id,Photo chunk,Reply reply) {
+            boolean rounded,Uint8Array font,Uint8Array profile,Uint8Array id,JSObject bookmarks,Photo chunk,Reply reply) {
         new Thread(()->{
             try {
                 var out=chunks(chunk);
                 var pdf=new io.github.carstenartur.document.pdf.PdfDocument(out,copy(font),copy(profile),copy(id),128L<<20);
+                for(int i=0,n=bookmarkCount(bookmarks);i<n;i++)
+                    pdf.bookmark(bookmarkDepth(bookmarks,i),bookmarkTitle(bookmarks,i),bookmarkPage(bookmarks,i));
                 io.github.carstenartur.document.DocumentJob.run(sink -> {
                     for(int n=first;n<=last;n++)render(n,codePage,partners,width,true,rounded,sink);
                 },pdf,io.github.carstenartur.document.DocumentJob.Limits.DEFAULT);
@@ -283,6 +329,9 @@ public class Preview {
     private static String message(Exception e) { return e.getMessage()==null?"Invalid AFP document":e.getMessage(); }
 
     private static PreviewIndex index;
+    // Both endpoints refer to the open AFP file, excluding external libraries.
+    @JSExport public static int pageStart(int number) { return index.page(number-1).start(); }
+    @JSExport public static int pageLength(int number) { return index.page(number-1).length(); }
     private static SvgWriter.JpegCache photos;
     private static SvgWriter.OutlineCache outlines;
     private static Slice file;
@@ -414,7 +463,14 @@ public class Preview {
         return marks;
     }
 
+    private static final int FALLBACK_ADVANCE=6;
+
     private static String render(int number,String codePage,Uint8Array partners,double normalWidth,boolean print,boolean wholePointJpegs,io.github.carstenartur.document.Page.Sink pdf) throws IOException {
+        return render(number,codePage,partners,normalWidth,print,wholePointJpegs,pdf,false);
+    }
+
+    private static String render(int number,String codePage,Uint8Array partners,double normalWidth,boolean print,
+                                 boolean wholePointJpegs,io.github.carstenartur.document.Page.Sink pdf,boolean textOnly) throws IOException {
         if (index==null || number<1 || number>index.count()) throw new IOException("Unknown page");
         var range=index.page(number-1);
         var input=new Window((start,length)->file.read(range.start()+start,Math.min(length,range.length()-start)));
@@ -433,9 +489,10 @@ public class Preview {
                     labels.put(mark,unicode);
             }
         };
-        new PreviewReader(codePage,10,6).read(input,page->{
+        new PreviewReader(codePage,10,FALLBACK_ADVANCE).read(input,page->{
             var view=wholePointJpegs ? page.withWholePointJpegs() : page;
-            if(pdf!=null) pdf.accept(new io.github.carstenartur.afp.render.DocumentPage(view));
+            if(textOnly) collectText(view,labels,writer);
+            else if(pdf!=null) pdf.accept(new io.github.carstenartur.afp.render.DocumentPage(view));
             else new SvgWriter(writer,Png::encode,labels::get,print ? new SvgWriter.JpegCache() : photos,outlines)
                 .render(view);
         },index,options);
