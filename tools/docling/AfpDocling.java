@@ -3,7 +3,9 @@ import io.github.carstenartur.afp.AfpPageReader;
 import io.github.carstenartur.afp.model.FontResource;
 import io.github.carstenartur.afp.model.Transform;
 import io.github.carstenartur.afp.render.PageModel;
+import io.github.carstenartur.afp.render.RasterImages;
 import java.io.BufferedWriter;
+import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.nio.charset.Charset;
@@ -13,11 +15,13 @@ import java.nio.file.Path;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
+import javax.imageio.ImageIO;
 
 /** Private, line-oriented bridge to afp_docling.py. Coordinates are top-left points. */
 public final class AfpDocling {
     private final BufferedWriter out = new BufferedWriter(
             new OutputStreamWriter(System.out, StandardCharsets.US_ASCII));
+    private final boolean embed = Boolean.getBoolean("afp.docling.embedImages");
 
     public static void main(String[] args) throws IOException {
         if (args.length < 2 || args.length % 2 != 0)
@@ -30,6 +34,7 @@ public final class AfpDocling {
                 throw new IllegalArgumentException("Empty or duplicate font name");
         }
         var bridge = new AfpDocling();
+        if (bridge.embed) ImageIO.setUseCache(false);
         try (var input = Files.newInputStream(Path.of(args[0]))) {
             new AfpPageReader(fallback, Map.of(), named).read(input, bridge::page);
         }
@@ -51,11 +56,36 @@ public final class AfpDocling {
                 var box = bounds(placement, text.x(), text.y() - 0.8 * text.size(),
                         0.6 * text.size() * count, text.size());
                 var payload = Base64.getEncoder().encodeToString(text.value().getBytes(StandardCharsets.UTF_8));
-                out.write("T " + box + " " + payload + "\n");
+                boolean upright = placement.b() == 0 && placement.c() == 0
+                        && placement.a() > 0 && placement.d() > 0;
+                out.write((upright ? "T " : "R ") + box + " " + payload + "\n");
             } else if (mark instanceof PageModel.Image image) {
-                out.write("I " + bounds(placement, image.x(), image.y(), image.width(), image.height()) + "\n");
+                out.write("I " + bounds(placement, image.x(), image.y(), image.width(), image.height()));
+                if (embed) writePixels(placement, image.width(), image.pixelWidth(), image);
+                out.newLine();
             } else if (mark instanceof PageModel.Jpeg jpeg) {
-                out.write("I " + bounds(placement, 0, 0, jpeg.width(), jpeg.height()) + "\n");
+                out.write("I " + bounds(placement, 0, 0, jpeg.width(), jpeg.height()));
+                if (embed) writePixels(placement, jpeg.width(), jpeg.width(), jpeg);
+                out.newLine();
+            }
+        }
+    }
+
+    private void writePixels(Transform t, double points, int pixels, PageModel.Mark mark) throws IOException {
+        double extent = points * Math.hypot(t.a(), t.b());
+        long dpi = extent > 0 ? Math.max(1, Math.round(72.0 * pixels / extent)) : 72;
+        out.write(" " + dpi + " ");
+        out.flush();
+        // Finalize Base64 padding per record, keeping the pipe open for later marks.
+        var pipe = new FilterOutputStream(System.out) {
+            @Override public void close() throws IOException { flush(); }
+            @Override public void write(byte[] b, int off, int len) throws IOException { out.write(b, off, len); }
+        };
+        try (var encoded = Base64.getEncoder().wrap(pipe)) {
+            if (mark instanceof PageModel.Jpeg jpeg) {
+                encoded.write(jpeg.bytes());
+            } else if (!ImageIO.write(RasterImages.toBufferedImage((PageModel.Image) mark), "png", encoded)) {
+                throw new IOException("PNG writer unavailable");
             }
         }
     }

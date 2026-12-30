@@ -1,13 +1,15 @@
-# Local AFP to Docling prototype
+# Convert AFP pages to a Docling document
 
 [Project home](../../README.md) · [Documentation](../../docs/README.md) · [Comparison with an external file](../../docs/rafptor-comparison.md#interpreting-the-three-pdfs)
 
 This optional adapter uses the existing Java page reader and the
 [DoclingDocument API](https://docling-project.github.io/docling/reference/docling_document/).
-Tested with JDK 25, Maven and Python 3.14. All files in this directory
+The adapter runs locally with JDK 25, Maven and Python 3.12. The original
+text and region export was also tested on Python 3.14. All files in this directory
 are covered by the [project MIT license](../../LICENSE). The separately
 installed [docling-core 2.110.0](https://pypi.org/project/docling-core/2.110.0/)
-is MIT licensed. Its dependencies retain their respective licenses. The tests
+is MIT licensed. [Pillow](https://pypi.org/project/pillow/) checks embedded
+images. All dependencies retain their respective licenses. The tests
 generate their own AFP data. No model weights, sample files or external source
 code are bundled.
 
@@ -43,6 +45,30 @@ exit after earlier successful pages. The
 CLI opens its output only after conversion and refuses to replace a file.
 The corrupt-input test deliberately prints the Java parser error to stderr.
 
+## Choose the extraction mode
+
+By default, the JSON retains display-list order, one item per text run and
+one region per picture. Use that mode to inspect the source before applying
+layout heuristics. The following example suits a single-column invoice with
+individually positioned amounts and a company logo.
+
+```sh
+python tools/docling/afp_docling.py invoice.afp invoice.json --charset IBM500 \
+  --reading-order rows --detect-tables --embed-images
+```
+
+| CLI option | Python keyword | Behavior |
+| --- | --- | --- |
+| `--reading-order source` | `reading_order="source"` | Follow the producer’s drawing order. This is the default. |
+| `--reading-order rows` | `reading_order="rows"` | Read top to bottom and sort upright text on each line from left to right. |
+| `--reading-order columns` | `reading_order="columns"` | Read the left column first when a clear gutter separates two columns. Fall back to row order. |
+| `--detect-tables` | `detect_tables=True` | Turn aligned grids of text into Docling tables with a bounding box per cell. |
+| `--embed-images` | `embed_images=True` | Store PNG or JPEG pixels in the JSON so the reader needs no external files. |
+
+For a two-column article, start with `--reading-order columns` alone.
+Table detection runs first when both options are enabled. Aligned lines in
+parallel columns can resemble table rows.
+
 ## Use the Python API
 
 To use the result in Python, add this directory to the import path and call
@@ -57,20 +83,46 @@ for run in doc.texts:
     print(run.prov[0].page_no, run.prov[0].bbox, run.text)
 ```
 
+To inspect detected tables and pictures, use the same options as in the
+invoice example. Docling stores each detected cell once in the table.
+Use `doc.body.children` for the order across item types.
+
+```python
+doc = convert(Path("invoice.afp"), charset="IBM500", reading_order="rows",
+              detect_tables=True, embed_images=True)
+for table in doc.tables:
+    for row in table.data.grid:
+        print([cell.text for cell in row])
+for picture in doc.pictures:
+    print(picture.image.mimetype, picture.image.pil_image.size)
+```
+
 ## Interpretation and limits
 
 - Each AFP page, including a blank one, becomes a one-based Docling page.
-  Text and picture items follow display-list order. No paragraph grouping,
-  table detection or reading-order inference is performed.
-- Coordinates are in points from the top left. Text spans count Unicode code
-  points within the run. Run boxes are estimates using 0.6 em per character,
+  Text spans count Unicode code points within the run. Coordinates are in
+  points from the top left. Run boxes use estimates of 0.6 em per character,
   0.8 em ascent and 0.2 em descent. All four corners are transformed before
-  computing the axis-aligned box. Clipping and occlusion are ignored.
-- Image and JPEG marks become picture regions without embedded pixels.
-  Vector paths, lines and characters painted as outlines provide no text.
-  Raster glyphs can appear as pictures. Check the original before relying on
-  extraction, particularly for scanned pages and overlays.
-- Java emits page and mark records on a private pipe. Python holds the full
-  DoclingDocument and the CLI serializes the whole JSON in memory. Use local,
-  trusted documents that fit available memory. No conversion service is
-  contacted. Keep exported text and coordinates private when required.
+  computing the axis-aligned box.
+- Row grouping tolerates center offsets of up to 35% of the smaller run
+  height. Column detection looks for a gap wider than two median run heights
+  between vertically overlapping groups with at least two runs on each side.
+  A heading crossing the gap starts a new section. Rotated text and pictures
+  are placed by their boxes and excluded from column and table inference.
+- Tables need at least two adjacent rows of two or more separated, upright
+  runs. Each row must have the same number of cells. Each column must share
+  a left or right edge within 35% of the first row’s median run height.
+  With source order, the table replaces its earliest member in the stream.
+  Irregular rows stay as text unless they independently form a smaller grid.
+  Check the result for split runs, merged cells, empty cells and multiline
+  values. No headers, paragraphs or cross-page continuations are inferred.
+- Embedded pictures preserve the native pixels before placement, clipping
+  or occlusion. Raster marks become PNG with alpha. JPEG marks retain their
+  encoded bytes and may include metadata. DPI is estimated from the placed
+  horizontal extent. Raster glyphs can appear as pictures. Vector paths,
+  lines and outlined glyphs supply no text. There is no OCR.
+- The Java reader streams records through a private pipe. Layout analysis
+  buffers a page at a time. Python holds the full Docling document and the
+  CLI serializes the whole JSON in memory. Embedding large or repeated
+  pictures can increase memory use and reveal hidden content. Use trusted
+  inputs, protect the JSON and check that you may share the extracted data.

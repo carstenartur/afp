@@ -21,7 +21,7 @@ provider through `ServiceLoader`. Unknown and duplicate providers fail explicitl
 | [Repeated raster pages](rendering-performance.md) | `RasterRenderSession` | Reuse a session within its pixel limit. Account separately for copies retained by the caller. |
 | [PDF and PDF/A-2b](pdf.md) | `PdfDocument` | Finish after the last page. Supply an embeddable font for live text and a verified sRGB profile for archival output. |
 | [Portable output](document-jobs.md) | `DocumentJob` and a target | Use the same sink interfaces for AFP and JavaPostScript. Choose per-page SVG or bounded raster strips as needed. |
-| [Text extraction](../tools/docling/README.md) | Local Docling adapter | Uses resolved text marks and picture regions. Outlined glyphs have no searchable source text. |
+| [Text extraction](../tools/docling/README.md) | Local Docling adapter | Uses resolved marks with optional reading order, table detection and image embedding. Outlined glyphs have no searchable source text. |
 
 ## Backend behavior
 

@@ -20,7 +20,7 @@ one page at a time. Individual pages can still fail after indexing.
 > **Version scope.** This guide describes the repository build. The
 > [0.1.0-alpha.2 release](releases/0.1.0-alpha.2.md) supports local preview
 > and PDF export. Its npm archive predates the `cmykProfile` input option
-> and Little CMS modules. Use a current source build for profiled CMYK input.
+> and Little CMS modules. The [0.1.0-alpha.3 source build](releases/0.1.0-alpha.3.md) includes both.
 
 ## AFP gallery
 
@@ -320,6 +320,35 @@ Safari. The staged gallery runs in portrait and landscape WebKit touch
 profiles. Only `main` can deploy to Pages. Post-deployment checks use
 the public URL and include Safari in an iPad simulator. They provide no
 coverage of physical iPads.
+
+### Reproducing browser checks
+
+The [browser workflow](../.github/workflows/browser.yml) runs Firefox,
+WebKit and both tablet checks in a pinned Playwright Python image with
+the engines and their system libraries already installed. Update the image
+digest, its version and the Python client together. The Chromium job builds
+the package and generates the synthetic inputs. Run `tools/make-test-font.py`
+and `tools/teavm/test_browser.py` before `tools/teavm/test_compat.py` when
+testing locally. The latter needs the fixtures in `target/consumer`.
+Safari and the iPad simulator still run on macOS.
+
+The Linux checks use Playwright 1.66.1. On a Linux host with the required
+browser libraries, run the following in a separate Python environment
+after generating the fixtures.
+
+```sh
+python3 -m pip install playwright==1.66.1
+python3 -m playwright install firefox webkit
+python3 tools/teavm/test_compat.py firefox
+DEBUG=pw:browser python3 tools/teavm/test_compat.py webkit
+```
+
+With Playwright 1.56.0, one of six local WebKit 26.0 cold starts crashed
+in Skia while compiling a colour conversion effect. WebKit 27.2 completed
+ten consecutive cold starts on the same fixtures, including the gradient
+and ICC checks. This is a local observation. The [earlier hosted job](https://github.com/carstenartur/afp/actions/runs/52433845054/job/162200721220)
+reported only the initial title. The check now logs each stage and reports
+page crashes separately. No colour tolerances or assertions were relaxed.
 
 ### Alpha release checklist
 

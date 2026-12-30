@@ -4,7 +4,7 @@
 
 Choose the result you need from an Advanced Function Presentation (AFP)
 file. This guide follows the checked-out source. For a packaged build,
-check its [release notes](releases/0.1.0-alpha.2.md) before using a newer API.
+check its [release notes](publication.md#choose-the-artifact) before using a newer API.
 
 | Goal | Start here | What you get |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ check its [release notes](releases/0.1.0-alpha.2.md) before using a newer API.
 | Render pages in Java | [Run the sample](#run-the-sample) | One SVG per page |
 | Inspect a print stream | [Count pages](#count-pages-without-rendering) | Structural events without font resolution |
 | Convert to PDF | [PDF example](pdf.md#try-afp-to-pdf) | A searchable test page and a command for your own input |
-| Extract text and positions | [Docling adapter](../tools/docling/README.md) | JSON with pages, text runs and picture regions |
+| Extract text and positions | [Docling adapter](../tools/docling/README.md) | JSON with text runs and picture regions, optionally including tables and image data |
 | Read an image object | [Standalone images](#standalone-images) | The decoded raster without a page wrapper |
 
 ## Run the sample
@@ -64,8 +64,15 @@ or overlays, [supply those resources](#supply-an-afp-resource-library).
 The [PDF guide](pdf.md#export-on-the-jvm) covers the JVM exporter, its
 embeddable TrueType font and the optional PDF/A-2b check. The
 [Docling adapter](../tools/docling/README.md) reads AFP directly and
-returns text and estimated bounding boxes in display order. It does
-not perform OCR, infer tables or embed picture pixels.
+returns text and estimated bounding boxes in display order by default.
+For invoices, try `--reading-order rows --detect-tables`. For two-column
+articles, use `--reading-order columns` alone. These options infer layout
+from positions. Review the result, especially where text is rotated or
+one cell spans several lines. There is no OCR.
+
+Use `--embed-images` to include PNG or JPEG data. The JSON can then contain
+uncropped pixels and image metadata. Treat it as sensitive and plan for
+the extra memory needed to store the full document.
 
 Both tools accept repeated `--font NAME=CHARSET` options. For example,
 use `--font MYFONT=Big5` only if you know the corresponding AFP font
@@ -82,7 +89,7 @@ your local Maven repository. Add this dependency to the application POM.
 <dependency>
   <groupId>io.github.carstenartur</groupId>
   <artifactId>afp</artifactId>
-  <version>0.1.0-alpha.2</version>
+  <version>0.1.0-alpha.3</version>
 </dependency>
 ```
 

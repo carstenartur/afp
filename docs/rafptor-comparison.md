@@ -107,6 +107,11 @@ its 56.7 × 24.6 pt object area. Automatic scaling would change the job.
   local PDF check was Arphic BKai, supplied from the Linux font package.
   No font, PDF, Docling JSON or sample text is distributed here.
 
+The [native image comparison](visual-fidelity.md#check-native-pixels-in-external-resources)
+checks the six FOP image payloads independently of page acceptance.
+The optional Docling layout and image settings retained the same 51 code
+points on the Big5 diagnostic. The original code page remains unconfirmed.
+
 ## Reader changes
 
 The [MO:DCA reference](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/modca-reference-10.pdf)

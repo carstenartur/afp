@@ -172,7 +172,8 @@ to interpret an existing result and identify gaps in coverage.
 | [Browser preview](../.github/workflows/browser.yml) | Packed npm consumer, Chromium, Firefox, WebKit and Safari | Distinguish Playwright WebKit from Safari on macOS |
 | [ICC regression](../.github/workflows/icc-regression.yml) | [Two external CMYK profiles compared with JVM results](browser-rendering.md#manual-icc-regression-on-macos) | Manual Linux and macOS workflow. Digital sRGB differences do not measure printed color. |
 | [Streaming load](../.github/workflows/streaming-load.yml) and [rendering load](../.github/workflows/rendering-load.yml) | Throughput, heap behavior and backend comparisons | Compare matched inputs, runner, execution order and limits |
-| [Docling adapter](../tools/docling/README.md) | Local Python tests of text, bounds, images and malformed input | Estimated boxes and display order only |
+| [Visual fidelity](visual-fidelity.md) | Foreground overlap, RGB error, geometry and native image samples | Specific generated layouts and six external FOP resources |
+| [Docling adapter](../tools/docling/README.md) | Python tests of text order, table cells, embedded pictures and malformed input. Java CI runs them for PRs changing `tools/docling/`. | Estimated boxes, optional layout heuristics, no OCR |
 
 ## Before opening a pull request
 

@@ -117,15 +117,52 @@ public class CheckCorpus {
             var image = new IocaImageReader(1_000_000,true);
             var stream = new IocaParameterReader.Stream(image);
             var source = new ByteArrayInputStream(data);
+            var packed = new ByteArrayOutputStream();
             for (StructuredField f; (f=StructuredField.read(source))!=null;)
-                if (f.identifier()==0xd3eefb) stream.accept(f.body());
+                if (f.identifier()==0xd3eefb) {
+                    stream.accept(f.body());
+                    packed.write(f.body());
+                }
             stream.finish();
             var raster = image.finish(0,0);
-            boolean named = name.startsWith("fop_expected");
-            check(raster.pixelWidth()==(named?221:608) && raster.pixelHeight()==(named?96:200),name);
-            result += " native="+raster.pixelWidth()+"x"+raster.pixelHeight();
+            boolean grayscale = name.startsWith("fop_expected");
+            check(raster.pixelWidth()==(grayscale?221:608) && raster.pixelHeight()==(grayscale?96:200),name);
+            int compared = compareSamples(name,packed.toByteArray(),raster,grayscale);
+            result += " native="+raster.pixelWidth()+"x"+raster.pixelHeight()+" pixels="+compared;
         }
         return result;
+    }
+
+    // Independent unpacker for the two digest-pinned FOP layouts only. IPD
+    // field boundaries can occur inside FE92 payloads or between parameters.
+    private static int compareSamples(String name, byte[] packed, PageModel.Image image,
+            boolean grayscale) throws IOException {
+        var source = new DataInputStream(new ByteArrayInputStream(packed));
+        int samples = 0;
+        int expected = image.pixelWidth()*image.pixelHeight();
+        while (source.available()>0) {
+            int tag = source.readUnsignedByte();
+            if (tag!=0xfe) {
+                source.skipNBytes(source.readUnsignedByte());
+                continue;
+            }
+            check(source.readUnsignedByte()==0x92,name+" expected raw image data");
+            int bytes = source.readUnsignedShort();
+            for (int i=0;i<bytes;i++) {
+                int value = source.readUnsignedByte();
+                // Each 608-pixel bilevel scan line ends at a byte boundary.
+                int perByte = grayscale ? 1 : 8;
+                for (int j=0;j<perByte;j++) {
+                    int gray = grayscale ? value : 255 * (1 - ((value>>(7-j))&1));
+                    int argb = 0xff000000 | gray*0x010101;
+                    if (samples>=expected || image.pixel(samples)!=argb)
+                        throw new AssertionError(name+" native pixel "+samples);
+                    samples++;
+                }
+            }
+        }
+        check(samples==expected,name+" incomplete native image");
+        return samples;
     }
 
     private static FontResource font(String charset) {

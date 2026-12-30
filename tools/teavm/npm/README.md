@@ -13,11 +13,12 @@ print SVG, raster pixels and PDF. No conversion service is required.
 
 ## Display the first page
 
-Run these commands in a new directory with npm and Python 3. They install
-a pinned release and copy its complete module tree into a static site.
+Use npm and Python 3 in a new directory. The command below selects this
+package version from npm once published. For a local build, replace the
+package specifier with the path to `carstenhammer-afp-0.1.0-alpha.3.tgz`.
 
 ```sh
-npm install --ignore-scripts @carstenhammer/afp@0.1.0-alpha.2
+npm install --ignore-scripts @carstenhammer/afp@0.1.0-alpha.3
 mkdir -p public
 cp -R node_modules/@carstenhammer/afp public/afp
 ```
@@ -219,9 +220,9 @@ for limits and font requirements.
 
 ## CMYK input profiles
 
-**Version note.** The pinned `0.1.0-alpha.2` package predates
-`cmykProfile`. Use a [source build](https://github.com/carstenartur/afp/blob/main/docs/browser-rendering.md#build-the-viewer)
-with `icc.mjs` and `icc.wasm` for this option.
+**Available from 0.1.0-alpha.3.** Deploy `icc.mjs` and `icc.wasm` alongside
+the worker. Earlier packages lack the `cmykProfile` option. Supply your own
+profile with permission to use it. The package contains no print profiles.
 
 ```js
 const doc = await openAfp(file, {cmykProfile: profileFile})

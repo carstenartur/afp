@@ -1,6 +1,6 @@
 # AFP documentation
 
-[Project home](../README.md) · [Deutsch](../README.de.md) · [Live gallery](https://carstenartur.github.io/afp/) · [Release notes](releases/0.1.0-alpha.2.md)
+[Project home](../README.md) · [Deutsch](../README.de.md) · [Live gallery](https://carstenartur.github.io/afp/) · [Release notes](releases/0.1.0-alpha.3.md)
 
 Start with the input you have and the result you need. The guides describe
 the source in this checkout. For a released package, use the documentation
@@ -15,7 +15,7 @@ at the corresponding Git tag.
 | Count pages without painting them | [Listen for page events](user-guide.md#count-pages-without-rendering) | A resource file can legitimately have no pages. |
 | Generate a searchable PDF | [Run the PDF example](pdf.md#try-afp-to-pdf) | The example verifies one page and its text with Poppler. Glyph outlines have no searchable text. |
 | Produce PDF/A-2b | [Supply fonts and a verified sRGB profile](pdf.md#export-on-the-jvm) | Validate the file with veraPDF and compare the appearance separately. |
-| Extract text and picture locations | [Import a local file into Docling](../tools/docling/README.md) | Text bounds are approximate. No OCR or table inference runs. |
+| Extract text, tables and pictures | [Import a local file into Docling](../tools/docling/README.md) | Check estimated text bounds and inferred rows. Image embedding is optional. No OCR runs. |
 | Decode a standalone image | [Read an image object](user-guide.md#standalone-images) | The API expects a single image, including its begin and end fields. |
 
 ## Diagnose a result
@@ -44,6 +44,7 @@ record, a decoded image and a correctly rendered page are different checks.
 | --- | --- |
 | How was this software developed? | [Implementation provenance, AI assistance and licenses](provenance.md) |
 | Which external files were checked? | [Rafptor comparison](rafptor-comparison.md) · [Fixture admission rules and interoperability results](external-afp-corpus.md) |
+| How close are the rendered pages? | [Image samples, page overlap and the stretched image case](visual-fidelity.md) |
 | How closely do browser colours match the JVM? | [Twelve comparisons on macOS](browser-rendering.md#manual-icc-regression-on-macos) |
 | What did the performance tests measure? | [600 dpi raster export](raster-600.md) · [Streaming](streaming-performance.md) · [Rendering](rendering-performance.md) |
 

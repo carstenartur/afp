@@ -3,7 +3,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>io.github.carstenartur</groupId>
   <artifactId>afp</artifactId>
-  <version>0.1.0-alpha.2</version>
+  <version>0.1.0-alpha.3</version>
   <name>AFP for Java</name>
   <description>Streaming AFP parser and page renderer for SVG and Java2D</description>
   <url>https://github.com/carstenartur/afp</url>

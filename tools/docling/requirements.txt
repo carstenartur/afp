@@ -1,1 +1,2 @@
 docling-core==2.110.0
+Pillow>=10,<14

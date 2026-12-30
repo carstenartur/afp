@@ -24,8 +24,11 @@ Synthetic streams isolate byte-level invariants, truncation and invalid ordering
 
 The [Rafptor comparison](rafptor-comparison.md) uses published audit counts
 and byte-verified upstream inputs. The offline checker reads caller-supplied
-files. The [Docling adapter](../tools/docling/README.md) uses the separately
-installed docling-core package. Its synthetic tests generate their own inputs.
+files. The [visual checks](visual-fidelity.md) add original layouts and
+pixel comparisons. The [Docling adapter](../tools/docling/README.md) uses
+separately installed docling-core and Pillow packages. Its synthetic tests
+generate their own inputs. The adapter and its dependencies are outside
+the Java JAR, npm tarball and browser demo.
 
 Neither fixture agreement nor a green CI run establishes general conformance, pixel equality on arbitrary printers or compatibility with every resource library.
 

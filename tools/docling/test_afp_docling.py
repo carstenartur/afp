@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: MIT
 import base64
+from io import BytesIO
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+
+from PIL import Image
 
 from afp_docling import CoordOrigin, DoclingDocument, _document, _font_map, convert, main
 
@@ -13,7 +16,7 @@ def field(code, data=b""):
     return b"\x5a" + (8 + len(data)).to_bytes(2, "big") + bytes.fromhex(code) + bytes(3) + data
 
 
-def page(title, rotated=False, picture=False, font=None):
+def page(title, rotated=False, picture=False, font=None, runs=()):
     # 300 dpi, US Letter, TRN starting at inline 150 and baseline 300.
     descriptor = bytes.fromhex("0000 0bb8 0bb8 0009f6 000ce4 000000")
     result = field("d3a8af") + field("d3a8c9")
@@ -22,10 +25,11 @@ def page(title, rotated=False, picture=False, font=None):
         mapping = bytes.fromhex("0012 0c028400") + name.ljust(8).encode("cp037") + bytes.fromhex("04240502")
         result += field("d3ab8a", mapping)
     result += field("d3a6af", descriptor) + field("d3a9c9")
-    if title:
-        text = title.encode(encoding if font else "cp500")
+    for x, y, value in ([(150, 300, title)] if title else []) + list(runs):
+        text = value.encode(encoding if font else "cp500")
         orientation = bytes.fromhex("06f7 2d00 5a00") if rotated else b""
-        controls = b"\x2b\xd3" + orientation + bytes.fromhex("04c70096 04d3012c")
+        controls = b"\x2b\xd3" + orientation + bytes.fromhex("04c7") + x.to_bytes(2, "big")
+        controls += bytes.fromhex("04d3") + y.to_bytes(2, "big")
         if font:
             controls += bytes.fromhex("03f102")
         controls += bytes([len(text) + 2, 0xda]) + text
@@ -61,6 +65,7 @@ class AdapterTest(unittest.TestCase):
         self.assertAlmostEqual(last.bbox.t, 36)
         self.assertAlmostEqual(last.bbox.b, 54)
         self.assertEqual(len(doc.pictures), 1)
+        self.assertIsNone(doc.pictures[0].image)
         self.assertEqual(doc.pictures[0].prov[0].page_no, 1)
         self.assertEqual(len(doc.body.children), 3)
 
@@ -101,3 +106,104 @@ class AdapterTest(unittest.TestCase):
                         ["P 1 2", "T 1 1 2 2 !!"], ["P 1 2", "unknown"]):
             with self.subTest(records=records), self.assertRaises(ValueError):
                 _document("sample", records)
+
+
+def run(x, y, value, kind="T"):
+    payload = base64.b64encode(value.encode()).decode()
+    return f"{kind} {x} {y} {x + len(value) * 6} {y + 10} {payload}"
+
+
+class LayoutTest(unittest.TestCase):
+    def test_cli_table_and_image_round_trip(self):
+        # Four independently positioned TRNs in reverse paint order.
+        runs = [(900, 400, "42"), (150, 400, "B"), (900, 300, "Qty"), (150, 300, "Item")]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "data.afp"
+            output = path.with_suffix(".json")
+            path.write_bytes(field("d3a8a8") + page("", picture=True, runs=runs)
+                             + page("") + field("d3a9a8"))
+            with patch("sys.argv", ["afp_docling.py", str(path), str(output), "--charset", "IBM500",
+                                   "--detect-tables", "--embed-images", "--reading-order", "rows"]):
+                main()
+            doc = DoclingDocument.model_validate_json(output.read_bytes())
+        self.assertEqual(list(doc.pages), [1, 2])
+        self.assertEqual(len(doc.tables), 1)
+        self.assertEqual(doc.texts, [])
+        table = doc.tables[0]
+        self.assertEqual(table.prov[0].page_no, 1)
+        self.assertAlmostEqual(table.prov[0].bbox.l, 36)
+        self.assertEqual((table.data.num_rows, table.data.num_cols), (2, 2))
+        self.assertEqual([[cell.text for cell in row] for row in table.data.grid],
+                         [["Item", "Qty"], ["B", "42"]])
+        self.assertAlmostEqual(table.data.grid[1][1].bbox.l, 216)
+        self.assertAlmostEqual(table.data.grid[1][1].bbox.t, 88)
+        image = doc.pictures[0].image
+        self.assertEqual(image.mimetype, "image/png")
+        pixels = image.pil_image.convert("RGBA")
+        self.assertEqual(pixels.size, (2, 1))
+        self.assertEqual(pixels.getpixel((0, 0)), (255, 0, 0, 255))
+        self.assertEqual(pixels.getpixel((1, 0)), (0, 0, 255, 255))
+
+    def test_embedded_jpeg_and_invalid_payload(self):
+        buf = BytesIO()
+        Image.new("RGB", (4, 2), "red").save(buf, "JPEG")
+        payload = base64.b64encode(buf.getvalue()).decode()
+        doc = _document("sample", ["P 100 200", f"I 1 1 3 2 144 {payload}"])
+        image = doc.pictures[0].image
+        self.assertEqual((image.mimetype, image.dpi, image.pil_image.size), ("image/jpeg", 144, (4, 2)))
+        self.assertEqual(str(image.uri).split(",")[1], payload)
+        for data in ("!!", "YWJj"):
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                _document("sample", ["P 100 200", f"I 1 1 3 2 144 {data}"])
+
+    def test_source_rows_and_columns(self):
+        records = ["P 300 300", run(155, 40, "R2"), run(10, 40, "L2"), run(155, 19, "R1"),
+                   run(10, 20, "L1"), run(10, 1, "Heading spanning both columns"),
+                   run(10, 70, "Footnote spanning both columns"), "P 300 300", run(10, 1, "Next")]
+        source = _document("sample", records)
+        self.assertEqual([item.text for item in source.texts[:4]], ["R2", "L2", "R1", "L1"])
+        for order, expected in (("rows", ["L1", "R1", "L2", "R2"]),
+                                ("columns", ["L1", "L2", "R1", "R2"])):
+            with self.subTest(order=order):
+                doc = _document("sample", records, reading_order=order)
+                self.assertEqual([item.text for item in doc.texts],
+                                 ["Heading spanning both columns", *expected,
+                                  "Footnote spanning both columns", "Next"])
+                self.assertEqual(doc.tables, [])
+        with self.assertRaises(ValueError):
+            _document("sample", records, reading_order="unknown")
+
+    def test_indented_sections_are_not_columns(self):
+        records = ["P 300 300", run(10, 70, "D"), run(10, 50, "C"),
+                   run(155, 30, "B"), run(155, 10, "A")]
+        doc = _document("sample", records, reading_order="columns")
+        self.assertEqual([item.text for item in doc.texts], list("ABCD"))
+
+    def test_unreliable_grids_preserve_runs(self):
+        row = [run(10, 10, "A"), run(40, 10, "B")]
+        for rest in ([], [run(10, 30, "C")], [run(10, 30, "C"), run(50, 30, "D")],
+                     [run(10, 30, "C", "R"), run(40, 30, "D")],
+                     [run(10, 30, "long text"), run(40, 30, "D")],
+                     [run(10, 100, "C"), run(40, 100, "D")],
+                     ["P 100 200", run(10, 30, "C"), run(40, 30, "D")]):
+            with self.subTest(rest=rest):
+                records = ["P 100 200", *row, *rest]
+                doc = _document("sample", records, detect_tables=True)
+                self.assertEqual(doc.tables, [])
+                self.assertEqual(len(doc.texts), sum(not rec.startswith("P") for rec in records))
+
+    def test_table_between_text_keeps_body_order(self):
+        records = ["P 100 200", run(10, 1, "Intro"), run(40, 34, "D"), run(10, 21, "A"),
+                   run(40, 20, "B"), run(11, 34, "C"), run(10, 70, "End")]
+        doc = _document("sample", records, detect_tables=True)
+        self.assertEqual([child.resolve(doc) for child in doc.body.children],
+                         [doc.texts[0], doc.tables[0], doc.texts[1]])
+        self.assertEqual([item.text for item in doc.texts], ["Intro", "End"])
+        self.assertEqual([cell.text for cell in doc.tables[0].data.table_cells], list("ABCD"))
+
+    def test_right_aligned_amounts(self):
+        records = ["P 100 200", run(10, 10, "Apple"), run(64, 10, "5.75"),
+                   run(10, 24, "Orange"), run(58, 24, "12.00"), run(10, 38, "Pear"), run(70, 38, "0.5")]
+        doc = _document("sample", records, reading_order="rows", detect_tables=True)
+        self.assertEqual([row[1].text for row in doc.tables[0].data.grid], ["5.75", "12.00", "0.5"])
+        self.assertEqual(doc.texts, [])
