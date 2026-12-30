@@ -65,6 +65,7 @@ public record PreviewReader(String codePage, double size, double advance) implem
             @Override public void field(StructuredField field) {
                 try {
                     if (++fields>250000) throw new IOException("Preview field limit");
+                    if (field.isNonPrinting()) return;
                     if (field.flags()!=0) throw new IOException("Unsupported field flags in preview");
                     if (page != null && page.accept(field, this::field)) return;
                     switch (field.identifier()) {

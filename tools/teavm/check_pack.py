@@ -21,7 +21,7 @@ with tarfile.open(Path('target') / metadata['filename']) as archive:
         # Include every notice when moving the unpacked package between CI hosts.
         (consumer / path).parent.mkdir(parents=True,exist_ok=True)
         (consumer / path).write_bytes(archive.extractfile('package/' + path).read())
-for name in ['index.html', 'viewer.mjs', 'demo.html', 'demo.mjs']:
+for name in ['index.html', 'viewer.mjs', 'inspector.mjs', 'demo.html', 'demo.mjs']:
     shutil.copyfile(root/name, consumer/name)
 print(metadata['id'], metadata['size'], 'bytes', metadata['integrity'])
 shutil.copytree(root/'samples',consumer/'samples',dirs_exist_ok=True)

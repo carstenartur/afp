@@ -17,6 +17,20 @@
   input[type=number] { width:5rem; font:inherit }
   main { width:min(94%, 56rem); margin:1.2rem auto }
   svg { height:auto; display:block; background:white; width:100%; margin-bottom:1.2rem; box-shadow:0 2px 6px #18344833 }
+  #inspect { border-top:1px solid #ccd9df; margin-top:.85rem; padding:.75rem 0 }
+  #inspect summary { color:#08564e; font-weight:650; cursor:pointer }
+  .field-tools { display:flex; flex-wrap:wrap; gap:.65rem; align-items:center }
+  .field-tools select, .field-tools input { border:1px solid #9aafb9; color:inherit; border-radius:.3rem; padding:.45rem; font:inherit; max-width:100% }
+  .field-grid { display:grid; grid-template-columns:minmax(15rem, 2fr) minmax(0, 3fr); gap:1rem; margin:.6rem 0 }
+  #field-list, #field-bytes { max-height:21rem; overflow:auto; background:#f3f7f8; border:1px solid #d5e0e5; border-radius:.4rem }
+  #field-list button { width:100%; display:block; font: .85rem/1.5 ui-monospace,monospace; text-align:left; background:transparent; color:inherit; padding:.55rem .7rem; border-radius:0 }
+  #field-list button+button { border-top:1px solid #d5e0e5 }
+  #field-list button:hover { background:#e1ecef }
+  #field-list button[aria-pressed=true] { background:#075950; color:white }
+  #field-list small { display:block; font: .8rem/1.4 system-ui }
+  #field-bytes { box-sizing:border-box; margin:0; padding:.8rem; font:.85rem/1.55 ui-monospace,monospace }
+  #field-location, #field-summary { overflow-wrap:anywhere; margin:.6rem 0; font-size:.9rem }
+  @media(max-width:46rem) { .field-grid { grid-template-columns:minmax(0,1fr) } #field-list { max-height:12rem } }
 </style>
 <header>
   <h1>AFP · Local preview</h1>
@@ -51,6 +65,24 @@
     <span id="pdf-status" role="status"></span>
   </details>
   <output aria-live="polite">Choose an AFP file.</output>
+  <details id="inspect" hidden>
+    <summary>Inspect structured fields and metadata</summary>
+    <p>Use this local view even when a page cannot be rendered. Select a record to reveal its contents. It may contain personal data.</p>
+    <div class="field-tools">
+      <label>Show <select id="field-kind"><option value="tags">Metadata and index</option><option value="all">All fields</option><option value="NOP">NOP</option><option value="TLE">TLE</option><option value="IEL">IEL</option></select></label>
+      <label>Field ID <input id="field-id" size="7" maxlength="6" placeholder="D3EEEE" autocomplete="off"></label>
+      <button id="field-scan" type="button">Scan from start</button>
+      <button id="field-more" type="button" disabled>Next fields</button>
+    </div>
+    <p id="field-summary" role="status"></p>
+    <div class="field-grid">
+      <div id="field-list" role="group" aria-label="Matching structured fields"></div>
+      <div>
+        <div id="field-location">No field selected.</div>
+        <pre id="field-bytes" tabindex="0" aria-label="Field data"></pre>
+      </div>
+    </div>
+  </details>
 </header>
 <main></main>
 <script type="module" src="./viewer.mjs"></script>

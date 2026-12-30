@@ -5,6 +5,7 @@ import argparse
 from base64 import b64decode
 from dataclasses import dataclass
 from io import BytesIO
+import json
 from math import isfinite
 import os
 from pathlib import Path
@@ -13,7 +14,7 @@ import subprocess
 from typing import Iterable, Mapping
 
 from docling_core.types.doc.base import BoundingBox, CoordOrigin, Size
-from docling_core.types.doc.document import DoclingDocument, ImageRef, ProvenanceItem, TableCell, TableData
+from docling_core.types.doc.document import BaseMeta, DoclingDocument, ImageRef, ProvenanceItem, TableCell, TableData
 from docling_core.types.doc.labels import DocItemLabel
 from PIL import Image
 
@@ -168,12 +169,13 @@ def _emit(doc: DoclingDocument, page: int, mark: _Mark) -> None:
 
 
 def _document(name: str, records: Iterable[str], *, reading_order: str = "source",
-              detect_tables: bool = False) -> DoclingDocument:
+              detect_tables: bool = False, metadata: bool = False) -> DoclingDocument:
     if reading_order not in ORDERS:
         raise ValueError("Unknown AFP reading order")
     doc = DoclingDocument(name=name)
     page = 0
     marks = []
+    attributes = []
 
     def flush_page():
         if not marks:
@@ -190,6 +192,13 @@ def _document(name: str, records: Iterable[str], *, reading_order: str = "source
         text = image = None
         upright = False
         match line.split():
+            case ["M", payload] if metadata and not page:
+                item = json.loads(b64decode(payload, validate=True).decode("utf-8"))
+                if (not isinstance(item, dict) or item.get("source") not in ("TLE", "IEL", "NOP")
+                        or not isinstance(item.get("name"), str)):
+                    raise ValueError("Invalid AFP metadata record")
+                attributes.append(item)
+                continue
             case ["P", width, height]:
                 flush_page()
                 w, h = _number(width), _number(height)
@@ -218,6 +227,8 @@ def _document(name: str, records: Iterable[str], *, reading_order: str = "source
         else:
             marks.append(mark)
     flush_page()
+    if attributes:
+        doc.body.meta = BaseMeta(afp__metadata=attributes)
     return doc
 
 
@@ -235,20 +246,28 @@ def _font_map(specs: Iterable[str]) -> dict[str, str]:
 
 def convert(path: Path, *, charset: str,
             named_charsets: Mapping[str, str] | None = None, embed_images: bool = False,
-            reading_order: str = "source", detect_tables: bool = False) -> DoclingDocument:
-    """Convert AFP with explicit code pages and opt-in picture and layout extraction."""
+            reading_order: str = "source", detect_tables: bool = False,
+            metadata: bool = False, nop_profile: Path | None = None) -> DoclingDocument:
+    """Convert AFP locally. Private attributes require explicit metadata selection."""
+    if nop_profile is not None and not metadata:
+        raise ValueError("NOP profiles require metadata=True")
     deps = (TARGET / "classpath.txt").read_text(encoding="utf-8").strip()
     classpath = os.pathsep.join((str(TARGET / "classes"), deps))
     command = ["java"]
     if embed_images:
         command.append("-Dafp.docling.embedImages=true")
+    if metadata:
+        command.append("-Dafp.docling.metadata=true")
+        if nop_profile is not None:
+            command.append("-Dafp.docling.nopProfile=" + str(nop_profile.resolve()))
     command.extend(["-cp", classpath, str(HERE / "AfpDocling.java"), str(path.resolve()), charset])
     if named_charsets:
         for name, encoding in named_charsets.items():
             command.extend([name, encoding])
     with subprocess.Popen(command, stdout=subprocess.PIPE, encoding="ascii") as process:
         try:
-            doc = _document(path.name, process.stdout, reading_order=reading_order, detect_tables=detect_tables)
+            doc = _document(path.name, process.stdout, reading_order=reading_order,
+                            detect_tables=detect_tables, metadata=metadata)
         except BaseException:
             process.kill()
             raise
@@ -259,6 +278,11 @@ def convert(path: Path, *, charset: str,
     return doc
 
 
+def export_page_markdown(doc: DoclingDocument) -> str:
+    """Export the page content without the adapter's private AFP attributes."""
+    return doc.export_to_markdown(blocked_meta_names={"afp__metadata"})
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
@@ -267,17 +291,24 @@ def main() -> None:
     parser.add_argument("--font", metavar="NAME=CHARSET", action="append", default=[],
                         help="Set a named font's Java charset. Repeat for additional fonts.")
     parser.add_argument("--embed-images", action="store_true", help="Include native PNG or JPEG pixels.")
+    parser.add_argument("--metadata", action="store_true",
+                        help="Include decoded logical tags and index entries, which may contain private data.")
+    parser.add_argument("--nop-profile", type=Path, metavar="FILE",
+                        help="Decode matching NOP fields with this local profile. Requires --metadata.")
     parser.add_argument("--reading-order", choices=ORDERS, default="source",
                         help="Keep source order (default), order by rows or infer a two-column layout.")
     parser.add_argument("--detect-tables", action="store_true",
                         help="Convert aligned grids of text runs to Docling tables.")
     args = parser.parse_args()
+    if args.nop_profile is not None and not args.metadata:
+        parser.error("--nop-profile requires --metadata")
     try:
         named = _font_map(args.font)
     except ValueError as exc:
         parser.error(str(exc))
     doc = convert(args.input, charset=args.charset, named_charsets=named, embed_images=args.embed_images,
-                  reading_order=args.reading_order, detect_tables=args.detect_tables)
+                  reading_order=args.reading_order, detect_tables=args.detect_tables,
+                  metadata=args.metadata, nop_profile=args.nop_profile)
     data = doc.model_dump_json(exclude_none=True)
     with args.output.open("x", encoding="utf-8") as output:
         output.write(data + "\n")

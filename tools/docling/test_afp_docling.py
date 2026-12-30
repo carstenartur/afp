@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from afp_docling import CoordOrigin, DoclingDocument, _document, _font_map, convert, main
+from afp_docling import CoordOrigin, DoclingDocument, _document, _font_map, convert, export_page_markdown, main
 
 
 def field(code, data=b""):
@@ -207,3 +207,67 @@ class LayoutTest(unittest.TestCase):
         doc = _document("sample", records, reading_order="rows", detect_tables=True)
         self.assertEqual([row[1].text for row in doc.tables[0].data.grid], ["5.75", "12.00", "0.5"])
         self.assertEqual(doc.texts, [])
+
+
+class MetadataTest(unittest.TestCase):
+    def test_scoped_attributes_are_private_and_opt_in(self):
+        # A page index entry, two group tags with one key and one profiled page field.
+        iel = field("d3b2a7", bytes.fromhex("0502ca00c1 05028700d7 062d00000012"))
+        tle = field("d3a090", bytes.fromhex("05020b00c2 05360000c3"))
+        data = (field("d3a8a7") + iel + field("d3a9a7") + field("d3a8a8")
+                + field("d3a8ad") + tle + tle)
+        note = field("d3eeee", 'OPS|city=Köln;city=München'.encode())
+        ticket = page("Ticket")
+        data += ticket[:-9] + note + field("d3eeee", b"secret=never-export-this") + ticket[-9:]
+        data += field("d3a9ad") + field("d3a9a8")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "sample.afp"
+            path.write_bytes(data)
+            profile = path.with_suffix(".properties")
+            profile.write_text("name=Ops\nformat=pairs\nsignature=OPS|\nscope=PAGE\n", encoding="utf-8")
+            default = convert(path, charset="IBM500")
+            self.assertIsNone(default.body.meta)
+            with self.assertRaises(ValueError):
+                convert(path, charset="IBM500", nop_profile=profile)
+            output = path.with_suffix(".json")
+            with patch("sys.argv", ["afp_docling.py", str(path), str(output), "--charset", "IBM500",
+                                   "--metadata", "--nop-profile", str(profile)]):
+                main()
+            serialized = output.read_bytes()
+            self.assertNotIn(b"never-export-this", serialized)
+            doc = DoclingDocument.model_validate_json(serialized)
+        self.assertEqual(default.texts, doc.texts)
+        self.assertEqual(default.body.children, doc.body.children)
+        # Docling normally serializes custom metadata into Markdown. Exclude it
+        # on export, including after a JSON round trip, without changing the model.
+        self.assertEqual("Ticket", default.export_to_markdown())
+        self.assertEqual(default.export_to_markdown(), export_page_markdown(default))
+        enriched = doc.model_dump_json()
+        self.assertEqual(default.export_to_markdown(), export_page_markdown(doc))
+        self.assertEqual(enriched, doc.model_dump_json())
+        items = doc.body.meta.afp__metadata
+        self.assertEqual([x["source"] for x in items], ["IEL", "TLE", "TLE", "NOP", "NOP"])
+        self.assertEqual(items[0]["index"], 1)
+        self.assertEqual([m["name"] for m in items], ["A", "B", "B", "city", "city"])
+        self.assertEqual([m["value"] for m in items[1:]], ["C", "C", "Köln", "München"])
+        self.assertEqual(items[1]["groups"], [1])
+        self.assertEqual(items[1]["offset"], data.index(tle))
+        self.assertEqual(items[2]["offset"], data.index(tle) + len(tle))
+        self.assertEqual(items[-1]["page"], 1)
+        self.assertEqual(items[-1]["profile"], "Ops")
+        self.assertEqual(items[-1]["offset"], data.index(note))
+
+    def test_no_profile_does_not_guess_at_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "sample.afp"
+            path.write_bytes(field("d3a8a8") + field("d3eeee", b"key=secret") + page("") + field("d3a9a8"))
+            doc = convert(path, charset="IBM500", metadata=True)
+        self.assertIsNone(doc.body.meta)
+
+    def test_metadata_bridge_rejects_unsolicited_and_untyped_values(self):
+        data = base64.b64encode(b'{"name":"n","value":"v","source":"TLE"}').decode()
+        with self.assertRaises(ValueError):
+            _document("sample", ["M " + data, "P 20 20"])
+        for contents in (b"[]", b"{}", b'{"name": null, "source":"NOP"}'):
+            with self.subTest(contents=contents), self.assertRaises(ValueError):
+                _document("sample", ["M " + base64.b64encode(contents).decode(), "P 20 20"], metadata=True)

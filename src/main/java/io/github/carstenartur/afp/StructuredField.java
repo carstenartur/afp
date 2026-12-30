@@ -21,7 +21,39 @@ public record StructuredField(int identifier, int flags, int reserved, byte[] bo
 
     @Override public byte[] body() { return body.clone(); }
 
-    int encodedLength() { return 9+body.length; }
+    /** Envelope and logical fields with no marks or geometry of their own. */
+    boolean isNonPrinting() {
+        return switch (identifier) {
+            case 0xd3eeee, 0xd3a090, 0xd3b490, 0xd3a8a5, 0xd3a9a5,
+                 0xd3a8a7, 0xd3b2a7, 0xd3a9a7 -> true;
+            default -> false;
+        };
+    }
+
+    /** Physical length including the 5A marker. */
+    public int encodedLength() { return 9+body.length; }
+
+    /** Parameter data of this physical field, excluding SFI extension and padding.
+     * AFPC-0004-10, pp. 24–25. Segmented fields are not concatenated here. */
+    public byte[] payload() throws IOException {
+        int start = 0, end = body.length;
+        if ((flags & 0x80) != 0) {
+            start = end == 0 ? 0 : body[0] & 255;
+            if (start == 0 || start > end) throw new IOException("Invalid SFI extension");
+        }
+        if ((flags & 8) != 0) {
+            if (end == start) throw new IOException("Missing structured field padding");
+            int n = body[end-1] & 255;
+            if (n == 0) {
+                if (end-start < 3) throw new IOException("Short padding length");
+                n = (body[end-3]&255)*256 + (body[end-2]&255);
+                if (n < 3) throw new IOException("Invalid long padding length");
+            }
+            if (n > end-start) throw new IOException("Padding overlaps introducer");
+            end -= n;
+        }
+        return java.util.Arrays.copyOfRange(body,start,end);
+    }
 
     /** Decode page geometry without exposing the internal mutable array. */
     PageGeometry pageGeometry() throws IOException { return PageGeometry.read(body); }

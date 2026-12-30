@@ -11,6 +11,7 @@ the Poppler smoke test and named-font arguments below.
 | --- | --- |
 | Verify the toolchain with a generated input | [Try AFP to PDF](#try-afp-to-pdf) |
 | Convert your own job or create PDF/A-2b | [Export on the JVM](#export-on-the-jvm) |
+| Carry selected AFP attributes into a PDF | [Opt in to metadata](#opt-in-to-metadata) |
 | Save a local document from the viewer | [Export in the browser](#export-in-the-browser) |
 | Understand fidelity and limits | [Rendering decisions](#reuse-decisions) · [Recorded validation](#local-evidence-26-december-2026) |
 
@@ -78,6 +79,45 @@ The caller owns both streams. Always discard incomplete output after an
 exception. For archival output use the five-argument constructor with a
 trusted sRGB profile, a fresh random 16-byte file identifier and the byte
 limit. The example uses the JDK sRGB profile.
+
+### Opt in to metadata
+
+The JVM example omits AFP attributes by default. PDF/A-2b still includes
+its required XMP identification. Use `--metadata` to place decoded tags
+and index data in the PDF's document-level XMP description. Recipients
+can inspect this text even when the pages contain no visible reference
+to it. Review which values may leave your environment.
+
+```sh
+java -cp "$AFP_CP" tools/AfpPdf.java input.afp tagged.pdf "$TTF" --metadata
+java -cp "$AFP_CP" tools/AfpPdf.java input.afp tagged-archive.pdf "$TTF" 2b \
+    --metadata --nop-profile archive.properties
+pdfinfo -meta tagged-archive.pdf
+verapdf --format text -f 2b tagged-archive.pdf
+```
+
+The second command also decodes NOP fields with one explicitly selected
+profile. For example, a UTF-8 properties file for page-group records
+such as `ARCHIVE|id=123;type=notice` could contain
+
+```properties
+name=Archive
+format=pairs
+encoding=UTF-8
+scope=PAGE_GROUP
+signature=ARCHIVE|
+```
+
+The example reads the same local file twice, first for metadata and then
+for pages. Keep the input unchanged during conversion. It embeds the
+ordered JSON array once in `dc:description`, as the `x-default` alternative.
+The metadata pass uses compatible inspection with IBM500 as the fallback
+character set. Opaque bytes stay out of the PDF description. The maximum
+JSON length is 1,048,576 UTF-16 code units. An over-limit export fails
+without installing a partial PDF.
+
+The six-argument `PdfDocument` constructor accepts a plain XML-compatible
+description as its final argument. The writer handles XML escaping.
 
 ## Export in the browser
 

@@ -64,10 +64,56 @@ python tools/docling/afp_docling.py invoice.afp invoice.json --charset IBM500 \
 | `--reading-order columns` | `reading_order="columns"` | Read the left column first when a clear gutter separates two columns. Fall back to row order. |
 | `--detect-tables` | `detect_tables=True` | Turn aligned grids of text into Docling tables with a bounding box per cell. |
 | `--embed-images` | `embed_images=True` | Store PNG or JPEG pixels in the JSON so the reader needs no external files. |
+| `--metadata` | `metadata=True` | Include decoded logical tags and index attributes in the document body’s metadata. |
+| `--nop-profile FILE` | `nop_profile=Path("ops.properties")` | Also include matching NOP attributes. Requires metadata extraction. |
 
 For a two-column article, start with `--reading-order columns` alone.
 Table detection runs first when both options are enabled. Aligned lines in
 parallel columns can resemble table rows.
+
+## Extract selected metadata
+
+The default conversion leaves private attributes out of the result. Add
+`--metadata` to include decoded TLE and IEL records. To extract proprietary
+values as well, specify a local [NOP profile](../../docs/nop-profiles.md).
+
+```sh
+python tools/docling/afp_docling.py invoice.afp private.json --charset IBM500 \
+  --metadata --nop-profile ops.properties
+```
+
+In Python, access the same ordered list through Docling’s custom metadata
+namespace. A document without matching records has no AFP metadata field.
+
+```python
+from pathlib import Path
+from afp_docling import convert, export_page_markdown
+
+doc = convert(Path("invoice.afp"), charset="IBM500", metadata=True,
+              nop_profile=Path("ops.properties"))
+page_markdown = export_page_markdown(doc)
+attributes = getattr(doc.body.meta, "afp__metadata", [])
+group_tags = [a for a in attributes if a["source"] == "TLE" and a["groups"] and not a["page"]]
+```
+
+**Before sharing Markdown**, use `export_page_markdown(doc)`. Docling's
+default Markdown export can include custom metadata, even after reloading
+a JSON file. The helper uses Docling's [metadata filter](https://docling-project.github.io/docling/reference/docling_document/)
+to omit `afp__metadata` from Markdown while retaining it in the document.
+The filter leaves visible page text and unrelated annotations intact.
+
+Each object records the source type, name, value, profile, byte offset,
+field ordinal and document, group, page and index scope. The array preserves
+repeated names and stores [group tags](../../docs/metadata-tags.md) once at
+their source. Missing values are null. Index offsets and extents use decimal
+strings. Metadata adds no text, tables or visible page marks.
+
+The bridge makes a separate streaming pass over the same seekable input.
+Undecoded fields and unmatched NOPs stay out of JSON. Limits are 10,000
+attributes and 4 MiB total UTF-8 bytes for the individual JSON objects.
+Exceeding either limit fails conversion before the CLI creates the output.
+Attributes may include identifying information absent from the printed page.
+Check the profile, trusted inputs and permissions before sharing the JSON.
 
 ## Use the Python API
 

@@ -11,6 +11,8 @@ import java.util.*;
 /** Streaming PDF 1.7 output. Discard partial output on failure. The caller owns the stream. */
 public final class PdfDocument implements DocumentJob.Target {
     private static final int MAX_OBJECTS = 500000;
+    /** Maximum length of the optional XMP description, in UTF-16 code units. */
+    public static final int MAX_DESCRIPTION_CHARS = PdfObjects.MAX_DESCRIPTION_CHARS;
     private final PdfObjects objects;
     final boolean archival;
     private boolean finished;
@@ -31,9 +33,18 @@ public final class PdfDocument implements DocumentJob.Target {
      */
     public PdfDocument(OutputStream output, byte[] fontData, byte[] profile, byte[] id, long limit)
             throws IOException {
+        this(output, fontData, profile, id, limit, null);
+    }
+
+    /**
+     * Optionally include a document-level XMP description. Supply plain text suitable
+     * for XML 1.0, or null to omit the description. This text is visible to recipients.
+     */
+    public PdfDocument(OutputStream output, byte[] fontData, byte[] profile, byte[] id, long limit,
+                       String description) throws IOException {
         font = fontData == null ? null : new PdfFont(fontData);
         archival = profile != null;
-        objects = new PdfObjects(output, profile, id, limit, MAX_OBJECTS, false);
+        objects = new PdfObjects(output, profile, id, limit, MAX_OBJECTS, false, description);
     }
 
     int reserve() { return objects.reserve(); }

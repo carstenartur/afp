@@ -188,6 +188,8 @@ public final class FocaRasterFont implements FocaFace {
     }
     private static byte[] next(InputStream input,int id) throws IOException {
         var f=StructuredField.read(input);
+        while ((id>>8 & 255)!=0xa8 && f!=null && f.identifier()==0xd3eeee)
+            f=StructuredField.read(input);
         if (f==null || f.identifier()!=id || f.flags()!=0 || f.reserved()!=0)
             throw new IOException("Expected FOCA field "+Integer.toHexString(id));
         byte[] b=f.body();
@@ -201,6 +203,7 @@ public final class FocaRasterFont implements FocaFace {
         private FocaCodePageDescriptor descriptor;
         @Override public void field(StructuredField field) {
             try {
+                if (field.identifier()==0xd3eeee) return;
                 if (field.flags()!=0 || field.reserved()!=0) throw new IOException("Unsupported FOCA header");
                 byte[] b=field.body();
                 switch(field.identifier()) {
