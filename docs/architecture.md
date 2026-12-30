@@ -11,6 +11,7 @@ fonts, overlays and image data.
 | --- | --- | --- |
 | Any complete structured field | `StructuredField.read` | Identifier, flags, reserved bytes and body |
 | Document nesting | `AfpParser.parse` | Synchronous structural events |
+| Print-file checks for writers | [AfpValidator.validate](validator.md) | Bounded report with field and parameter offsets, rule references and suggested corrections |
 | Field diagnostics and metadata | [AfpScanner and AfpMetadata](field-inspection.md) | Physical fields, optional validation, bounded recovery and logical attributes |
 | One document at a time | `AfpPageReader.read` | A resolved page for each callback |
 | External resources | `AfpResourceLibrary.read` | Immutable fields applied in the receiving document's scope |

@@ -32,8 +32,11 @@ can independently choose a policy for [AfpScanner](../src/main/java/io/github/ca
 | Mode | When to use it | What happens on a problem |
 |---|---|---|
 | `COMPATIBLE` | Inventory a feed from an unfamiliar producer | Keep complete physical fields, report unexpected structure and stop on broken framing. |
-| `STRICT` | Test a producer against the supported document profile | Apply the ANTLR grammar and additional scope, ID, flag and segmentation checks. The first violation can abort the scan. |
+| `STRICT` | Test a producer against the supported document profile | Check structure, parameters and selected references. Report warnings and throw on the first error. |
 | `RECOVERY` | Inspect a damaged copy | After a framing error, look ahead up to 64 KiB for a plausible boundary. Report the skipped byte range or fail if no candidate qualifies. |
+
+To collect several findings in a single pass, use the [print-file validator](validator.md).
+It provides byte positions, specification references and a JSON report.
 
 The parser recognizes all 98 identifiers in Table 53 of AFPC-0004-10.
 Rendering and strict validation cover a subset of the architecture. A

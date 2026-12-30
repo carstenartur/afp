@@ -23,21 +23,21 @@ public final class AfpScanner {
     public record Diagnostic(long offset, long skippedBytes, String message) {}
     @FunctionalInterface public interface Sink { void field(Entry entry) throws IOException; }
 
-    /** STRICT applies the ANTLR document profile and rejects unknown fields.
+    /** STRICT runs the producer checks and stops on the first error. See {@link AfpValidator}.
      * COMPATIBLE preserves physical fields and reports structural issues.
      * RECOVERY additionally searches for a plausible boundary within 64 KiB. */
     public static void scan(InputStream input, Mode mode, Sink sink, Consumer<Diagnostic> report)
             throws IOException {
         Objects.requireNonNull(input);
-        var state = new State(Objects.requireNonNull(mode),Objects.requireNonNull(sink),Objects.requireNonNull(report));
+        Objects.requireNonNull(mode);
+        Objects.requireNonNull(sink);
+        Objects.requireNonNull(report);
         if (mode == Mode.STRICT) {
-            new AfpParser().parse(input,new AfpListener() {
-                @Override public void field(StructuredField field) {
-                    try { state.accept(field); }
-                    catch (IOException e) { throw new UncheckedIOException(e); }
-                }
-            });
-        } else if (mode == Mode.COMPATIBLE) {
+            AfpValidator.strict(input, sink, report);
+            return;
+        }
+        var state = new State(sink, report);
+        if (mode == Mode.COMPATIBLE) {
             for (StructuredField f; (f=StructuredField.read(input))!=null;) state.accept(f);
         } else {
             var in = new BufferedInputStream(input);
@@ -85,7 +85,6 @@ public final class AfpScanner {
     }
 
     private static final class State {
-        private final Mode mode;
         private final Sink sink;
         private final Consumer<Diagnostic> report;
         private final ArrayList<Scope> stack = new ArrayList<>();
@@ -94,14 +93,12 @@ public final class AfpScanner {
         private long offset,ordinal;
         private boolean pageEnvironment, descriptor;
         private int fileResources;
-        State(Mode mode,Sink sink,Consumer<Diagnostic> report) {
-            this.mode=mode;
+        State(Sink sink,Consumer<Diagnostic> report) {
             this.sink=sink;
             this.report=report;
         }
         void problem(String message) throws IOException {
             report.accept(new Diagnostic(offset,0,message));
-            if (mode==Mode.STRICT) throw new IOException(message+" at byte "+offset);
         }
         private void push(int id) throws IOException {
             if (stack.size()>=128) throw new IOException("AFP nesting limit at byte "+offset);

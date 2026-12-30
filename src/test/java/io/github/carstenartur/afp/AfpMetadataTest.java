@@ -50,7 +50,7 @@ class AfpMetadataTest {
     }
     @Test void decodeOnlyWithExplicitProfileAndKeepDuplicates() throws IOException {
         var out=new ByteArrayOutputStream();
-        out.write(AfpScannerTest.stream(0xd3a8a8));
+        write(out,0xd3a8a8,0,"c4d6c3e4d4c5d5e30000");
         new StructuredField(0xd3eeee,0,0,"ID=1;ID=2".getBytes(StandardCharsets.UTF_8)).write(out);
         out.write(AfpScannerTest.stream(0xd3a9a8));
         var items=new ArrayList<AfpMetadata.Item>();
@@ -68,7 +68,7 @@ class AfpMetadataTest {
         AfpMetadata.read(new ByteArrayInputStream(out.toByteArray()),AfpScanner.Mode.STRICT,
                 StandardCharsets.UTF_8,List.of(decode),items::add,d->fail(d.message()));
         assertEquals(List.of("1","2"),items.stream().map(AfpMetadata.Item::value).toList());
-        assertEquals(9,items.getFirst().entry().offset());
+        assertEquals(19,items.getFirst().entry().offset());
         assertFalse(items.toString().contains("Customer"));
     }
 }

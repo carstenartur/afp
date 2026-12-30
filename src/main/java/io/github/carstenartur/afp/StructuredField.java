@@ -60,17 +60,30 @@ public record StructuredField(int identifier, int flags, int reserved, byte[] bo
 
     /** Reads one field, returning null only at a clean end of stream. */
     public static StructuredField read(InputStream input) throws IOException {
+        return read(input, null);
+    }
+
+    // Distinguish invalid framing from actual errors in the caller's InputStream.
+    @FunctionalInterface interface Framing {
+        IOException invalid(int delta, int id, String problem, int actual, int expected);
+    }
+
+    static StructuredField read(InputStream input, Framing errors) throws IOException {
         int marker = input.read();
         if (marker == -1) return null;
-        if (marker != 0x5a) throw new IOException("Invalid AFP field marker");
+        if (marker != 0x5a) throw errors == null ? new IOException("Invalid AFP field marker")
+                : errors.invalid(0, -2, "Invalid AFP field marker", marker, 90);
         byte[] header = input.readNBytes(8);
-        if (header.length != 8) throw new EOFException("Truncated field header");
+        if (header.length != 8) throw errors == null ? new EOFException("Truncated field header")
+                : errors.invalid(1+header.length, -2, "Truncated field header", header.length, 8);
         int length = (Byte.toUnsignedInt(header[0]) << 8) | Byte.toUnsignedInt(header[1]);
-        if (length < 8) throw new IOException("Invalid field length");
-        byte[] body = length == 8 ? EMPTY_BODY : input.readNBytes(length - 8);
-        if (body.length != length - 8) throw new EOFException("Truncated field body");
         int id = (Byte.toUnsignedInt(header[2]) << 16)
                 | (Byte.toUnsignedInt(header[3]) << 8) | Byte.toUnsignedInt(header[4]);
+        if (length < 8) throw errors == null ? new IOException("Invalid field length")
+                : errors.invalid(1, id, "Invalid field length", length, 8);
+        byte[] body = length == 8 ? EMPTY_BODY : input.readNBytes(length - 8);
+        if (body.length != length - 8) throw errors == null ? new EOFException("Truncated field body")
+                : errors.invalid(9+body.length, id, "Truncated field body", body.length, length-8);
         return new StructuredField(id, Byte.toUnsignedInt(header[5]),
                 (Byte.toUnsignedInt(header[6]) << 8) | Byte.toUnsignedInt(header[7]), body);
     }

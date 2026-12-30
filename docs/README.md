@@ -13,6 +13,7 @@ at the corresponding Git tag.
 | Open an AFP file without installing Java | [Try the gallery](browser-rendering.md#afp-gallery) | Use the [advanced viewer](https://carstenartur.github.io/afp/viewer.html) for external resources and colour profiles. |
 | Write one SVG per page | [Run the Java sample](user-guide.md#run-the-sample) | A new output directory should contain `page-1.svg`. |
 | Count pages without painting them | [Listen for page events](user-guide.md#count-pages-without-rendering) | A resource file can legitimately have no pages. |
+| Diagnose output from a writer | [Validate a print file](validator.md) | Compare the actual value at the reported byte with the permitted range. Save the JSON report for your build. |
 | Find a tag or inspect a damaged stream | [Inspect fields and export metadata](field-inspection.md) | Check scope, code page and diagnostics before using private values. |
 | Generate a searchable PDF | [Run the PDF example](pdf.md#try-afp-to-pdf) | The example verifies one page and its text with Poppler. Glyph outlines have no searchable text. |
 | Produce PDF/A-2b | [Supply fonts and a verified sRGB profile](pdf.md#export-on-the-jvm) | Validate the file with veraPDF and compare the appearance separately. |

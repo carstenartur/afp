@@ -191,9 +191,30 @@ function textTile(width,height) {
   }
 }
 
+// Read the same bounded windows even when rendering cannot open the file.
+// No font, graphics or color management engine is needed for this pass.
+async function validate(file) {
+  if (!(file instanceof Blob) || file.size > 0x7fffffff) throw new Error('Expected a file smaller than 2 GiB')
+  // Chromium 151 can terminate the tab inside the Wasm-GC validator on a
+  // malformed page descriptor. Run these Java checks via TeaVM JS so a
+  // validation failure remains a report. Rendering keeps its own runtime.
+  const {api} = await initialize('js')
+  const read = windowedSource(file, new FileReaderSync())
+  let next = 0
+  const report = await call(api.validateDocument, (start, length) => {
+    if (start >= next) {
+      self.postMessage({position:start})
+      next = start + 4194304
+    }
+    return read(start, length)
+  })
+  self.postMessage({report})
+}
+
 async function request(data) {
   try {
-    if (data.file) await open(data)
+    if (data.validate) await validate(data.validate)
+    else if (data.file) await open(data)
     else if (renderer) {
       renderer.reset(data.portable)
       if (data.raster) {

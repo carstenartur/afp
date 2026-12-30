@@ -47,8 +47,19 @@ class FieldCoverageTest {
     }
 
     @Test void indexedPrintFileAndWrappedDocument() throws IOException {
-        var bytes=AfpScannerTest.stream(0xd3a8a5,0xd3eeee,0xd3a8a7,0xd3b2a7,0xd3a090,0xd3a9a7,
-                0xd3a8a8,0xd3a8ad,0xd3a090,0xd3a9ad,0xd3a9a8,0xd3a9a5);
+        var out = new ByteArrayOutputStream();
+        for (int id : new int[]{0xd3a8a5,0xd3eeee,0xd3a8a7,0xd3b2a7,0xd3a090,0xd3a9a7,
+                0xd3a8a8,0xd3a8ad,0xd3a090,0xd3a9ad,0xd3a9a8,0xd3a9a5}) {
+            String data = switch (id) {
+                case 0xd3a8a8 -> "c4d6c3e4d4c5d5e30000";
+                case 0xd3a8ad -> "c7d9d6e4d7f0f0f1";
+                case 0xd3b2a7 -> "0502ca00c1062dffffffff";
+                case 0xd3a090 -> "05020b00c205360000c3";
+                default -> "";
+            };
+            new StructuredField(id, 0, 0, java.util.HexFormat.of().parseHex(data)).write(out);
+        }
+        var bytes = out.toByteArray();
         var entries=new ArrayList<AfpScanner.Entry>();
         AfpScanner.scan(new ByteArrayInputStream(bytes),AfpScanner.Mode.STRICT,entries::add,d->fail(d.message()));
         assertEquals(1,entries.get(3).scope().index());

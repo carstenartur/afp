@@ -40,7 +40,7 @@ def verify(version, assets):
     files.update({"LICENSE", "README.md", "package.json", "licenses/FreeType.txt",
                   "licenses/LittleCMS.txt", "licenses/ANTLR.txt", "licenses/Apache-2.0.txt",
                   "licenses/Unicode.txt"})
-    extras = {"demo.html", "demo.mjs", "index.html", "viewer.mjs", "inspector.mjs", "start_demo.py"}
+    extras = {"demo.html", "demo.mjs", "index.html", "viewer.mjs", "inspector.mjs", "validator.mjs", "start_demo.py"}
     extras.update(f"samples/{name}.{ext}" for name in ("stadt", "meer", "reise") for ext in ("afp", "png"))
     with tarfile.open(assets / f"carstenhammer-afp-{version}.tgz", "r:gz") as archive, \
             ZipFile(assets / f"afp-demo-{version}.zip") as demo:

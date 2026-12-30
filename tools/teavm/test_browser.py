@@ -1,6 +1,7 @@
 """Exercise the actual file picker, worker, SVG image decoding and failure recovery."""
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
 import os
 from pathlib import Path
 import shutil
@@ -407,6 +408,49 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
         expect(rows).to_have_count(5)
         expect(tab.locator('#field-summary')).to_contain_text('Invalid header')
         tab.locator('#cancel').click()
+
+        # Invalid XpgUnits on two pages. Validation must survive a failed preview,
+        # keep private NOPs out of the report and use physical offsets across pages.
+        def invalid_page(name):
+            return (field('d3a8af', name.encode('cp500')) + field('d3a8c9', 'ACTIVE01'.encode('cp500'))
+                    + field('d3a6af', bytes.fromhex('000000000bb80009f6000ce4000000'))
+                    + field('d3a9c9') + field('d3a9af'))
+
+        broken = (field('d3a8a8', 'DOCUMENT'.encode('cp500') + bytes(2)) + invalid_page('PAGE0001')
+                  + note + invalid_page('PAGE0002') + field('d3a9a8'))
+        load(broken, 'Invalid page geometry')
+        tab.locator('#validation summary').click()
+        expect(tab.locator('#issues button')).to_have_count(0)
+        # Cancel in the same event-loop turn, before even a warm worker can reply.
+        tab.evaluate("""() => {
+            document.querySelector('#check-run').click()
+            document.querySelector('#check-stop').click()
+        }""")
+        expect(tab.locator('#check-summary')).to_have_text('Validation stopped.')
+        expect(tab.locator('#check-save')).to_be_hidden()
+        tab.locator('#check-run').click()
+        errors = tab.locator('#issues button').filter(has_text='AFP-PGD-003')
+        expect(errors).to_have_count(2, timeout=30000)
+        errors.first.click()
+        expect(tab.locator('#check-data a')).to_have_attribute('href',
+                'https://www.afpconsortium.org/uploads/1/1/8/4/118458708/modca-reference-10.pdf#page=342')
+        expect(tab.locator('#check-jump')).to_have_text('Inspect byte 64')
+        expect(tab.locator('#check-bytes')).to_be_hidden()
+        tab.locator('#check-jump').click()
+        expect(tab.locator('#check-bytes mark')).to_have_text('00')
+        errors.last.click()
+        expect(tab.locator('#check-bytes')).to_be_hidden()
+        expect(tab.locator('#check-jump')).to_have_text(
+            'Inspect byte ' + str(64 + len(invalid_page('PAGE0001')) + len(note)))
+        with tab.expect_download() as downloaded:
+            tab.locator('#check-save').click()
+        raw = downloaded.value.path().read_text(encoding='utf-8')
+        assert '/private' not in raw
+        report = json.loads(raw)
+        assert [i['page'] for i in report['issues'] if i['code'] == 'AFP-PGD-003'] == [1, 2]
+        tab.locator('#cancel').click()
+        expect(tab.locator('#issues button')).to_have_count(0)
+        expect(tab.locator('#check-save')).to_be_hidden()
 
         big = field('d3a8a8') + page('First') * 1000 + page('Last') + field('d3a9a8')
         load(big, 'Page 1 of 1001')
