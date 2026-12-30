@@ -23,3 +23,15 @@ export interface AfpPreview {
   close(): void
 }
 export function openAfp(file: Blob, options?: {runtime?: "auto"|"js"|"wasm", signal?: AbortSignal, sharedPhotos?: boolean, wholePointJpegs?: boolean, gocaNormalWidthPt?: number, cmykProfile?: Blob, resources?: ReadonlyArray<Blob>, variations?: Record<string, number>, palette?: number, mixedFonts?: ReadonlyArray<{singleByte: number, doubleByte: number}>}): Promise<AfpPreview>
+
+export interface PpmlPreview {
+  readonly pageCount: number
+  readonly documents: ReadonlyArray<Readonly<{number:number, label:string, first:number, last:number}>>
+  pageInfo(number:number): Readonly<{document:number, documentLabel:string, label:string,
+    width:number, height:number, sources:number, formats:readonly string[]}>
+  /** One-based JPEG or PNG page. Keep the handle alive while displaying the SVG. */
+  page(number:number): Promise<SVGSVGElement>
+  close(): void
+}
+/** Open local PPML 3.0 XML or ZIP with optional named file resources. No network resolution. */
+export function openPpml(input:Blob, options?: {resources?:ReadonlyMap<string, Blob>, signal?:AbortSignal}): Promise<PpmlPreview>
