@@ -1,11 +1,17 @@
 # Native PDF and PDF/A-2b export
 
-[Documentation](README.md) · [Java guide](user-guide.md) · [Browser viewer](browser-rendering.md) · [Document jobs](document-jobs.md)
+[Documentation](README.md) · [Java guide](user-guide.md) · [Browser viewer](browser-rendering.md) · [Document jobs](document-jobs.md) · [PDF/X-4 and PDF/VT-1](production-pdf.md)
 
 The JVM and the TeaVM worker use the same PDF 1.7 writer. Both render
 resolved AFP pages directly. The [second alpha](releases/0.1.0-alpha.2.md)
 includes PDF output. Use the current source for the sample generator,
 the Poppler smoke test and named-font arguments below.
+
+**Need original CMYK separations?** Use the [JVM press exporter](production-pdf.md#export-pdfx-4)
+with the source printing condition. It produces PDF 1.6 for PDF/X-4 or
+[PDF/VT-1](production-pdf.md#export-pdfvt-1). The ordinary PDF and PDF/A-2b
+examples below use display colours. A CMYK preview profile and an sRGB
+output intent serve different purposes.
 
 | Goal | Start here |
 | --- | --- |
@@ -13,6 +19,8 @@ the Poppler smoke test and named-font arguments below.
 | Convert your own job or create PDF/A-2b | [Export on the JVM](#export-on-the-jvm) |
 | Carry selected AFP attributes into a PDF | [Opt in to metadata](#opt-in-to-metadata) |
 | Save a local document from the viewer | [Export in the browser](#export-in-the-browser) |
+| Create one PDF per recipient | [Check the ranges](cookbook.md#check-recipient-ranges) · [Split and verify the manifests](production.md#separate-recipients) |
+| Check a press file | [Independent file checks](production-pdf.md#check-the-finished-file) · [Plate comparison](../tools/press-check/plates.md) |
 | Understand fidelity and limits | [Rendering decisions](#reuse-decisions) · [Recorded validation](#local-evidence-26-december-2026) |
 
 ## Try AFP to PDF
@@ -182,7 +190,9 @@ The AFP examples do not require JavaPostScript.
 
 The portable package compiles with java.base and has an architecture test
 against dependencies on AFP, PostScript, AWT, ImageIO or TeaVM bindings.
-Legacy AFP PageModel signatures remain intact. Resource selection and
+The [source version](releases/0.1.0-alpha.3.md#compatibility-and-verification)
+keeps earlier constructor forms for records extended with process colour
+data. Check Java record patterns when upgrading. Resource selection and
 interpreter state stay in the adapters. Each PDF page gets its own media
 box, content and resource dictionary. Object offsets and page IDs grow
 with the number of objects. The writer limits output to 500,000 objects,

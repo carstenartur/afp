@@ -7,9 +7,9 @@
 [![MIT](https://img.shields.io/badge/license-MIT-147369.svg)](LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25653171.svg)](https://doi.org/10.5281/zenodo.25653171)
 
-Mit AFP für Java liest du Druckdaten im Format **Advanced Function Presentation (AFP)**, untersuchst einzelne Datenfelder und gibst Seiten als SVG, mit Java2D oder als PDF aus. Java liefert jede Seite, sobald sie verarbeitet ist. Im Browser kannst du ohne Java-Installation direkt zu einer Seite springen.
+Mit AFP für Java liest du Druckdaten im Format **Advanced Function Presentation (AFP)**, untersuchst einzelne Datenfelder und gibst Seiten als SVG, mit Java2D oder als PDF aus. Java liefert jede Seite, sobald sie verarbeitet ist. Im Viewer kannst du ohne Java-Installation lokale Aufträge durchsuchen und vergleichen. Für deine eigene Webanwendung gibt es ein [Beispiel mit npm](docs/npm.md#show-one-page).
 
-**[Galerie öffnen](https://carstenartur.github.io/afp/)** · [Schnellstart](#die-erste-seite-rendern) · [Dokumentation](docs/README.md) · [Versionshinweise](docs/releases/0.1.0-alpha.3.md) · [English](README.md)
+**[Galerie öffnen](https://carstenartur.github.io/afp/)** · [Schnellstart](#die-erste-seite-rendern) · [Dokumentation](https://carstenartur.github.io/afp/docs/) · [Anleitungen im Quellbaum](docs/README.md) · [npm](docs/npm.md) · [Versionen](#welche-version-brauche-ich) · [English](README.md)
 
 | Fahrkarte · 2 Seiten | Programm · 1 Seite | Messreihe · 1.000 Seiten |
 | :--- | :--- | :--- |
@@ -18,24 +18,22 @@ Mit AFP für Java liest du Druckdaten im Format **Advanced Function Presentation
 
 In der [Galerie](https://carstenartur.github.io/afp/) kannst du alle drei Beispiele ausprobieren. Ein Klick auf ein Vorschaubild lädt die zugehörige AFP-Datei herunter. Der [Viewer mit Ressourceneinstellungen](https://carstenartur.github.io/afp/viewer.html) öffnet auch eigene Dokumente mit externen Ressourcen und einem CMYK-Profil. Die Verarbeitung erfolgt im Browser.
 
-> **Experimenteller Funktionsumfang.** Prüfe zuerst die [Kompatibilität](docs/user-guide.md#compatibility). Schriften, Codepages und externe Ressourcen beeinflussen das Ergebnis. Vergleiche für Druck und Archivierung einen repräsentativen Auftrag mit einer verlässlichen Referenz.
+> **Experimenteller Funktionsumfang.** Prüfe zuerst die [unterstützten Ein- und Ausgabeformate und ihre Grenzen](docs/compatibility.md). Schriften, Codepages und externe Ressourcen beeinflussen das Ergebnis. Vergleiche für Druck und Archivierung einen repräsentativen Auftrag mit einer verlässlichen Referenz.
 
 ## Welcher Einstieg passt?
 
-| Aufgabe | Einstieg |
-| --- | --- |
-| Datenfelder untersuchen oder erhalten | [StructuredField](src/main/java/io/github/carstenartur/afp/StructuredField.java) liest und schreibt Kennungen, Flags und Nutzdaten auch bei unbekannten Feldern. |
-| Seiten zählen oder die Verschachtelung prüfen | [AfpParser](src/main/java/io/github/carstenartur/afp/AfpParser.java) meldet die Dokumentstruktur an einen Listener. Die Seiten müssen dafür nicht gerendert werden. |
-| Im Druckauftrag navigieren | [1.000 Seiten in zehn Gruppen ausprobieren](https://carstenartur.github.io/afp/viewer.html?sample=meer) oder nach dem Öffnen einer eigenen Datei [Contents](docs/browser-rendering.md#navigate-a-print-job) wählen. |
-| Einen Abschnitt finden und exportieren | [Seitentext durchsuchen](docs/browser-rendering.md#search-page-text), [die zugehörigen Felder anzeigen](docs/field-inspection.md#follow-the-preview) oder [eine Gruppe mit PDF-Lesezeichen speichern](docs/browser-rendering.md#local-pdf-download). Für private Felder lässt sich ein [lokales NOP-Profil](docs/nop-profiles.md#search-private-nops-in-the-browser) auswählen. |
-| Eine Migration prüfen | [Zwei lokale Dateien vergleichen](docs/compare-viewer.md), Unterschiede im Bild markieren und Text oder Datenfelder separat prüfen. |
-| Druckaufträge vorbereiten | [Ausgabe prüfen, Empfänger trennen oder PCL erzeugen](docs/production.md). Siehe auch [Blattplanung und Barcodes](docs/production-sheets.md), [PWG Raster und IPP](docs/production-ipp.md) sowie [experimentelles PDF/X-4 und PDF/VT-1](docs/production-pdf.md). |
-| Einen AFP-Generator prüfen | [Druckdatei im Viewer oder im Build prüfen](docs/validator.md), zum betroffenen Byte springen, die Normstelle öffnen und den Prüfbericht als JSON speichern. |
-| Druckdaten untersuchen oder Metadaten exportieren | [Felder lokal untersuchen](docs/field-inspection.md), logische Attribute lesen und firmenspezifische NOPs mit einem eigenen Profil auswerten. |
-| Seiten darstellen oder Text und Grafik untersuchen | [AfpPageReader](src/main/java/io/github/carstenartur/afp/AfpPageReader.java) ermittelt Seitengröße, Text, Pfade und Bilder. Für Verweise im Druckauftrag kannst du [externe Ressourcen bereitstellen](docs/user-guide.md#supply-an-afp-resource-library). |
-| AFP in PDF umwandeln | Das [ausführbare PDF-Beispiel](docs/pdf.md#try-afp-to-pdf) prüft mit Poppler, ob der Text durchsuchbar ist. Für [PDF/A-2b](docs/pdf.md#export-on-the-jvm) gelten zusätzliche Anforderungen. |
-| Text, Tabellen und Bilder extrahieren | Der lokale [Docling-Adapter](tools/docling/README.md) kann Text nach Zeilen oder Spalten ordnen, Tabellen erkennen und Bilder einbetten. |
-| Einen Viewer integrieren oder große Seiten drucken | Die [Browser-API](docs/browser-rendering.md) unterstützt JavaScript und WebAssembly GC sowie die [streifenweise Rasterausgabe](docs/browser-rendering.md#raster-output). |
+| Aufgabe | Java und Kommandozeile | Browser |
+| --- | --- | --- |
+| Datenstrom lesen | [Rohdaten untersuchen](docs/field-inspection.md#choose-a-reading-policy) oder [Seiten zählen](docs/user-guide.md#count-pages-without-rendering) | [Von der Vorschau zu den Quelldaten springen](docs/field-inspection.md#follow-the-preview) |
+| AFP-Generator prüfen | [Strikte Prüfung in den Build einbinden](docs/validator.md#run-in-a-build) | [Fehlerstelle und Normverweis finden](docs/validator.md#find-the-byte-in-the-browser) |
+| Empfänger finden | [Logische Attribute lesen](docs/metadata-tags.md) oder [private NOPs auswerten](docs/nop-profiles.md) | [1.000 Seiten ausprobieren](https://carstenartur.github.io/afp/viewer.html?sample=meer), [Gruppen öffnen](docs/browser-rendering.md#navigate-a-print-job) oder [private Felder durchsuchen](docs/nop-profiles.md#search-private-nops-in-the-browser) |
+| Text und Bilder darstellen | [Schriften und externe Ressourcen bereitstellen](docs/user-guide.md#supply-an-afp-resource-library) | [Lokale Ressourcen](docs/browser-rendering.md#external-afp-resources) oder [CMYK-Profil auswählen](docs/browser-rendering.md#cmyk-conversion-and-jvm-comparison) |
+| Inhalte auslesen | [Text, Tabellen und Bilder in Docling importieren](tools/docling/README.md) | [Seitentext durchsuchen](docs/browser-rendering.md#search-page-text) |
+| Migration prüfen | [Pixel, Text und Felder vergleichen](docs/production.md#compare-a-migration) | [Zwei Dateien lokal vergleichen](docs/compare-viewer.md) |
+| PDF oder PDF/A-2b erzeugen | [Auftrag konvertieren](docs/pdf.md#try-afp-to-pdf) oder [Empfänger trennen](docs/production.md#separate-recipients) | [Seitengruppe mit Lesezeichen speichern](docs/browser-rendering.md#local-pdf-download) |
+| Bibliothek einbinden | [JAR einbinden](docs/user-guide.md#embed-the-library) und [Java-Beispiele ausführen](docs/cookbook.md) | [npm-Modul installieren](docs/npm.md) oder [große Seiten in Streifen rastern](docs/browser-rendering.md#raster-output) |
+
+**Druckproduktion auf der JVM** · [PDF-Ausgabe vorab prüfen](docs/production.md#rehearse-pdf-output) · [Blattseiten und Barcodes prüfen](docs/production-sheets.md) · [PCL 5e erzeugen](docs/production.md#check-sheets-and-produce-pcl) · [PWG Raster vorbereiten und IPP-Versand prüfen](docs/production-ipp.md) · [PDF/X-4 oder PDF/VT-1 exportieren](docs/production-pdf.md) · [CMYK-Farbauszüge prüfen](docs/production-pdf.md#which-separations-survive)
 
 ## Die erste Seite rendern
 
@@ -55,19 +53,26 @@ Für einen eigenständigen Druckauftrag hängst du den Dateipfad an den Java-Bef
 
 ## Welche Version brauche ich?
 
+Der Schnellstart baut den ausgecheckten Quellstand. Galerie und Online-Dokumentation
+folgen erfolgreichen Bereitstellungen aus `main`. Für reproduzierbare Ergebnisse wählst du
+einen Tag oder hältst den Commit mit `git rev-parse HEAD` fest. [Versionen und Ausgabeziele vergleichen](docs/compatibility.md).
+
 | Variante | Verwendung |
 | --- | --- |
 | [Java-Vorabversion 0.1.0-alpha.2](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.2) | Für reproduzierbare Builds den [markierten Quellstand](https://github.com/carstenartur/afp/tree/v0.1.0-alpha.2) in einem eigenen Arbeitsverzeichnis auschecken und [lokal mit Maven einbinden](https://github.com/carstenartur/afp/blob/v0.1.0-alpha.2/docs/user-guide.md#embed-the-library). |
-| [Browser-Paket auf npm](https://www.npmjs.com/package/@carstenhammer/afp) | `npm install @carstenhammer/afp@0.1.0-alpha.2` · [API dieser Version](https://github.com/carstenartur/afp/blob/v0.1.0-alpha.2/tools/teavm/npm/README.md) |
-| [Quellversion 0.1.0-alpha.3](docs/releases/0.1.0-alpha.3.md) | Dieser Stand enthält das ICC-Farbmanagement im Browser, das Lesen einzelner Bildobjekte, die Codepage-Zuordnung je Schrift im PDF-Beispiel und den Docling-Adapter. Halte neben der Maven-Version auch den Git-Commit fest. |
+| [Browser-Paket auf npm](https://www.npmjs.com/package/@carstenhammer/afp) | `npm install --save-exact --ignore-scripts @carstenhammer/afp@0.1.0-alpha.2` · [API dieser Version](https://github.com/carstenartur/afp/blob/v0.1.0-alpha.2/tools/teavm/npm/README.md) |
+| [Quellversion 0.1.0-alpha.3](docs/releases/0.1.0-alpha.3.md) | Lokal bauen für ICC im Browser, Zugriff auf Seitentext und Bytebereiche, Validierung, Metadaten, Docling und die Druckwerkzeuge der JVM. [npm-Archiv bauen und testen](docs/npm.md#build-the-npm-archive). |
 
-Die Galerie folgt den erfolgreichen Veröffentlichungen aus `main`. Ihr Funktionsumfang kann vom npm-Paket abweichen. Wenn du AFP und [JavaPostScript](https://github.com/carstenartur/JavaPostScript) zusammen nutzt, baue den [gemeinsamen Dokumentenkern](document-core/README.md#building-the-consumers) einmal für beide Bibliotheken. Das eigenständige AFP-Paket enthält ihn bereits.
+Das **npm-Modul** enthält die Browser-API und den Worker. Der [vollständige Viewer](docs/browser-rendering.md#build-the-viewer) ergänzt die Bedienoberfläche für Navigation, Feldanzeige und Dateivergleich. Am 30. Dezember 2026 verwiesen `latest` und `alpha` auf npm beide auf `0.1.0-alpha.2`.
+
+Wenn du AFP und [JavaPostScript](https://github.com/carstenartur/JavaPostScript) zusammen nutzt, baue den [gemeinsamen Dokumentenkern](document-core/README.md#building-the-consumers) einmal für beide Bibliotheken. Das eigenständige AFP-Paket enthält ihn bereits.
 
 ## Was ist geprüft?
 
 - Der [Vergleich mit externen AFP-Dateien](docs/rafptor-comparison.md) umfasst 20 geprüfte Eingaben, 404 strukturierte Felder und drei Dokumentseiten. Er unterscheidet die bytegenaue Wiedergabe der Daten von der Ressourcenprüfung und der Seitendarstellung.
 - Der [Bildvergleich](docs/visual-fidelity.md) prüft 528.832 Pixel aus sechs externen Ressourcen und vergleicht generierte AFP-Seiten mit separat gerasterten PDF-Referenzen.
 - Die [Farbtests](docs/browser-rendering.md#manual-icc-regression-on-macos) vergleichen zwei CMYK-Profile in Chromium, Firefox und Safari mit Java. Gemessen wird die digitale Ausgabe vor der Kalibrierung eines Ausgabegeräts.
+- Beim [Vergleich der CMYK-Farbauszüge](tools/press-check/plates.md) blieben alle dekodierten Farbwerte in vier Exporten von `bim.afp` erhalten. [pdf0 und pypdf](docs/production-pdf.md#check-the-finished-file) prüfen einen Teil der Anforderungen an PDF/X-4 und PDF/VT-1. Lass die Druckerei die Produktionsdatei prüfen und einen Proof erstellen.
 - Die [Messungen mit 600 dpi](docs/raster-600.md) dokumentieren Speicherbedarf und Pixelvergleiche für ausgewählte Druckaufträge. Die [Architektur](docs/architecture.md) erklärt, welche Daten über Seitengrenzen hinweg im Speicher bleiben.
 
 ## Entstehung, Lizenz und Zitation

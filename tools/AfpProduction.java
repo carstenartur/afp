@@ -16,7 +16,7 @@ public final class AfpProduction {
     private static final String USAGE = """
             compare left.afp right.afp [tolerance]
             check input.afp fallback.ttf
-            split|split-a input.afp new-directory fallback.ttf [--nop-profile profile.json] [TLE:name|NOP:name ...]
+            split|split-a input.afp new-directory fallback.ttf [--nop-profile profile.properties] [TLE:name|NOP:name ...]
             sheets input.afp
             pcl input.afp new-file.pcl 300|600 [afpTray=pclSource ...]
             """;
