@@ -13,10 +13,11 @@ code pages and resource files. Keep the original stream.
 | --- | --- | --- |
 | [0.1.0-alpha.1](releases/0.1.0-alpha.1.md) | [GitHub assets](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.1) | First reader, structure checks, Java2D, SVG and browser preview |
 | [0.1.0-alpha.2](releases/0.1.0-alpha.2.md) | [Java tag](https://github.com/carstenartur/afp/tree/v0.1.0-alpha.2) and [npm package](https://www.npmjs.com/package/@carstenhammer/afp/v/0.1.0-alpha.2) | Shared core, raster bands, native PDF and PDF/A-2b. Use the [tagged API](https://github.com/carstenartur/afp/blob/v0.1.0-alpha.2/tools/teavm/npm/README.md). |
-| [0.1.0-alpha.3](releases/0.1.0-alpha.3.md) | [Build the checkout](user-guide.md#embed-the-library) or [pack the browser module locally](npm.md) | The tables below describe this source version. Record the commit with `git rev-parse HEAD`. |
+| [0.1.0-alpha.3](releases/0.1.0-alpha.3.md) | [GitHub assets](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.3) and [npm package](https://www.npmjs.com/package/@carstenhammer/afp/v/0.1.0-alpha.3) | The tables below cover the third alpha. See the [browser API comparison](npm.md#choose-a-version) for differences from the second alpha. |
 
-On 30 December 2026 both npm tags `latest` and `alpha` resolved to
-`0.1.0-alpha.2`. The [live viewer](https://carstenartur.github.io/afp/viewer.html)
+Run `npm view @carstenhammer/afp dist-tags --json` to check `latest` and
+`alpha`, or [install an exact version](npm.md#install-from-npm).
+The [live viewer](https://carstenartur.github.io/afp/viewer.html)
 follows successful deployments from `main`. Check the [distribution guide](publication.md#verify-a-release)
 before depending on a particular binary.
 

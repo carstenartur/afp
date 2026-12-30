@@ -27,7 +27,7 @@ one page at a time. Individual pages can still fail after indexing.
 > **Version scope.** This guide describes the repository build. The
 > [0.1.0-alpha.2 release](releases/0.1.0-alpha.2.md) supports local preview
 > and PDF export. Its npm archive predates the `cmykProfile` input option
-> and Little CMS modules. The [0.1.0-alpha.3 source build](releases/0.1.0-alpha.3.md) includes both,
+> and Little CMS modules. The [0.1.0-alpha.3 release](releases/0.1.0-alpha.3.md) includes both,
 > plus `text()`, `pageRange()` and PDF bookmarks. The [npm comparison](npm.md#choose-a-version)
 > distinguishes the module from the full viewer and its inspection tools.
 
