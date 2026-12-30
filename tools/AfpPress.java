@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
+import io.github.carstenartur.afp.AfpGroups;
 import io.github.carstenartur.afp.AfpPageReader;
+import io.github.carstenartur.afp.AfpPrintRecords;
+import io.github.carstenartur.afp.AfpResourceLibrary;
 import io.github.carstenartur.afp.model.FontResource;
 import io.github.carstenartur.document.DocumentJob;
 import io.github.carstenartur.document.desktop.CmykPress;
@@ -23,8 +26,8 @@ public final class AfpPress {
     }
 
     public static void main(String[] args) throws IOException {
-        if ((args.length != 9 && args.length != 10) || !args[0].equals("x4"))
-            throw new IllegalArgumentException("x4 job.afp output.pdf fallback.ttf press.icc title condition trimPt bleedPt [input.icc]");
+        if ((args.length != 9 && args.length != 10) || !(args[0].equals("x4") || args[0].equals("vt1")))
+            throw new IllegalArgumentException("x4|vt1 job.afp output.pdf fallback.ttf press.icc title condition trimPt bleedPt [input.icc]");
         var source = Path.of(args[1]);
         var destination = Path.of(args[2]).toAbsolutePath();
         byte[] font = resource(args[3]);
@@ -34,10 +37,16 @@ public final class AfpPress {
         if (args.length == 10) reader = reader.withCmykProfile(resource(args[9]));
         var temporary = Files.createTempFile(destination.getParent(), ".press-", ".tmp");
         try {
-            try (var input = Files.newInputStream(source);
-                 var output = new BufferedOutputStream(Files.newOutputStream(temporary))) {
-                var pdf = press.x4(output, font, settings, 512L << 20);
-                DocumentJob.run(reader.source(input), pdf, DocumentJob.Limits.DEFAULT);
+            try (var output = new BufferedOutputStream(Files.newOutputStream(temporary))) {
+                if (args[0].equals("vt1")) {
+                    AfpPrintRecords.write(source, reader, AfpResourceLibrary.EMPTY,
+                            AfpGroups.Selection.NONE, Map.of(), press, settings, output, font, 512L << 20);
+                } else {
+                    try (var input = Files.newInputStream(source)) {
+                        var pdf = press.x4(output, font, settings, 512L << 20);
+                        DocumentJob.run(reader.source(input), pdf, DocumentJob.Limits.DEFAULT);
+                    }
+                }
             }
             Files.move(temporary, destination);
         } finally {

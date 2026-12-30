@@ -255,7 +255,10 @@ public final class PdfObjects {
                             + " 0 R >>");
             catalog += " /OutputIntents [" + intent + " 0 R]";
         }
-        if (press != null) catalog += press.catalog(this);
+        if (press != null) {
+            catalog += press.catalog(this);
+            if (press.parts != null) catalog += press.parts.catalog(this, pages);
+        }
         if (duplex != null)
             catalog += (archive == null ? " /Version /1.7" : "")
                     + " /ViewerPreferences << /Duplex /" + duplex + " >>";

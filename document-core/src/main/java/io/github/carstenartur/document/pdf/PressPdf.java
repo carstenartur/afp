@@ -6,6 +6,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -70,7 +71,13 @@ public abstract class PressPdf {
 
     public final PdfDocument x4(OutputStream out, byte[] font, Settings settings, long limit)
             throws IOException {
-        return new PdfDocument(out, font, new Job(this, settings), limit);
+        return new PdfDocument(out, font, new Job(this, settings, null), limit);
+    }
+
+    /** Single-file PDF/VT-1. Records must partition the output pages in order. */
+    public final PdfDocument vt1(OutputStream out, byte[] font, Settings settings, long limit,
+                                 List<PdfRecord> records) throws IOException {
+        return new PdfDocument(out, font, new Job(this, settings, new PdfParts(records)), limit);
     }
 
     static void checkText(String text) {
@@ -90,9 +97,11 @@ public abstract class PressPdf {
         final UUID id = UUID.randomUUID();
         final String fileId = id.toString().replace("-", "");
         final byte[] metadata;
+        final PdfParts parts;
         private int rgbId;
 
-        Job(PressPdf colors, Settings settings) {
+        Job(PressPdf colors, Settings settings, PdfParts parts) {
+            this.parts = parts;
             this.colors = colors;
             this.settings = Objects.requireNonNull(settings);
             metadata = xmp();
@@ -102,6 +111,10 @@ public abstract class PressPdf {
         byte[] xmp() {
             String date = Instant.now().truncatedTo(ChronoUnit.SECONDS).toString();
             String title = settings.title().replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+            String vt = parts == null ? "" : """
+                        <rdf:Description rdf:about="" xmlns:pdfvtid="http://www.npes.org/pdfvt/ns/id/"
+                            pdfvtid:GTS_PDFVTVersion="PDF/VT-1" pdfvtid:GTS_PDFVTModDate="%s"/>
+                    """.formatted(date);
             return ("""
                     <?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?>
                     <x:xmpmeta xmlns:x="adobe:ns:meta/">
@@ -115,10 +128,10 @@ public abstract class PressPdf {
                             xmpMM:VersionID="1" xmpMM:RenditionClass="default">
                           <dc:title><rdf:Alt><rdf:li xml:lang="x-default">%3$s</rdf:li></rdf:Alt></dc:title>
                         </rdf:Description>
-                      </rdf:RDF>
+                      %4$s</rdf:RDF>
                     </x:xmpmeta>
                     <?xpacket end="w"?>
-                    """).formatted(date, id, title).getBytes(StandardCharsets.UTF_8);
+                    """).formatted(date, id, title, vt).getBytes(StandardCharsets.UTF_8);
         }
 
         // Interpolate gradients in the declared source space. Converting just the

@@ -95,6 +95,7 @@ public final class PdfDocument implements DocumentJob.Target {
         if (!(w >= 1 && h >= 1 && w <= 14400 && h <= 14400))
             throw new IOException("PDF page outside 1..14400 pt");
         String extras = press == null ? "" : press.settings.geometry(w, h);
+        if (press != null && press.parts != null) extras += press.parts.page(objects);
         var c = new PdfCanvas(this);
         c.transform(1, 0, 0, -1, 0, h);
         page.replay(c);
