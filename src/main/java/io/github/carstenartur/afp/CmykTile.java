@@ -72,17 +72,19 @@ final class CmykTile {
 
     boolean closed() { return closed; }
 
-    int[] pixels(CmykTransform transform) throws IOException {
+    /** Capture the decoded planes before any display transform can touch them. */
+    void writeTo(int[] ink,int[] preview,int start,int stride,CmykTransform transform) throws IOException {
         if (!closed) throw new IOException("Unclosed CMYK tile");
-        if (transform!=null) return transform.convert(planes,width,height);
-        int[] pixels=new int[width*height];
-        // Device CMYK preview without an output profile.
-        for (int i=0;i<pixels.length;i++) {
-            int white=255-(planes[3][i]&255);
-            int rgb=0xff;
-            for (int c=0;c<3;c++) rgb=(rgb<<8) | ((255-(planes[c][i]&255))*white+127)/255;
-            pixels[i]=rgb;
+        for (int y=0;y<height;y++) {
+            for (int x=0;x<width;x++) {
+                int i=y*width+x;
+                ink[start+y*stride+x]=(planes[0][i]<<24) | ((planes[1][i]&255)<<16)
+                        | ((planes[2][i]&255)<<8) | (planes[3][i]&255);
+            }
         }
-        return pixels;
+        if (transform==null) return;
+        int[] rgb=transform.convert(planes,width,height);
+        if (rgb.length!=width*height) throw new IOException("Invalid CMYK conversion size");
+        for (int y=0;y<height;y++) System.arraycopy(rgb,y*width,preview,start+y*stride,width);
     }
 }

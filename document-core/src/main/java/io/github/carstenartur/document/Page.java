@@ -43,14 +43,19 @@ public interface Page {
         }
     }
 
-    record Stop(double offset,double red,double green,double blue) {
+    /** A display color with optional source process ink, packed as 0xCCMMYYKK. */
+    record Stop(double offset,double red,double green,double blue,Integer cmyk) {
+        public Stop(double offset,double red,double green,double blue) {
+            this(offset,red,green,blue,null);
+        }
         public Stop {
             for(double value:new double[]{offset,red,green,blue})
                 if (!(value>=0 && value<=1)) throw new IllegalArgumentException("Invalid gradient stop");
         }
     }
 
-    /** Axial (two points) or radial (two circles) sRGB shading with a unit domain. */
+    /** Axial (two points) or radial (two circles) shading with a unit domain.
+     * An all-CMYK stop list permits interpolation in the source process space. */
     record Gradient(List<Double> coordinates,List<Stop> stops,boolean extendStart,boolean extendEnd) {
         public Gradient {
             coordinates=List.copyOf(coordinates);
@@ -76,7 +81,32 @@ public interface Page {
         }
     }
 
-    /** Colors are packed sRGB ARGB. A null paint omits that operation. */
+    /** Immutable identity for an explicitly selected source printing condition. */
+    final class CmykProfile {
+        private final byte[] data;
+        public CmykProfile(byte[] data) {
+            if (data.length < 132 || data.length > 16_777_216)
+                throw new IllegalArgumentException("Invalid ICC profile length");
+            this.data = data.clone();
+        }
+        public boolean matches(byte[] output) { return java.util.Arrays.equals(data, output); }
+    }
+
+    /** Row-major 0xCCMMYYKK process samples. Alpha is independent of all four inks.
+     * A null source profile means device values prepared for the selected output condition. */
+    interface ProcessImage {
+        int pixelWidth();
+        int pixelHeight();
+        int pixel(int index);
+        int ink(int index);
+        int alpha(int index);
+        int[] argb();
+        default CmykProfile sourceProfile() { return null; }
+    }
+
+    /** Colors are packed sRGB ARGB. A null paint omits that operation.
+     * CMYK-aware overloads also carry the original four process ink bytes as 0xCCMMYYKK.
+     * Null means no source process ink. Default methods retain the RGB preview. */
     interface Canvas {
         /** Optional output window for analytic paint servers, measured in device pixels. */
         record Band(int width,int height,int top,int rows,int left,int right,int first,int end){}
@@ -106,6 +136,11 @@ public interface Page {
 
         void path(Shape shape, boolean evenOdd, Integer fill, Integer ink, Stroke stroke);
 
+        default void path(Shape shape, boolean evenOdd, Integer fill, Integer ink, Stroke stroke,
+                          Integer fillCmyk, Integer strokeCmyk) {
+            path(shape,evenOdd,fill,ink,stroke);
+        }
+
         /** Include partially covered subpixels for graphic contours on print previews. */
         default void graphic(Shape shape, boolean evenOdd, Integer fill, Integer ink, Stroke stroke){
             path(shape,evenOdd,fill,ink,stroke);
@@ -117,9 +152,20 @@ public interface Page {
             path(shape, evenOdd, fill, null, null);
         }
 
+        default void symbol(Object key, int cost, Shape shape, boolean evenOdd, int fill, Integer cmyk)
+                throws IOException {
+            if (cmyk==null) symbol(key,cost,shape,evenOdd,fill);
+            else path(shape,evenOdd,fill,null,null,cmyk,null);
+        }
+
         /** Logical family, Unicode text and baseline origin. */
         void text(String family, String text, double size, double x, double y, int color)
                 throws IOException;
+
+        default void text(String family, String text, double size, double x, double y, int color, Integer cmyk)
+                throws IOException {
+            text(family,text,size,x,y,color);
+        }
 
         /** Intrinsic pixel-size rectangle at the origin. Keys must identify immutable resources. */
         void jpeg(Object key, int width, int height, java.util.function.Supplier<byte[]> encoded)
@@ -131,6 +177,11 @@ public interface Page {
         default void pixels(int width,int height,int[] argb,boolean interpolate) throws IOException {
             if(interpolate) throw new IOException("Image interpolation unavailable");
             pixels(width,height,argb);
+        }
+
+        /** Borrow native separations during replay. Display targets request the preview lazily. */
+        default void processPixels(ProcessImage image) throws IOException {
+            pixels(image.pixelWidth(),image.pixelHeight(),image.argb());
         }
 
         default void shade(Gradient gradient) throws IOException {

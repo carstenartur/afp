@@ -15,7 +15,12 @@ public final class PdfShading {
                         " /Extend ["+start+" "+end+"]")+" /Function "+function+" >>";
     }
 
-    private static String color(Page.Stop s) {
+    private static String color(Page.Stop s,String space) {
+        if (space.equals("/DeviceCMYK")) {
+            int ink=s.cmyk();
+            return "["+num((ink>>>24)/255.)+" "+num((ink>>>16&255)/255.)+" "
+                    +num((ink>>>8&255)/255.)+" "+num((ink&255)/255.)+"]";
+        }
         return "["+num(s.red())+" "+num(s.green())+" "+num(s.blue())+"]";
     }
 
@@ -34,7 +39,7 @@ public final class PdfShading {
             if(i+1<g.stops().size())bounds.append(num(stop.offset())).append(' ');
             encode.append("0 1 ");
             functions.append("<< /FunctionType 2 /Domain [0 1] /C0 ")
-                    .append(color(g.stops().get(i-1))).append(" /C1 ").append(color(stop)).append(" /N 1 >> ");
+                    .append(color(g.stops().get(i-1),space)).append(" /C1 ").append(color(stop,space)).append(" /N 1 >> ");
         }
         String fn=g.stops().size()==2?functions.toString():
                 "<< /FunctionType 3 /Domain [0 1] /Functions ["+functions+"] /Bounds ["+bounds+

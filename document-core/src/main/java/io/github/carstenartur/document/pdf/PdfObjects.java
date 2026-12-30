@@ -255,7 +255,12 @@ public final class PdfObjects {
                             + " 0 R >>");
             catalog += " /OutputIntents [" + intent + " 0 R]";
         }
+        String info = "";
         if (press != null) {
+            // Mirror the XMP trapping state for readers consulting only the optional Info dictionary.
+            int id = reserve();
+            object(id, "<< /Trapped /False >>");
+            info = " /Info " + id + " 0 R";
             catalog += press.catalog(this);
             if (press.parts != null) catalog += press.parts.catalog(this, pages);
         }
@@ -274,7 +279,7 @@ public final class PdfObjects {
         out.ascii(
                 "trailer\n<< /Size "
                         + offsets.size()
-                        + " /Root 1 0 R"
+                        + " /Root 1 0 R" + info
                         + (fileId.isEmpty() ? "" : " /ID [<" + fileId + "><" + fileId + ">]")
                         + " >>\nstartxref\n"
                         + xref

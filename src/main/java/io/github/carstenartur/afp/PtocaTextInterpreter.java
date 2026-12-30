@@ -108,7 +108,7 @@ public final class PtocaTextInterpreter extends TextPlacement {
     }
 
     private void place(FocaFace.Glyph glyph,double x,double y,List<PageModel.Mark> output) throws IOException {
-        var mask=tint(glyph.mask());
+        var mask=glyph.mask();
         if (mask!=null) {
             if (mask instanceof PageModel.Image image)
                 budget.reserveRaster(image.pixelWidth(),image.pixelHeight());
@@ -121,8 +121,8 @@ public final class PtocaTextInterpreter extends TextPlacement {
             var translation=new io.github.carstenartur.afp.model.Transform(1,0,0,1,x,y);
             var state=io.github.carstenartur.afp.model.GraphicsState.INITIAL
                     .concatenate(glyphTransform(y).compose(translation));
-            output.add(new PageModel.Positioned(mask,state));
-            for (var layer:glyph.overlays()) output.add(new PageModel.Positioned(layer,state));
+            for (int i=0;i<=glyph.overlays().size();i++)
+                output.add(new PageModel.Positioned(tint(glyph,i),state));
         }
     }
 

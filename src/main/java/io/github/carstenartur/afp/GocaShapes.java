@@ -35,7 +35,7 @@ final class GocaShapes {
         path.add(new Close());
     }
 
-    static Path marker(int symbol,double x,double y,double w,double h,int color,double pen) {
+    static Path marker(int symbol,double x,double y,double w,double h,GocaColor color,double pen) {
         var path=new ArrayList<Segment>();
         double a=w/2,b=h/2;
         switch (symbol) {
@@ -62,7 +62,8 @@ final class GocaShapes {
             }
         }
         boolean solid=symbol>=7 && symbol<=9;
-        return new Path(path,solid?color:null,solid?null:color,pen);
+        return new Path(path,solid?color.argb():null,solid?null:color.argb(),pen,false,Stroke.DEFAULT,null,
+                solid?color.cmyk():null,solid?null:color.cmyk());
     }
 
     private static void line(List<Segment> path,double x,double y,double a,double b) {

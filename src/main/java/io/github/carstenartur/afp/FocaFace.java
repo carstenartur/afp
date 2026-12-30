@@ -4,9 +4,14 @@ import java.io.IOException;
 import io.github.carstenartur.afp.render.PageModel;
 
 interface FocaFace {
-    record Glyph(PageModel.Mark mask, double advance,java.util.List<PageModel.Mark> overlays) {
-        Glyph(PageModel.Mark mask,double advance) { this(mask,advance,java.util.List.of()); }
-        public Glyph { overlays=java.util.List.copyOf(overlays); }
+    /** Intrinsic layers carry their own color. Layer 0 is the mask, 1..n are overlays. */
+    record Glyph(PageModel.Mark mask, double advance, java.util.List<PageModel.Mark> overlays,
+                 java.util.Set<Integer> intrinsic) {
+        Glyph(PageModel.Mark mask,double advance) { this(mask,advance,java.util.List.of(),java.util.Set.of()); }
+        public Glyph {
+            overlays=java.util.List.copyOf(overlays);
+            intrinsic=java.util.Set.copyOf(intrinsic);
+        }
     }
     default String unicode(int code) { return ""; }
     default boolean doubleByte() { return false; }

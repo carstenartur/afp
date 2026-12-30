@@ -151,6 +151,66 @@ class GocaTest {
         assertThrows(IOException.class,()->render("",segment(0,linear.replace("1388","2711")+area)));
     }
 
+    private static final String CMYK="00040000000008080808";
+
+    @Test void cmykBilevelMasksKeepCoverageAndTakeTheCurrentInk() throws IOException {
+        String mask="d10a000000010000000800019201aa9300";
+        String tile="de0d00000001010000000800000001"+mask+"5e00";
+        String ink="b20e"+CMYK+"ff000000";
+        String area="6880c00a200000000000006400646000";
+        var image=(Image)mark(render("",segment(0,ink+mask)),0);
+        var custom=(Path)mark(render("",segment(0,tile+ink+"08012801"+area)),0);
+        var hatch=(Path)mark(render("",segment(0,ink+"2809"+area)),0);
+        for (var raster:List.of(image,(Image)custom.fillStyle(),(Image)hatch.fillStyle())) {
+            assertEquals(0xff000000,raster.ink(0));
+            assertEquals(0xff00ffff,raster.pixel(0));
+            assertEquals(255,raster.alpha(0));
+            assertEquals(0,raster.alpha(1));
+        }
+    }
+
+    @Test void originalInkIsIndependentOfTheRgbPreviewAndResetsBetweenOrders() throws IOException {
+        String defaultInk="21121020008f"+CMYK+"000000ff";
+        String explicitInk="b20e"+CMYK+"fecc99ff";
+        String box="68c0c00a200000000000006400646000";
+        var marks=render(defaultInk,segment(0,LINE+explicitInk+box+"830141290782000a02"
+                +LINE+"26020000"+LINE)+segment(0,LINE));
+        var stroke=assertInstanceOf(Path.class,mark(marks,0));
+        var both=assertInstanceOf(Path.class,mark(marks,1));
+        var replay=ProcessInkTest.replay(marks);
+        assertEquals(List.of(0xfecc99ff,0xfecc99ff),replay.fills);
+        assertEquals(List.of(0xfecc99ff),replay.text);
+        assertEquals(Arrays.asList(0xff,0xfecc99ff,null,0xff,0xff),replay.strokes);
+        assertEquals(0x000000ff,stroke.strokeCmyk());
+        assertEquals(stroke.strokeArgb(),both.fillArgb());
+        assertEquals(0xfecc99ff,both.fillCmyk());
+        assertEquals(both.fillCmyk(),both.strokeCmyk());
+        assertEquals(both.fillCmyk(),assertInstanceOf(Text.class,mark(marks,2)).cmyk());
+        assertEquals(both.fillCmyk(),assertInstanceOf(Path.class,mark(marks,3)).fillCmyk());
+        assertNull(assertInstanceOf(Path.class,mark(marks,4)).strokeCmyk());
+        for (int i=5;i<7;i++) assertEquals(0x000000ff,((Path)mark(marks,i)).strokeCmyk());
+    }
+
+    @Test void cmykGradientsKeepFourChannelsAtEveryStop() throws IOException {
+        String colors="0e"+CMYK+"ff000000000000ff0101138800ff0000";
+        String area="080128016880c00a200000000000006400646000";
+        String linear="fedc0027000001010000000000640000"+colors;
+        String radial="22080032001900000000fedd002b00000101003200320000003200320100"+colors;
+        for (String gradient : List.of(linear,radial)) {
+            var marks=render("",segment(0,gradient+area));
+            var fill=assertInstanceOf(Gradient.class,((Path)mark(marks,0)).fillStyle());
+            assertEquals(gradient.equals(radial),fill.radial());
+            assertEquals(List.of(0xff000000,0x00ff0000,0x000000ff),fill.stops().stream().map(Stop::cmyk).toList());
+            assertEquals(List.of(0xff00ffff,0xffff00ff,0xff000000),fill.stops().stream().map(Stop::argb).toList());
+            var replay=ProcessInkTest.replay(marks);
+            assertEquals(fill.stops().stream().map(Stop::cmyk).toList(),
+                    replay.gradient.stops().stream().map(io.github.carstenartur.document.Page.Stop::cmyk).toList());
+        }
+        for (String broken : List.of(linear.replace("0027","0026"),linear.replace("0e0004","0d0004"),
+                linear.replace("08080808","08080800"),linear.replace("1388","2711")))
+            assertThrows(IOException.class,()->render("",segment(0,broken+area)));
+    }
+
     @Test void descriptorTextAndProcessDefaultsAndLab() throws IOException {
         var marks=render("21080280008f00000001"+"21111020008f00010000000008080800123456",
                 segment(0,"830141"+LINE));

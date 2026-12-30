@@ -10,11 +10,30 @@ import java.util.Objects;
 /** Shared PTOCA cursor, rule geometry and logical text layout for all font backends. */
 abstract class TextPlacement implements PtocaReader.Listener {
     private int ink=0xff000000;
-    @Override public void textColor(int argb) { ink=argb; }
+    private Integer cmyk;
+    @Override public void textColor(int argb) { textColor(argb,null); }
+    @Override public void textColor(int argb,Integer process) {
+        ink=argb;
+        cmyk=process;
+    }
 
-    final PageModel.Mark tint(PageModel.Mark mark) {
-        if (ink!=0xff000000 && mark instanceof PageModel.Path p)
-            return new PageModel.Path(p.segments(),ink,p.strokeArgb(),p.strokeWidth(),p.evenOdd(),p.stroke(),p.fillStyle());
+    final PageModel.Text text(double x,double y,String content,String font,double size,boolean nominal) {
+        return new PageModel.Text(x,y,content,font,size,ink,nominal,cmyk);
+    }
+
+    final PageModel.Mark tint(FocaFace.Glyph glyph,int layer) {
+        var mark=layer==0 ? glyph.mask() : glyph.overlays().get(layer-1);
+        if (ink==0xff000000 && cmyk==null || glyph.intrinsic().contains(layer)) return mark;
+        if (mark instanceof PageModel.Image image) {
+            // FOCA raster glyphs are binary masks. Leave the shared strike untouched.
+            var pixels=image.argb();
+            for (int i=0;i<pixels.length;i++) if (pixels[i]!=0) pixels[i]=ink;
+            return new PageModel.Image(image.x(),image.y(),image.width(),image.height(),
+                    image.pixelWidth(),image.pixelHeight(),pixels,null,new GocaColor(ink,cmyk).mask(pixels.length));
+        }
+        if (mark instanceof PageModel.Path p)
+            return new PageModel.Path(p.segments(),ink,p.strokeArgb(),p.strokeWidth(),p.evenOdd(),p.stroke(),
+                    p.fillStyle(),cmyk,p.strokeCmyk());
         return mark;
     }
 
@@ -115,9 +134,9 @@ abstract class TextPlacement implements PtocaReader.Listener {
         double thickness = width * (alongInline ? baselineScale : inlineScale);
         PageModel.Line line = alongInline
                 ? new PageModel.Line(inline, baseline + thickness / 2, inline + extent,
-                        baseline + thickness / 2, Math.abs(thickness), ink)
+                        baseline + thickness / 2, Math.abs(thickness), ink, cmyk)
                 : new PageModel.Line(inline + thickness / 2, baseline, inline + thickness / 2,
-                        baseline + extent, Math.abs(thickness), ink);
+                        baseline + extent, Math.abs(thickness), ink, cmyk);
         addResolved(line);
     }
 
@@ -131,7 +150,7 @@ abstract class TextPlacement implements PtocaReader.Listener {
                 if (end < 0) end = text.length();
                 if (end > start) {
                     String run = text.substring(start, end);
-                    pending.add(new PageModel.Text(position, baseline, run, fontFamily, fontSize, ink));
+                    pending.add(text(position, baseline, run, fontFamily, fontSize, false));
                     var width = advanceOf.apply(run);
                     if (width.isEmpty()) throw new IOException("Variable spacing requires known glyph advances");
                     position += width.getAsDouble();
@@ -144,7 +163,7 @@ abstract class TextPlacement implements PtocaReader.Listener {
             inline = position;
             return;
         }
-        var mark = new PageModel.Text(inline, baseline,text,fontFamily,fontSize,ink);
+        var mark = text(inline,baseline,text,fontFamily,fontSize,false);
         addMark(mark);
         var advance = advanceOf.apply(text);
         inline = advance.isPresent() && Double.isFinite(inline + advance.getAsDouble())

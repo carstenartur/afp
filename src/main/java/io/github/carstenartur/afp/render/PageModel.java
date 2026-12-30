@@ -1,5 +1,6 @@
 package io.github.carstenartur.afp.render;
 
+import io.github.carstenartur.document.Page;
 import java.util.List;
 import io.github.carstenartur.afp.model.Transform;
 import io.github.carstenartur.afp.model.GraphicsState;
@@ -72,9 +73,13 @@ public record PageModel(double width, double height, List<Mark> marks) {
         public int byteCount() { return bytes.length; }
     }
 
-    /** Baseline position; font family is a resolved logical name, not an AFP identifier. */
-    public record Text(double x, double y, String value, String fontFamily, double size, int argb, boolean nominalSpacing)
-            implements Mark {
+    /** Baseline and logical family. CMYK, when present, is the original packed C/M/Y/K byte quartet.
+     * ARGB remains the display approximation for sinks which do not preserve process inks. */
+    public record Text(double x, double y, String value, String fontFamily, double size, int argb,
+                       boolean nominalSpacing, Integer cmyk) implements Mark {
+        public Text(double x,double y,String value,String fontFamily,double size,int argb,boolean nominalSpacing) {
+            this(x,y,value,fontFamily,size,argb,nominalSpacing,null);
+        }
         public Text(double x,double y,String value,String fontFamily,double size,int argb) {
             this(x,y,value,fontFamily,size,argb,false);
         }
@@ -86,8 +91,11 @@ public record PageModel(double width, double height, List<Mark> marks) {
         }
     }
 
-    public record Line(double x1, double y1, double x2, double y2, double width, int argb)
-            implements Mark {
+    public record Line(double x1, double y1, double x2, double y2, double width, int argb,
+                       Integer cmyk) implements Mark {
+        public Line(double x1, double y1, double x2, double y2, double width, int argb) {
+            this(x1,y1,x2,y2,width,argb,null);
+        }
         public Line {
             finite(x1, y1, x2, y2, width);
             if (width <= 0) throw new IllegalArgumentException("Invalid stroke width");
@@ -125,7 +133,9 @@ public record PageModel(double width, double height, List<Mark> marks) {
     /** Non-solid fills in local path coordinates. */
     public sealed interface Fill permits Image,Gradient {}
     public enum Spread { PAD, REPEAT, REFLECT }
-    public record Stop(double offset,int argb) {}
+    public record Stop(double offset,int argb,Integer cmyk) {
+        public Stop(double offset,int argb) { this(offset,argb,null); }
+    }
     public record Gradient(boolean radial,Transform transform,Spread spread,List<Stop> stops) implements Fill {
         public Gradient {
             Objects.requireNonNull(transform);
@@ -143,7 +153,11 @@ public record PageModel(double width, double height, List<Mark> marks) {
 
     /** Null paint omits fill or stroke. The default winding rule is nonzero. */
     public record Path(List<Segment> segments, Integer fillArgb, Integer strokeArgb, double strokeWidth,
-                       boolean evenOdd, Stroke stroke, Fill fillStyle) implements Mark {
+                       boolean evenOdd, Stroke stroke, Fill fillStyle,
+                       Integer fillCmyk, Integer strokeCmyk) implements Mark {
+        public Path(List<Segment> segments,Integer fill,Integer ink,double width,boolean evenOdd,Stroke stroke,Fill fillStyle) {
+            this(segments,fill,ink,width,evenOdd,stroke,fillStyle,null,null);
+        }
         public Path(List<Segment> segments,Integer fill,Integer ink,double width,boolean evenOdd,Stroke stroke) {
             this(segments,fill,ink,width,evenOdd,stroke,null);
         }
@@ -155,6 +169,8 @@ public record PageModel(double width, double height, List<Mark> marks) {
         }
         public Path {
             Objects.requireNonNull(stroke);
+            if (fillCmyk!=null && fillArgb==null || strokeCmyk!=null && strokeArgb==null)
+                throw new IllegalArgumentException("Process color without paint");
             if (fillStyle!=null && (fillArgb==null || fillStyle instanceof Image tile && tile.vector()!=null))
                 throw new IllegalArgumentException("Invalid path tile");
             segments = List.copyOf(segments);
@@ -185,31 +201,75 @@ public record PageModel(double width, double height, List<Mark> marks) {
         }
     }
 
-    /** Immutable straight-alpha sRGB pixels, row-major, with point-space placement. */
+    /** Straight-alpha display pixels and optional native 0xCCMMYYKK samples.
+     * Device-only IOCA retains just the ink array. Its opaque preview is computed on demand. */
     public record Image(double x, double y, double width, double height, int pixelWidth,
-                        int pixelHeight, int[] argb, VectorImage vector) implements Mark, Fill {
+                        int pixelHeight, Image.Samples samples, VectorImage vector, Page.CmykProfile sourceProfile)
+            implements Mark, Fill, Page.ProcessImage {
+        /** Immutable storage shared by every placement of a named resource. */
+        public static final class Samples {
+            private final int[] argb,cmyk;
+            private Samples(int[] argb,int[] cmyk) {
+                this.argb = argb == null ? null : argb.clone();
+                this.cmyk = cmyk == null ? null : cmyk.clone();
+            }
+        }
         public Image(double x,double y,double width,double height,int pixelWidth,int pixelHeight,int[] argb) {
             this(x,y,width,height,pixelWidth,pixelHeight,argb,null);
         }
+        public Image(double x,double y,double width,double height,int pixelWidth,int pixelHeight,
+                     int[] argb,VectorImage vector) {
+            this(x,y,width,height,pixelWidth,pixelHeight,argb,vector,null);
+        }
+        public Image(double x,double y,double width,double height,int pixelWidth,int pixelHeight,
+                     int[] argb,VectorImage vector,int[] cmyk) {
+            this(x,y,width,height,pixelWidth,pixelHeight,argb,vector,cmyk,null);
+        }
+        public Image(double x,double y,double width,double height,int pixelWidth,int pixelHeight,
+                     int[] argb,VectorImage vector,int[] cmyk,Page.CmykProfile sourceProfile) {
+            this(x,y,width,height,pixelWidth,pixelHeight,new Samples(argb,cmyk),vector,sourceProfile);
+        }
         public Image {
             finite(x,y,width,height);
+            int[] argb=samples.argb, cmyk=samples.cmyk;
+            long count=(long)pixelWidth*pixelHeight;
             if (width <= 0 || height <= 0 || pixelWidth <= 0 || pixelHeight <= 0
-                    || (long) pixelWidth * pixelHeight != argb.length) {
-                throw new IllegalArgumentException("Invalid raster geometry");
+                    || argb == null && cmyk == null || argb != null && count != argb.length
+                    || cmyk != null && (count != cmyk.length || vector != null)
+                    || sourceProfile != null && (cmyk == null || argb == null)) {
+                throw new IllegalArgumentException("Invalid raster geometry or channels");
             }
-            argb = argb.clone();
         }
-        @Override public int[] argb() { return argb.clone(); }
+        public boolean hasCmyk() { return samples.cmyk != null; }
+        public int[] cmyk() { return hasCmyk() ? samples.cmyk.clone() : null; }
+        @Override public int ink(int index) {
+            if (!hasCmyk()) throw new IllegalStateException("No native process samples");
+            return samples.cmyk[index];
+        }
+        @Override public int alpha(int index) { return samples.argb == null ? 255 : samples.argb[index] >>> 24; }
+        @Override public int[] argb() {
+            if (samples.argb != null) return samples.argb.clone();
+            var preview=new int[samples.cmyk.length];
+            copyPixelsTo(preview);
+            return preview;
+        }
         void copyPixelsTo(int[] target) {
-            System.arraycopy(argb,0,target,0,argb.length);
+            if (samples.argb != null) System.arraycopy(samples.argb,0,target,0,samples.argb.length);
+            else for (int i=0;i<samples.cmyk.length;i++) target[i]=pixel(i);
         }
         /** Place the same raster without making an intermediate defensive copy. */
         public Image placed(double left,double top,double w,double h) {
             if (left==x && top==y && width==w && height==h) return this;
-            return new Image(left,top,w,h,pixelWidth,pixelHeight,argb,vector);
+            return new Image(left,top,w,h,pixelWidth,pixelHeight,samples,vector,sourceProfile);
         }
-        /** Read one row-major pixel without exposing the backing array. */
-        public int pixel(int index) { return argb[index]; }
+        /** Read one row-major display pixel without exposing the backing array. */
+        @Override public int pixel(int index) {
+            if (samples.argb != null) return samples.argb[index];
+            int ink=samples.cmyk[index], white=255-(ink&255), rgb=0xff;
+            for (int shift=24;shift>=8;shift-=8)
+                rgb=(rgb<<8) | ((255-((ink>>>shift)&255))*white+127)/255;
+            return rgb;
+        }
     }
 
     private static void finite(double... values) {

@@ -25,7 +25,11 @@ public final class CmykPress extends PressPdf {
     private final byte[] cmyk = ((DataBufferByte) output.getDataBuffer()).getData();
 
     public CmykPress(byte[] data) {
-        super(checked(data), ICC_Profile.getInstance(ColorSpace.CS_sRGB).getData());
+        this(data,PressRgb.profile());
+    }
+
+    private CmykPress(byte[] data,byte[] srgb) {
+        super(checked(data), srgb);
         try {
             var profile = ICC_Profile.getInstance(data);
             if (profile.getProfileClass() != ICC_Profile.CLASS_OUTPUT
@@ -34,7 +38,7 @@ public final class CmykPress extends PressPdf {
                     || !(profile.getMajorVersion() == 2 || profile.getMajorVersion() == 4))
                 throw new IllegalArgumentException("Required ICC v2/v4 CMYK output device profile");
             transform = new ColorConvertOp(new ICC_Profile[] {
-                    ICC_Profile.getInstance(ColorSpace.CS_sRGB), profile}, null);
+                    ICC_Profile.getInstance(srgb), profile}, null);
             convert(0xff808080); // Exercise the return transform before writing a PDF header.
         } catch (java.awt.color.CMMException | java.awt.color.ProfileDataException e) {
             throw new IllegalArgumentException("Unusable CMYK output transform", e);

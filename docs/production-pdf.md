@@ -5,7 +5,8 @@
 The experimental PDF/X-4 writer targets a single, named CMYK printing
 condition. Ask the printer for its ICC output profile and required page boxes.
 Use trusted profiles and fonts with embedding rights. No print profile or
-font is bundled. Run an independent PDF/X preflight and compare a representative
+font is bundled. Start with the [independent file and plate checks](#check-the-finished-file).
+Run a production preflight and compare a representative
 proof against the original before sending a job to production. Passing the
 [PDF/A checks](pdf.md) establishes no PDF/X conformance.
 
@@ -28,8 +29,15 @@ inside the media and extends bleed three points outside trim. Supply
 `0 0` for explicitly untrimmed stock. Both values apply to every edge in
 points. The writer never invents bleed artwork. A negative margin, bleed
 outside the media or a trim size below one point fails. The destination
-must be new. An optional final argument specifies the **source** CMYK ICC
-file for supported AFP image tiles.
+must be new.
+
+**Choose the actual source printing condition.** Omitting the optional
+final argument asserts that device CMYK is already separated for the
+supplied press profile. If you have an explicit input ICC file, append
+its path to the command. The CLI requires byte-identical profiles before
+writing anything. A difference, even in metadata, stops the job. Review the
+condition with the printer. Re-separating for another press can change every
+plate and requires a separate color conversion workflow.
 
 For either AFP or JavaPostScript pages, use the same Document Core target.
 
@@ -45,28 +53,62 @@ Discard partial output after failure. The writer borrows the stream.
 One transform serves one thread. Use the actual printing condition as the
 identifier. The writer makes no registry claim.
 
-## Color and scope
+## Which separations survive
 
-- The target embeds the supplied CMYK printer profile (ICC v2 up to 2.4 or v4 up to 4.2) in a PDF 1.6
-  output intent. The JDK transforms sRGB vector marks, text, decoded JPEGs and
-  image pixels to process CMYK. CMYK image data is compressed in batches of
-  up to 16,384 pixels. A JPEG decoder additionally holds its decoded image.
-- Gradients use embedded ICC-based sRGB so that interpolation happens before
-  color conversion by the receiving RIP. Pages blend in CMYK. Alpha masks
-  keep their coverage. The usual PDF font and replay restrictions apply.
-- Document Core receives sRGB display marks. Original CMYK separations,
-  black-only text and a specific total ink limit are not guaranteed. Source
-  AFP conversions, including approximations, still apply. This route cannot
-  preserve spot inks, overprint instructions or screening. The output declares
-  untrapped content. Inspect plates and type on a proof.
-- The writer embeds one approved static TrueType fallback for unresolved
-  logical text, subject to font and glyph checks. Outlines and bitmap strikes
-  remain graphical marks. The caller must ensure the fallback matches the job.
-- The metadata, output intent and page boxes follow ISO 15930-7:2010,
-  clauses 6.4, 6.9–6.12. See the [PDF Association overview](https://pdfa.org/technical-side-and-requirements-of-pdfx/).
-  The tests exercise serialization, color conversion, channel order, metadata
-  and geometry with a synthetic ICC test transform. They do not certify every
-  combination of inputs or characterize a physical press.
+| Source | PDF/X-4 and PDF/VT-1 processing |
+| --- | --- |
+| IOCA four-band CMYK JPEG tiles | The reader saves the four 8-bit planes after JPEG decoding. The writer emits their original samples in C, M, Y, K order in a lossless Flate stream with DeviceCMYK. This includes split bands, empty planes and reordered directory entries. |
+| GOCA process colors and PTOCA extended text colors | Solid fills, strokes, markers, text, rules, glyph foregrounds and supported bilevel masks carry the source ink quartet. Alpha coverage remains separate. Two marks can look black on screen and use different plates. |
+| CMYK gradient stops | The writer interpolates all four components in DeviceCMYK. Mixed RGB and CMYK stops fail. |
+| sRGB marks, ordinary JPEGs and RGB gradients | The JDK converts RGB pixels and solid colors through the output profile. RGB gradients interpolate in a generated ICC v4.2 sRGB matrix space. Their conversion is left to the receiving raster image processor (RIP). |
+| Display and archival output | The browser, SVG, raster, ordinary PDF and PDF/A paths continue to use the display colors. |
+
+The guarantee begins at the **decoded** image samples or explicit process
+operands of supported marks. Original JPEG compression, colors lost before
+reading the AFP, embedded color management resources, spot inks, overprint,
+screening and a total ink limit are outside this guarantee. Pure K stays pure K
+when specified as CMYK. A black RGB value has no original K channel.
+Unsupported paint servers such as tiled path patterns fail export. The
+writer declares untrapped content. Inspect ink coverage and type on a proof.
+
+The press target requires a trusted four-channel printer profile (ICC v2 up
+to 2.4 or v4 up to 4.2). It checks the header, directory and required tags
+including the gamut and forward and reverse rendering-intent tables. These
+checks do not qualify a physical press. Profiles that work for preview can
+fail this test. The browser comparison fixtures `default_cmyk.icc` and
+`ps_cmyk.icc` lack required output tags and remain useful for preview only.
+For an explicit JVM source profile, `withCmykProfile` keeps the preview and
+source samples. A mismatched output profile fails when the image is replayed.
+Always discard partial streams. Unprofiled device tiles store four bytes per
+pixel and generate the preview lazily. An explicit ICC preview adds another
+four bytes per pixel. Repositioning shares the immutable sample storage.
+
+Unresolved logical text requires one approved static TrueType fallback with
+suitable glyphs and embedding rights. Outlines and bitmap strikes remain
+graphical marks. The caller must ensure the fallback matches the job.
+
+## Check the finished file
+
+Use both [pdf0](../tools/press-check/pdf0/README.md) and the separate
+[pypdf preflight](../tools/press-check/README.md). Both read the serialized
+file independently of the writer. Each reports a **subset** of ISO 15930-7:2010
+and ISO 16612-2:2010. The checks complement each other. For example, the
+pypdf test caught a missing page-to-recipient link that pdf0 v0.9.1 accepted.
+The optional Info dictionary also mirrors the XMP trapping state for readers
+that require that entry.
+
+```sh
+target/afp-pdf0 x4 press.pdf
+python3 tools/press-check/preflight.py press.pdf
+target/afp-pdf0 vt1 run.pdf
+python3 tools/press-check/preflight.py --require-vt run.pdf
+```
+
+See the [plate regression and measured results](../tools/press-check/plates.md)
+for independent rasterization and sample comparisons. Configure the RIP to
+honor the embedded output intent. Assigning a different default CMYK source
+can cause an unwanted second separation. Obtain the print provider's preflight
+and proof before using the output for production.
 
 ## Export PDF/VT-1
 

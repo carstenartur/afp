@@ -131,5 +131,5 @@ does not generate PCL XL, native text, color raster or finishing commands.
 
 - [PWG Raster and IPP](production-ipp.md) for a configured network printer.
 - [PDF/X-4 and PDF/VT-1](production-pdf.md) for experimental print exchange
-  with a supplied CMYK output profile. A separate press preflight is required
-  before production use.
+  with a supplied CMYK output profile. [Verify the original separations](../tools/press-check/plates.md)
+  and run a production preflight before printing.

@@ -3,6 +3,12 @@ package io.github.carstenartur.afp;
 import static org.junit.jupiter.api.Assertions.*;
 import io.github.carstenartur.afp.model.DocumentBudget;
 import io.github.carstenartur.afp.render.PageModel;
+import io.github.carstenartur.afp.render.DocumentPage;
+import io.github.carstenartur.afp.render.PressPdfTest;
+import io.github.carstenartur.document.DocumentJob;
+import io.github.carstenartur.document.desktop.CmykPress;
+import io.github.carstenartur.document.pdf.PdfRecord;
+import io.github.carstenartur.document.pdf.PressPdf;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -29,7 +35,7 @@ class CmykTileTest {
     private static ImageObjectReader header(boolean preview,int pixels,int bytes,String width) throws IOException {
         var budget=new DocumentBudget(pixels,bytes);
         var reader=preview ? PreviewIndex.image(budget,null)
-                : new ImageObjectReader(budget,new IocaImageReader(1000,true));
+                : new ImageObjectReader(budget,new IocaImageReader(4096,true));
         reader.field(field(0xd3a8c7,""));
         reader.field(field(0xd3a66b,"034301084b00000bb80bb8094c020000"+width+"000008"));
         reader.field(field(0xd3ac6b,"011700000000000000002d000000000000000000002d0001"));
@@ -72,6 +78,38 @@ class CmykTileTest {
             assertEquals(8,image.pixelWidth());
             assertEquals(1.92,image.width(),1e-8);
             for (int pixel:image.argb()) assertEquals(0xff007f7f,pixel);
+            for (int ink:image.cmyk()) assertEquals(0xff000080,ink);
+        }
+    }
+
+    @Test void preservesDistinctBlackSeparationsThroughDocumentJob() throws IOException {
+        var reader=start(false,64,4096,"08");
+        band(reader,1,jpeg(255));
+        band(reader,2,jpeg(64));
+        band(reader,3,jpeg(128));
+        band(reader,4,jpeg(255));
+        reader.field(field(0xd3eefb,"8d0093007100"));
+        var image=reader.finish().placed(9,9,36,36);
+        assertEquals(0xff000000,image.pixel(0));
+        var page=new DocumentPage(new PageModel(72,72,java.util.List.of(image)));
+        var press=new CmykPress(
+                PressPdfTest.testProfile());
+        var settings=new PressPdf.Settings("Run","Test condition",9,3);
+        for (boolean vt : new boolean[]{true,false}) {
+            var out=new ByteArrayOutputStream();
+            var pdf=vt ? press.vt1(out,null,settings,1<<20,java.util.List.of(
+                    new PdfRecord(1,1,1,java.util.Map.of())))
+                    : press.x4(out,null,settings,1<<20);
+            var usage=DocumentJob.run(
+                    sink->sink.accept(page),pdf,DocumentJob.Limits.DEFAULT);
+            assertEquals(64,usage.imagePixels());
+            String content=out.toString(java.nio.charset.StandardCharsets.ISO_8859_1);
+            int start=content.indexOf("stream\n",content.indexOf("/ColorSpace /DeviceCMYK"))+7;
+            try (var data=new java.io.DataInputStream(new java.util.zip.InflaterInputStream(
+                    new java.io.ByteArrayInputStream(out.toByteArray(),start,out.size()-start)))) {
+                for (int i=0;i<64;i++) assertEquals(0xff4080ff,data.readInt());
+                assertEquals(-1,data.read());
+            }
         }
     }
 
@@ -130,7 +168,10 @@ class CmykTileTest {
             send(reader,hex("93007100"));
             var image=reader.finish();
             assertEquals(8,image.pixelWidth());
-            for (int i=0;i<64;i++) assertEquals(i%8<4?0xffffffff:0xff000000,image.pixel(i));
+            for (int i=0;i<64;i++) {
+                assertEquals(i%8<4?0xffffffff:0xff000000,image.pixel(i));
+                assertEquals(i%8<4?0:255,image.ink(i));
+            }
         }
     }
 

@@ -43,7 +43,7 @@ final class HarfBuzzPaint implements AutoCloseable {
     }
     private static final Api API=Native.load("harfbuzz",Api.class);
     private sealed interface Layer permits Outline,Bitmap {}
-    private record Outline(Path2D.Double path,int color) implements Layer {}
+    private record Outline(Path2D.Double path,Integer color) implements Layer {}
     private record Bitmap(PageModel.Image image) implements Layer {}
     private final DocumentBudget budget;
     private final ArrayList<Layer> layers=new ArrayList<>();
@@ -95,7 +95,7 @@ final class HarfBuzzPaint implements AutoCloseable {
         }
     }
 
-    private void save(int color) {
+    private void save(Integer color) {
         if (path.getCurrentPoint()!=null) {
             layers.add(new Outline(path,color));
             path=new Path2D.Double();
@@ -122,7 +122,7 @@ final class HarfBuzzPaint implements AutoCloseable {
         if (metrics.colorLayers()) {
             var image=ColorGlyph.render(font,glyph,x,y,palette,this,budget,metrics.strikes());
             if (image!=null) {
-                save(0xff000000);
+                save(null);
                 layers.add(new Bitmap(image));
                 return;
             }
@@ -136,7 +136,7 @@ final class HarfBuzzPaint implements AutoCloseable {
             return;
         }
         if (n<0 || n>4096 || (layerBudget-=n)<0) throw new IOException("COLR layer limit exceeded");
-        save(0xff000000);
+        save(null);
         try (var count=new Memory(4);var entries=new Memory(8L*n);var color=new Memory(4)) {
             count.setInt(0,n);
             API.hb_ot_color_glyph_get_layers(face,glyph,0,count,entries);
@@ -144,7 +144,7 @@ final class HarfBuzzPaint implements AutoCloseable {
             for (int i=0;i<n;i++) {
                 int id=entries.getInt(8L*i),index=entries.getInt(8L*i+4);
                 if (id<0 || id>=glyphCount) throw new IOException("Invalid layer glyph");
-                int argb=0xff000000;
+                Integer argb=null;
                 if (index!=0xffff) {
                     count.setInt(0,1);
                     API.hb_ot_color_palette_get_colors(face,palette,index,count,color);
@@ -159,22 +159,29 @@ final class HarfBuzzPaint implements AutoCloseable {
     }
 
     FocaFace.Glyph finish(double advance,int angle,DocumentBudget budget) throws IOException {
-        save(0xff000000);
+        save(null);
         var tx=new AffineTransform();
         if (angle==90 || angle==180) tx.translate(advance,0);
         tx.quadrantRotate(angle/90);
         var marks=new ArrayList<PageModel.Mark>();
+        var intrinsic=new java.util.HashSet<Integer>();
         for (var item:layers) {
             if (item instanceof Bitmap bitmap) {
+                intrinsic.add(marks.size());
                 marks.add(ColorGlyph.rotate(bitmap.image(),tx,angle));
                 continue;
             }
             var layer=(Outline)item;
             var outline=GlyphOutline.path(layer.path().getPathIterator(tx),budget);
-            if (outline!=null) marks.add(new PageModel.Path(outline.segments(),layer.color(),null,1));
+            if (outline!=null) {
+                // A palette entry can be black. Only the foreground sentinel inherits text ink.
+                if (layer.color()!=null) intrinsic.add(marks.size());
+                int argb=layer.color()==null ? 0xff000000 : layer.color();
+                marks.add(new PageModel.Path(outline.segments(),argb,null,1));
+            }
         }
         layers.clear();
-        return new FocaFace.Glyph(marks.isEmpty()?null:marks.removeFirst(),advance,marks);
+        return new FocaFace.Glyph(marks.isEmpty()?null:marks.removeFirst(),advance,marks,intrinsic);
     }
 
     @Override public void close() {

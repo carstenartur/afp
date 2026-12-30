@@ -127,6 +127,9 @@ final class SvgCanvas implements Page.Canvas, Page.Pen {
         }
         add("/>");
     }
+    public void symbol(Object key,int cost,Shape s,boolean evenOdd,int fill,Integer cmyk) {
+        symbol(key,cost,s,evenOdd,fill);
+    }
     public void symbol(Object key,int cost,Shape s,boolean evenOdd,int fill) {
         Integer ref=symbols.get(key);
         if(ref==null) {

@@ -496,6 +496,11 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
         if(!scan.fill(this,false,0))throw new UnsupportedOperationException("Stroke geometry limit");
     }
 
+    @Override public void processPixels(Page.ProcessImage image) throws IOException {
+        // Resolve just the visible display samples for this band.
+        samples(image.pixelWidth(),image.pixelHeight(),image::pixel,false);
+    }
+
     @Override public void pixels(int w,int h,int[] argb) throws IOException {
         if((long)w*h!=argb.length)throw new IOException("Invalid pixel count");
         sampleImage(w,h,argb,null,false);

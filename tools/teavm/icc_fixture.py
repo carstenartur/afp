@@ -30,7 +30,7 @@ def fixture(field):
     root = Path('target/consumer')
     (root/'synthetic.icc').write_bytes(profile())
     src = Path('src/main/java/io/github/carstenartur/afp')
-    subprocess.run(['javac', '-d', 'target/icc-reference', src/'CmykTransform.java',
+    subprocess.run(['javac', '-sourcepath', 'document-core/src/main/java', '-d', 'target/icc-reference', src/'CmykTransform.java',
                     src/'IccCmykTransform.java', 'tools/teavm/IccGrid.java'], check=True)
     subprocess.run(['java', '-cp', 'target/icc-reference', 'io.github.carstenartur.afp.IccGrid',
                     root/'synthetic.icc', root], check=True)
