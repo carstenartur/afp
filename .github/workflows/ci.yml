@@ -23,13 +23,15 @@ jobs:
       - name: Install system font fixtures
         run: |
           sudo apt-get update
-          sudo apt-get install -y fonts-urw-base35 fonts-noto-cjk fonts-dejavu-core libharfbuzz0b python3-fonttools python3-pil libcairo2 librsvg2-2 fonts-noto-color-emoji
+          sudo apt-get install -y fonts-urw-base35 fonts-noto-cjk fonts-dejavu-core libharfbuzz0b python3-fonttools python3-pil libcairo2 librsvg2-2 fonts-noto-color-emoji poppler-utils
           test -s /usr/share/fonts/X11/Type1/NimbusSans-Regular.pfb
           test -s /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
           test -s /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
           test -s /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf
       - run: /usr/bin/python3 tools/make-test-font.py
-      - run: mvn --batch-mode -Dafp.test.harfBuzz=true verify org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+      - run: mvn --batch-mode -f ppml/reactor.xml -pl :ppml -am -Dafp.test.harfBuzz=true verify org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+      - name: Check PPML layout and resource reuse independently
+        run: /usr/bin/python3 ppml/check_interop.py
       - name: Check AFP import when the optional Docling adapter changes
         if: github.event_name == 'pull_request'
         run: |

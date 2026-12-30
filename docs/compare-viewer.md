@@ -17,6 +17,10 @@ current page, the first preview remains visible. Inserted pages can shift all
 subsequent comparisons. To inspect extra pages at the end of the second job,
 open it first.
 
+For insertions, reordering or a migration to another format, first
+[align the pages on the JVM](ppml.md#align-pages-across-formats).
+The CSV maps page numbers across AFP, PPML and PDF jobs.
+
 - Pink marks changed pixels. Raise **RGB tolerance** to ignore channel
   differences up to the selected value, from 0 to 255. A pixel counts once
   if any channel exceeds that value.

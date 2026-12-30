@@ -51,6 +51,8 @@ Das Programm gibt den Pfad eines neuen Verzeichnisses und `Pages rendered = 1` a
 
 Für einen eigenständigen Druckauftrag hängst du den Dateipfad an den Java-Befehl an. Bei fehlenden Schriften oder unbekannten Objekten kann der Leser abbrechen, nachdem er bereits einzelne Seiten ausgegeben hat. Die [Fehlerdiagnose](docs/user-guide.md#troubleshooting) hilft bei der Eingrenzung.
 
+**PPML im Entwicklungsstand** · [Druckaufträge prüfen, konvertieren und vergleichen](docs/ppml.md). Das optionale Java-Modul nutzt denselben Dokumentenkern wie AFP und JavaPostScript.
+
 ## Welche Version brauche ich?
 
 Der Schnellstart baut den ausgecheckten Quellstand. Galerie und Online-Dokumentation

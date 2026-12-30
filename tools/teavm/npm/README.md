@@ -298,3 +298,43 @@ See [worker and deployment troubleshooting](https://github.com/carstenartur/afp/
 for MIME types, CSP, missing assets and version mismatches.
 
 Portions of this software are copyright © 2025 The FreeType Project (www.freetype.org). All rights reserved.
+
+## PPML image preview in a development checkout
+
+**Unreleased.** Build the [local npm archive](https://github.com/carstenartur/afp/blob/main/docs/npm.md#build-the-npm-archive)
+from a checkout containing `ppml.mjs`. The published `0.1.0-alpha.3` package
+has no PPML API. Serve the complete module from localhost or HTTPS.
+
+```js
+import {openPpml} from '@carstenhammer/afp'
+
+export async function showPpml(file, host, resources = new Map()) {
+  const job = await openPpml(file, {resources})
+  try {
+    const {first} = job.documents[0]
+    host.replaceChildren(await job.page(first))
+    return () => { host.replaceChildren(); job.close() }
+  } catch (error) {
+    job.close()
+    throw error
+  }
+}
+```
+
+Pass a local XML or ZIP `Blob`. For separate resources, map each exact
+relative path to a local `Blob`. To cancel, supply an `AbortSignal` as
+`signal`. The browser reads the XML on the main thread. It never follows
+a resource URL. The [PPML guide](https://carstenartur.github.io/afp/docs/ppml.html)
+explains the supported subset.
+
+- `documents` gives one-based inclusive page ranges and optional labels.
+  `pageInfo(n)` lists the document, page label, dimensions in points,
+  expanded source count and media types, even for unsupported formats.
+- `page(n)` returns a new SVG for JPEG and PNG resources. Other media fail
+  that page explicitly. Keep the handle open while using the SVG and
+  call `close()` to release its local image URLs.
+- ZIPs require one top-level `.ppml` manifest. Deflated entries need
+  `DecompressionStream('deflate-raw')`. Limits include 8 MiB XML, 32 MiB
+  per resource, 64 MiB total, 2,048 package entries, 8,192 sources per
+  page and 16 million decoded pixels across up to 1,024 images per page.
+  Optional external data checksums must use SHA-256.

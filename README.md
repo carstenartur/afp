@@ -51,6 +51,8 @@ The program prints a new directory and `Pages rendered = 1`. Open **`page-1.svg`
 
 For a self-contained print stream, append its path to the Java command. The reader reports missing fonts and unsupported objects. A later page can fail after earlier SVGs have been written. [Troubleshooting](docs/user-guide.md#troubleshooting) covers common causes.
 
+**PPML in the development build** · [Inspect a print job, convert it or compare output](docs/ppml.md). The optional JVM module shares Document Core with AFP and JavaPostScript.
+
 ## Select a version
 
 The quick start builds the current checkout. The gallery and hosted guides

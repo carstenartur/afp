@@ -8,7 +8,7 @@ import tarfile
 root = Path('target/viewer')
 metadata, = json.loads(subprocess.check_output(
     ['npm', 'pack', '--json', '--ignore-scripts', '--pack-destination', '..'], cwd=root))
-expected = {'package.json', 'index.d.ts', 'index.mjs', 'worker.mjs', 'icc.mjs', 'fonts.mjs', 'colr.mjs', 'vector.mjs', 'portable.mjs', 'icc.wasm','licenses/LittleCMS.txt','fonts.wasm', 'licenses/FreeType.txt', 'preview.mjs','preview-runtime.mjs','preview.wasm', 'direction.mjs', 'cp500.mjs',
+expected = {'package.json', 'index.d.ts', 'index.mjs', 'ppml.mjs', 'worker.mjs', 'icc.mjs', 'fonts.mjs', 'colr.mjs', 'vector.mjs', 'portable.mjs', 'icc.wasm','licenses/LittleCMS.txt','fonts.wasm', 'licenses/FreeType.txt', 'preview.mjs','preview-runtime.mjs','preview.wasm', 'direction.mjs', 'cp500.mjs',
             'LICENSE', 'NOTICE', 'README.md', 'licenses/Unicode.txt', 'licenses/ANTLR.txt', 'licenses/Apache-2.0.txt'}
 with tarfile.open(Path('target') / metadata['filename']) as archive:
     assert {member.name for member in archive} == {'package/' + path for path in expected}

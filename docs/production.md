@@ -40,6 +40,10 @@ same shell for the [private metadata example](#separate-recipients).
 
 ## Compare a migration
 
+For reordered pages or a conversion between AFP, PPML and PDF, use the
+[cross-format page comparison](ppml.md#align-pages-across-formats).
+For two AFP jobs in the same page order, run the following check.
+
 ```sh
 java -cp "$cp" AfpProduction compare approved.afp candidate.afp 2
 ```

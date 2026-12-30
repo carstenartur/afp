@@ -44,6 +44,11 @@ separate from that API.
 | [BCOCA barcodes](production-sheets.md#barcode-profile) | Data Matrix, Code 128, QR and PDF417 subsets. | Shared page interpreter. Verify quiet zones and read back the printed symbol on the intended stock. |
 | Migration checks | [Compare whole jobs](production.md#compare-a-migration), including a physical stream digest. | [Compare corresponding pages](compare-viewer.md) and scan selected fields. An inserted page shifts subsequent pairs. |
 
+## PPML in the development build
+
+The optional [PPML module and viewer](ppml.md) postdate 0.1.0-alpha.3.
+Use the current checkout for the JVM reader, browser preview and conversion tools.
+
 ## Output targets
 
 | Target | Where | Before delivery |
