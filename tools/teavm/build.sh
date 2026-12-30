@@ -9,8 +9,10 @@ out=target/viewer
 mkdir -p "$classes" "$out"
 # Compile only reachable Java sources. Neither java.desktop nor native font bindings are available.
 javac --release 21 --limit-modules java.base -proc:none -d "$classes" -cp "$cp" \
-    -sourcepath src/main/java:document-core/src/main/java:target/generated-sources/antlr4 tools/teavm/Preview.java tools/teavm/Png.java tools/teavm/Reference.java \
+    -sourcepath src/main/java:document-core/src/main/java:target/generated-sources/antlr4 tools/teavm/Preview.java tools/teavm/Png.java tools/teavm/Reference.java tools/teavm/BarcodeCharsets.java \
     $(find target/generated-sources/antlr4 -name '*.java')
+mkdir -p "$classes/META-INF/services"
+printf '%s\n' BarcodeCharsets > "$classes/META-INF/services/org.teavm.vm.spi.TeaVMPlugin"
 java -cp "$classes:$cp" org.teavm.cli.TeaVMRunner --js-module-type es2015 -m -d "$out" -f preview.mjs Preview
 java -cp "$classes:$cp" org.teavm.cli.TeaVMRunner -t wasm-gc -m -d "$out" -f preview.wasm Preview
 python3 tools/teavm/runtime.py

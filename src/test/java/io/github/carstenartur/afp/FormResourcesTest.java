@@ -81,7 +81,7 @@ class FormResourcesTest {
         var origin=assertInstanceOf(PageModel.Move.class,path.segments().getFirst());
         assertEquals(6.24,origin.x(),1e-8);
         assertEquals(12.24,origin.y(),1e-8);
-        for (String invalid:List.of("41","31".repeat(37)))
+        for (String invalid:List.of("ff","31".repeat(37)))
             assertThrows(IOException.class,()->new AfpPageReader().read(new ByteArrayInputStream(document(invalid)),pages::add));
         assertEquals(2,pages.size());
     }

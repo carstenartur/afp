@@ -376,7 +376,7 @@ with the producer's output and check the following boundaries.
 
 | Input | Supported behavior | Boundary |
 | --- | --- | --- |
-| MO:DCA | Framing, structural events, page groups, print-file resources and selected legacy form maps | Logical pages only. No duplex scheduling or printer finishing. |
+| MO:DCA | Framing, structural events, page groups, print-file resources and selected legacy form maps | [One-up sheet plans](production-sheets.md) are optional. No printer finishing. |
 | PTOCA | Positioning, rules, orthogonal axes and selected TRN, UCT and GLC controls | No arbitrary printer control emulation |
 | FOCA | Single-byte code pages, raster strikes and selected Type 1 outlines | No general double-byte FOCA support |
 | TrueType and OpenType | Embedded or supplied fonts, collections, links, vertical metrics and optional native shaping | [Features depend on the font](foca-resource-architecture.md) |
@@ -384,7 +384,7 @@ with the producer's output and check the following boundaries.
 | Overlays | External or inline definitions, distinct wrapper and object names, orthogonal rotation | Mappings are page-local |
 | Page segments | Inline and external BPS/EPS, optional MPS, signed IPS offsets on pages and overlays | Zero object offsets, no IPS triplets or IOB page segments |
 | GOCA | Lines, curves, boxes, markers, text, images, patterned areas and gradients | [Graphics coverage](#graphics-coverage) depends on the mapping and device |
-| BCOCA | [Numeric Data Matrix ECC 200](architecture.md#form-resources-and-barcodes) | One unrotated square data region and explicit dimensions |
+| BCOCA | [Data Matrix, QR, PDF417 and Code 128](production-sheets.md#barcode-profile) | Selected encodings, orthogonal rotation, no automatic quiet zone |
 | Output | SVG, Java2D, page inspection and experimental [PDF and PDF/A-2b](pdf.md) | Outlined and rasterized glyphs cannot be selected as text. |
 
 ### Graphics coverage
