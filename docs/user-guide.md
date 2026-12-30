@@ -385,6 +385,7 @@ with the producer's output and check the following boundaries.
 | Page segments | Inline and external BPS/EPS, optional MPS, signed IPS offsets on pages and overlays | Zero object offsets, no IPS triplets or IOB page segments |
 | GOCA | Lines, curves, boxes, markers, text, images, patterned areas and gradients | [Graphics coverage](#graphics-coverage) depends on the mapping and device |
 | BCOCA | [Data Matrix, QR, PDF417 and Code 128](production-sheets.md#barcode-profile) | Selected encodings, orthogonal rotation, no automatic quiet zone |
+| Print exchange | [PCL 5e](production.md), [PWG Raster and IPP](production-ipp.md), experimental [PDF/X-4 and PDF/VT-1](production-pdf.md) | JVM only. Confirm the device, profile and document boundaries. |
 | Output | SVG, Java2D, page inspection and experimental [PDF and PDF/A-2b](pdf.md) | Outlined and rasterized glyphs cannot be selected as text. |
 
 ### Graphics coverage

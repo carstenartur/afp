@@ -45,6 +45,8 @@ See [portable document jobs](../docs/document-jobs.md) for the synchronous drive
 | font | Unicode cmap formats 0, 4, 6, 10, 12 and 13, Type 1 charstring tokens, fixed-instance variation metrics and bounded TrueType fitting | FOCA mappings, PostScript font dictionaries, shaping, font embedding permissions |
 | raster | MSB-first T.4/T.6, sequential/progressive JPEG, 4×4 polygon scan conversion and page rasterization | Choose codecs and enforce document budgets. The portable JPEG decoder caps input and output samples at one million each |
 | desktop | ImageIO JPEG, CCITT strip reader, sRGB checks and AWT adapters | Supply trusted color profiles, RGB or straight ARGB surfaces and fallbacks |
+| desktop | [Page comparison and raster callbacks](../docs/production.md), [CMYK production profiles](../docs/production-pdf.md) | Supply trusted local fonts and ICC data, verify press conditions |
+| print | [SheetPlan](../docs/production-sheets.md), [PCL 5e](../docs/production.md), [PWG Raster and explicit IPP](../docs/production-ipp.md) | Decide sheet boundaries, map trays and authorize any queue submission |
 | pdf | PdfDocument for neutral pages, PdfObjects for both native and portable output, shared XMP, output intent, file ID, page tree and xref | Supply fresh identifiers, validate color policy and discard partial output on exceptions |
 
 Use one mutable writer and scan converter per stream or destination. Polygon

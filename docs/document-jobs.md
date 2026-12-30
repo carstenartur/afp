@@ -11,6 +11,7 @@ and JavaPostScript requires [matching core sources](../document-core/README.md#b
 | Write PDF, PDF/A-2b or high-resolution raster output | [Connect inputs and outputs](#connecting-inputs-and-outputs) |
 | Write an SVG for each page | [Portable SVG](#portable-svg-pages) |
 | Handle partial output and enforce limits | [Lifecycle](#lifecycle-and-failure) · [Memory accounting](#memory-accounting) |
+| Prepare shared output targets | [PCL 5e](production.md#check-sheets-and-produce-pcl), [PWG Raster and IPP](production-ipp.md), [PDF/X-4 and PDF/VT-1](production-pdf.md) |
 | Read PDF or a limited PCL text profile and emit XSL-FO | [Additional channels](#additional-channels) |
 
 The optional thin build uses the local reactor version
