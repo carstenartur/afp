@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import sys
+from check_ppml import check_ppml, sample as ppml_sample
 from check_contents import check_contents, check_safari_contents
 from external_icc import RENDER, check_external, selenium_render
 
@@ -85,6 +86,7 @@ def check_demo(tab, url, engine):
 
 
 root = Path('target/consumer')
+(root/'sample.zip').write_bytes(ppml_sample()[2])
 shutil.copyfile('tools/teavm/compat.mjs',root/'compat.mjs')
 (root/'compat.html').write_text((root/'index.html').read_text().replace('viewer.mjs','compat.mjs'))
 engine = sys.argv[1]
@@ -130,5 +132,6 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
                     Path('target/print-'+kind+'.svg').write_text(svg)
             check_demo(tab,url.replace('compat.html','demo.html'),engine)
             check_contents(tab,url.replace('compat.html','index.html'))
+            check_ppml(tab,url.replace('compat.html','index.html'))
             browser.close()
     server.shutdown()

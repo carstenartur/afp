@@ -35,6 +35,11 @@
   input[type=number] { width:5rem; font:inherit }
   main { width:min(94%, 56rem); margin:1.2rem auto }
   svg { height:auto; display:block; background:white; width:100%; margin-bottom:1.2rem; box-shadow:0 2px 6px #18344833 }
+  #ppml { min-width:0; overflow-wrap:anywhere }
+  #ppml select { max-width:100%; font:inherit; padding:.3rem; color:inherit }
+  #ppml label { display:block; min-width:0 }
+  #ppml p { margin:.5rem 0 }
+  @media print { #ppml { display:none } }
   #validation, #inspect, #export { padding:.6rem 0 0 }
   #validation summary, #inspect summary { color:#08564e; font-weight:650; cursor:pointer }
   .field-tools { display:flex; flex-wrap:wrap; gap:.65rem; align-items:center }
@@ -185,6 +190,16 @@
   <details>
     <summary>GOCA line width</summary>
     <label>Normal width in points (blank for one graphics unit, 0.4 for Apache FOP) <input id="gocaWidth" inputmode="decimal"></label> <a class="help" href="https://carstenartur.github.io/afp/docs/browser-rendering.html#goca-line-width" target="_blank" rel="noopener noreferrer">Choose a width ↗</a>
+  </details>
+  <details id="ppml">
+    <summary>Open PPML</summary>
+    <p>Choose a PPML 3.0 ZIP, or select a manifest and its local images together.
+      The browser previews JPEG and PNG pages. <a class="help" href="https://carstenartur.github.io/afp/docs/ppml.html" target="_blank" rel="noopener noreferrer">PPML guide ↗</a></p>
+    <label>PPML files <input type="file" id="ppml-file" multiple></label>
+    <div id="ppml-index" hidden>
+      <label>Jump to document <select id="ppml-document"></select></label>
+      <p id="ppml-page"></p>
+    </div>
   </details>
   </div>
   <div class="bar actions">

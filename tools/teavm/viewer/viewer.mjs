@@ -3,8 +3,12 @@ import {inspect, inspectPage, attachPreview} from './inspector.mjs'
 import {comparison} from './compare.mjs'
 import {textSearch} from './text-search.mjs'
 import {validationSource} from './validator.mjs'
-import {openAfp} from './index.mjs'
+import {openAfp, openPpml} from './index.mjs'
 
+const ppmlFile = document.querySelector('#ppml-file')
+const ppmlIndex = document.querySelector('#ppml-index')
+const ppmlDocument = document.querySelector('#ppml-document')
+const ppmlPage = document.querySelector('#ppml-page')
 const input = document.querySelector('#document')
 const status = document.querySelector('output')
 const pages = document.querySelector('main')
@@ -84,6 +88,9 @@ download.onclick = async () => {
 }
 
 function stop(message, keepFile = false) {
+  ppmlIndex.hidden = true
+  ppmlDocument.replaceChildren()
+  ppmlPage.textContent = ''
   compare.source(null)
   search.source(null)
   attachPreview(null,null)
@@ -118,10 +125,17 @@ async function show(n) {
   pages.replaceChildren()
   const ticket = ++turn
   current = n
-  outline.select(n)
-  inspectPage(n)
-  search.select(n)
-  compare.select(n)
+  if (doc.pageInfo) {
+    const info = doc.pageInfo(n)
+    ppmlDocument.selectedIndex = info.document-1
+    ppmlPage.textContent = [info.label || 'Page '+n,info.width+' × '+info.height+' pt',
+      info.sources+' source'+(info.sources===1?'':'s'),...info.formats].join(' · ')
+  } else {
+    outline.select(n)
+    inspectPage(n)
+    search.select(n)
+    compare.select(n)
+  }
   number.value = n
   status.textContent = 'Rendering…'
   try {
@@ -129,7 +143,7 @@ async function show(n) {
     if (handle !== doc || turn !== ticket) return
     page.setAttribute('aria-label', 'Page ' + n)
     pages.append(page)
-    compare.select(n, page)
+    if (!doc.pageInfo) compare.select(n, page)
     status.textContent = 'Page ' + n + ' of ' + doc.pageCount
   } catch (error) {
     if (handle === doc && turn === ticket) status.textContent = error.message
@@ -156,6 +170,39 @@ input.onchange = () => {
   openFile(file)
 }
 
+ppmlDocument.onchange = () => show(Number(ppmlDocument.value))
+ppmlFile.onchange = async () => {
+  const files = Array.from(ppmlFile.files)
+  if (!files.length) return
+  ppmlFile.value = ''
+  stop('Reading PPML…')
+  const active = controller = new AbortController()
+  cancel.disabled = false
+  try {
+    const manifest = files.filter(f=>/\.(?:ppml|xml|zip)$/i.test(f.name))
+    if (manifest.length !== 1) throw Error('Choose exactly one .ppml, .xml or .zip file.')
+    const resources = new Map()
+    for (const file of files) if (file !== manifest[0]) {
+      if (resources.has(file.name)) throw Error('Duplicate resource name.')
+      resources.set(file.name,file)
+    }
+    const doc = await openPpml(manifest[0],{resources,signal:active.signal})
+    if (controller !== active) return
+    handle = doc
+    const list = document.createDocumentFragment()
+    for (const item of doc.documents) {
+      const title = 'Document '+item.number+(item.label ? ' · '+item.label : '')
+      list.append(new Option(title+' · pages '+item.first+'–'+item.last,item.first))
+    }
+    ppmlDocument.replaceChildren(list)
+    ppmlIndex.hidden = nav.hidden = false
+    number.max = doc.pageCount
+    await show(1)
+  } catch (error) {
+    if (controller === active) stop(error.message)
+  }
+}
+
 function takeOptions() {
   const picker = document.querySelector('#resources')
   const resources = Array.from(picker.files)
@@ -171,6 +218,7 @@ function takeOptions() {
 }
 
 async function openFile(file, example = false) {
+  document.querySelector('#ppml').open = false
   stop('Indexing document…')
   inspect(file)
   outline.source(file)

@@ -1,4 +1,4 @@
-import {openAfp} from './index.mjs'
+import {openAfp, openPpml} from './index.mjs'
 
 let stage
 function progress(name) {
@@ -104,6 +104,13 @@ async function verify() {
       }
     } finally { handle.close() }
   }
+  progress('PPML package and document navigation')
+  const ppml = await openPpml(await (await fetch('sample.zip')).blob())
+  try {
+    if (ppml.documents.length !== 2 || ppml.pageInfo(2).documentLabel !== 'B' ||
+        (await ppml.page(2)).querySelectorAll('image').length !== 1)
+      throw Error('Expected the reused image on the second document')
+  } finally { ppml.close() }
   await checkIcc(native)
   window.printResults = results
   document.title = 'passed'
