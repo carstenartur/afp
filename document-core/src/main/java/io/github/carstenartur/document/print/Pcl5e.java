@@ -40,7 +40,7 @@ public final class Pcl5e implements DocumentJob.Target {
     }
 
     public Pcl5e(OutputStream output, SheetPlan plan, int dpi, Map<Integer,Integer> trays) {
-        this.out = Objects.requireNonNull(output);
+        this.out = new java.io.DataOutputStream(Objects.requireNonNull(output));
         this.plan = Objects.requireNonNull(plan);
         if (dpi != 300 && dpi != 600) throw new IllegalArgumentException("Expected 300 or 600 dpi");
         this.dpi = dpi;

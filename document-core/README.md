@@ -54,6 +54,7 @@ already supplied by the standalone AFP JAR. PostScript execution is opt-in.
 | Package | Shared behavior | Consumer responsibility |
 |---|---|---|
 | document | Page replay, paths, strokes, clipping, images and text | Interpret coordinates and resolve resources |
+| analysis | [Page coverage, cost estimates and reports](../docs/document-jobs.md#analyze-a-print-job), [AFP and PostScript comparison](../docs/document-jobs.md#compare-afp-and-postscript) | Register the input providers, choose resolution and tariffs, review fallback fonts and ambiguous page matches |
 | structure and fo | Logical nodes, provenance and [XSL-FO text output](../docs/document-jobs.md#additional-channels) | Supply the reading order or explicitly allow source order |
 | svg | [Per-page SVG](../docs/document-jobs.md#portable-svg-pages) and a payload budget | Store the page and review font substitution |
 | font | Unicode cmap formats 0, 4, 6, 10, 12 and 13, Type 1 charstring tokens, fixed-instance variation metrics and bounded TrueType fitting | FOCA mappings, PostScript font dictionaries, shaping, font embedding permissions |

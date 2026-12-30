@@ -37,7 +37,7 @@ public final class PageComparison {
 
     public static Difference compare(Page left, Page right, Options options) throws IOException {
         boolean structure = !left.structure().equals(right.structure());
-        if (left.width() != right.width() || left.height() != right.height())
+        if (Double.compare(left.width(),right.width()) != 0 || Double.compare(left.height(),right.height()) != 0)
             return new Difference(true, structure, 0, 0, null);
         int width = PrintRaster.pixels(left.width(),options.dpi());
         int height = PrintRaster.pixels(left.height(),options.dpi());

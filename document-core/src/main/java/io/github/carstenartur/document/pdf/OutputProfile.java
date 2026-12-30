@@ -70,6 +70,6 @@ final class OutputProfile {
         if (type.equals("mft1")) return tag.length >= 48 + 256*(in+out) + cells;
         if (!type.equals("mft2") || tag.length < 52) return false;
         int n = b.getShort(p+48)&65535, m = b.getShort(p+50)&65535;
-        return n>=2 && n<=4096 && m>=2 && m<=4096 && tag.length>=52+2*(n*in+cells+m*out);
+        return n>=2 && n<=4096 && m>=2 && m<=4096 && tag.length>=52+2*((long)n*in+cells+(long)m*out);
     }
 }
