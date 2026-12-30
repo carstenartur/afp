@@ -44,6 +44,13 @@ with sync_playwright() as pw:
     assert help_page.evaluate('window.opener === null && !document.referrer')
     help_page.close()
     expect(page.locator('#contents-toggle')).to_be_visible()
+    page.goto(url + '?sample=muster')
+    expect(page.locator('output')).to_have_text('Seite 1 von 3')
+    page.locator('#recipient').select_option(index=1)
+    expect(page.locator('output')).to_have_text('Seite 3 von 3')
+    expect(page.locator('#paper image')).to_have_count(2)
+    page.locator('.paths a[href$="ppml.html"]').click()
+    expect(page.locator('article h1')).to_have_text('PPML print jobs')
     assert not errors, errors
     browser.close()
     print('Portal search, mobile layout and viewer help passed')

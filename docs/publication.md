@@ -16,7 +16,7 @@ release. Record the full commit when testing a later checkout.
 | --- | --- | --- |
 | [GitHub prerelease](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.3) | Tag, commit and release checksums | Java JAR, POM, viewer ZIP and npm archive. Maven runtime dependencies are separate. |
 | [npm](https://www.npmjs.com/package/@carstenhammer/afp) | Exact version and registry integrity | Check the [version table](npm.md#choose-a-version) and install the [browser package](../tools/teavm/npm/README.md) including its worker, WebAssembly modules and notices. |
-| [Hosted gallery](https://carstenartur.github.io/afp/) | [Pages deployment and live checks](https://github.com/carstenartur/afp/actions/workflows/browser.yml) | Static viewer, three generated examples and the [searchable guides](https://carstenartur.github.io/afp/docs/). This can be newer than the tagged release. |
+| [Hosted gallery](https://carstenartur.github.io/afp/) | [Pages deployment and live checks](https://github.com/carstenartur/afp/actions/workflows/browser.yml) | Static viewer, three AFP examples, a [PPML job](https://carstenartur.github.io/afp/?sample=muster) and [searchable guides](https://carstenartur.github.io/afp/docs/). PPML postdates alpha.3. |
 | [Source checkout](https://github.com/carstenartur/afp) | Full Git commit | Build with JDK 25. The version in the POM alone cannot identify changes after a tag. |
 | [Zenodo](https://doi.org/10.5281/zenodo.25653171) | Concept DOI for all versions | Use the version-specific record for a particular release. See [CITATION.cff](../CITATION.cff). |
 
@@ -62,17 +62,19 @@ python3 tools/check-release.py "$version" "$assets"
 
 The [offline checker](../tools/check-release.py) matches the version,
 metadata and licenses to this checkout and compares the npm files byte
-for byte with their counterparts in the demo. Only the demo includes the
-three generated documents. Local hashes identify this build. The release
+for byte with their counterparts in the demo. Only the demo includes
+sample documents. A build from this checkout adds a PPML ZIP and thumbnail
+to the three AFP examples. Local hashes identify this build. The release
 workflow uses its own tested artifacts and generates fresh checksums.
 
 ## Repository operations
 
 Report vulnerabilities through the [private channel](../SECURITY.md).
-The [metadata helper](../tools/configure-github.sh) changes the description,
-topics and automatic deletion of merged branches. It requires administrator
-access. Review its settings before using it. It is unnecessary for building,
-testing or installing the library.
+The [metadata helper](../tools/configure-github.sh) sets the GitHub
+description and gallery URL and adds search topics. It requires an
+authenticated maintainer with repository administration access. It leaves
+branch policy, visibility and releases untouched. Builds and installation
+do not use it.
 
 The repository became public on 26 December 2026. The [dated inspection](publication-review.md)
 records the scope and limits of the checks at that time.

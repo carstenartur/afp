@@ -1,5 +1,7 @@
 # AFP for Java
 
+**Open-source document processing and variable data printing for Java and the Web**
+
 [![Java CI](https://github.com/carstenartur/afp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/carstenartur/afp/actions/workflows/ci.yml)
 [![Browser preview](https://github.com/carstenartur/afp/actions/workflows/browser.yml/badge.svg?branch=main)](https://github.com/carstenartur/afp/actions/workflows/browser.yml)
 [![Apache FOP](https://github.com/carstenartur/afp/actions/workflows/fop-interoperability.yml/badge.svg?event=pull_request)](https://github.com/carstenartur/afp/actions/workflows/fop-interoperability.yml)
@@ -7,16 +9,18 @@
 [![MIT](https://img.shields.io/badge/license-MIT-147369.svg)](LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25653171.svg)](https://doi.org/10.5281/zenodo.25653171)
 
-Read **Advanced Function Presentation (AFP)** print streams in Java, inspect individual records, or render pages to SVG, Java2D and PDF. The Java reader delivers each page as it is ready. Use the viewer to search or compare local jobs without installing Java. For your own web app, [show one page with npm](docs/npm.md#show-one-page).
+Read and validate **Advanced Function Presentation (AFP)** print streams, compare jobs and export PDFs. The Java reader delivers each page as it becomes available. In the browser, search local files and trace a diagnostic to the original field without installing Java.
 
-**[Open the gallery](https://carstenartur.github.io/afp/)** · [Quick start](#render-your-first-page) · [Documentation](https://carstenartur.github.io/afp/docs/) · [Guides in this checkout](docs/README.md) · [npm](docs/npm.md) · [Versions](#select-a-version) · [Deutsch](README.de.md)
+For **variable data printing**, the current checkout also [reads and writes PPML jobs](docs/ppml.md). The [live PPML example](https://carstenartur.github.io/afp/?sample=muster) shows how two recipients share the same artwork. The published `0.1.0-alpha.3` packages on GitHub and npm predate PPML support.
 
-| Train ticket · 2 pages | Museum programme · 1 page | Weather log · 1,000 pages |
-| :--- | :--- | :--- |
-| [![Rolling green hills](https://carstenartur.github.io/afp/samples/reise.png)](https://carstenartur.github.io/afp/samples/reise.afp) | [![City skyline at dusk](https://carstenartur.github.io/afp/samples/stadt.png)](https://carstenartur.github.io/afp/samples/stadt.afp) | [![Sunset over the sea](https://carstenartur.github.io/afp/samples/meer.png)](https://carstenartur.github.io/afp/samples/meer.afp) |
-| Compare both journeys | Inspect image and text placement | Jump directly to page 1,000 |
+**[Open the gallery](https://carstenartur.github.io/afp/)** · [Formats](docs/compatibility.md#formats-at-a-glance) · [Quick start](#render-your-first-page) · [Documentation](https://carstenartur.github.io/afp/docs/) · [Guides in this checkout](docs/README.md) · [npm](docs/npm.md) · [Versions](#select-a-version) · [Deutsch](README.de.md)
 
-Open the [gallery](https://carstenartur.github.io/afp/) to try the three generated jobs, or select a thumbnail to download the corresponding AFP file. The [viewer with resource settings](https://carstenartur.github.io/afp/viewer.html) accepts your own document, external resources and a CMYK profile. Files are processed in the browser.
+| [Train ticket](https://carstenartur.github.io/afp/?sample=reise) | [Museum programme](https://carstenartur.github.io/afp/?sample=stadt) | [Weather log](https://carstenartur.github.io/afp/?sample=meer) | [Variable print](https://carstenartur.github.io/afp/?sample=muster) |
+| :--- | :--- | :--- | :--- |
+| [![Rolling green hills](https://carstenartur.github.io/afp/samples/reise.png)](https://carstenartur.github.io/afp/samples/reise.afp) | [![City skyline at dusk](https://carstenartur.github.io/afp/samples/stadt.png)](https://carstenartur.github.io/afp/samples/stadt.afp) | [![Sunset over the sea](https://carstenartur.github.io/afp/samples/meer.png)](https://carstenartur.github.io/afp/samples/meer.afp) | [![Concentric circles on teal](https://carstenartur.github.io/afp/samples/muster.png)](https://carstenartur.github.io/afp/samples/muster.zip) |
+| AFP · 2 pages | AFP · 1 page | AFP · 1,000 pages | PPML · 2 recipients |
+
+Select a title to try a sample or its image to download the file. In the PPML sample, choose **Dokument 2** to jump to page 3. Use the [full viewer](https://carstenartur.github.io/afp/viewer.html) for external AFP resources and CMYK profiles.
 
 > **Experimental support.** Check [supported inputs, outputs and limits](docs/compatibility.md) before processing a new document family. Fonts, code pages and external resources can change the result. For print and archival work, compare a representative job with a trusted reference.
 
@@ -30,6 +34,8 @@ Open the [gallery](https://carstenartur.github.io/afp/) to try the three generat
 | Resolve text and images | [Supply fonts and external resources](docs/user-guide.md#supply-an-afp-resource-library) | [Add local resources](docs/browser-rendering.md#external-afp-resources) or [a CMYK profile](docs/browser-rendering.md#cmyk-conversion-and-jvm-comparison) |
 | Extract content | [Import text, tables and pictures into Docling](tools/docling/README.md) | [Search decoded page text](docs/browser-rendering.md#search-page-text) |
 | Compare a migration | [Check pixels, text and fields](docs/production.md#compare-a-migration) | [Compare two local files](docs/compare-viewer.md) |
+| Compose a variable job | [Write reusable PPML objects](docs/ppml.md#write-a-reusable-object) and [carry recipients into PDF/VT](docs/ppml.md#convert-a-job) | [Preview PNG and JPEG artwork](docs/ppml.md#open-a-local-job) and jump between documents |
+| Align pages after conversion | [Compare AFP, PPML and PDF](docs/ppml.md#align-pages-across-formats) | [Overlay AFP page pairs](docs/compare-viewer.md) |
 | Save PDF or PDF/A-2b | [Convert a job](docs/pdf.md#try-afp-to-pdf) or [split recipients](docs/production.md#separate-recipients) | [Save a page group with bookmarks](docs/browser-rendering.md#local-pdf-download) |
 | Integrate the renderer | [Embed the JAR](docs/user-guide.md#embed-the-library) and [try the Java recipes](docs/cookbook.md) | [Install the npm module](docs/npm.md) or [render large pages in bands](docs/browser-rendering.md#raster-output) |
 
@@ -51,8 +57,6 @@ The program prints a new directory and `Pages rendered = 1`. Open **`page-1.svg`
 
 For a self-contained print stream, append its path to the Java command. The reader reports missing fonts and unsupported objects. A later page can fail after earlier SVGs have been written. [Troubleshooting](docs/user-guide.md#troubleshooting) covers common causes.
 
-**PPML in the development build** · [Inspect a print job, convert it or compare output](docs/ppml.md). The optional JVM module shares Document Core with AFP and JavaPostScript.
-
 ## Select a version
 
 The quick start builds the current checkout. The gallery and hosted guides
@@ -61,6 +65,7 @@ choose a tag or record `git rev-parse HEAD`. [Compare versions and targets](docs
 
 | Distribution | How to use it |
 | --- | --- |
+| Current checkout | [Build and test the PPML module](docs/developer-guide.md#verify-the-ppml-module) or [build the browser package locally](docs/npm.md#build-the-npm-archive). PPML raster proofs use RGB and lose the original CMYK plates. |
 | [Java 0.1.0-alpha.3](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.3) | Download the JAR, POM and checksums. Include the [Maven runtime dependencies](docs/user-guide.md#embed-the-library). |
 | [Browser package on npm](https://www.npmjs.com/package/@carstenhammer/afp/v/0.1.0-alpha.3) | [Display the first page in HTML](tools/teavm/npm/README.md#display-the-first-page) or [use TypeScript](docs/npm.md#use-typescript). |
 | [Tagged source](https://github.com/carstenartur/afp/tree/v0.1.0-alpha.3) | Review the [changes in the third alpha](docs/releases/0.1.0-alpha.3.md) or [build and test the npm archive](docs/npm.md#build-the-npm-archive). |
@@ -77,6 +82,7 @@ For AFP and [JavaPostScript](https://github.com/carstenartur/JavaPostScript) in 
 
 ## What we verify
 
+- [PPML checks](docs/ppml.md#reproduce-the-checks) verify recipient boundaries and shared artwork. The offline test compares all 207,360 pixels of two pages with an independently generated reference.
 - [External AFP comparison](docs/rafptor-comparison.md) covers 20 verified inputs, 404 structured fields and three source pages. It distinguishes field preservation, resource checks and rendering.
 - [Visual comparisons](docs/visual-fidelity.md) check 528,832 pixels in six external resources and compare generated AFP pages with independently rasterized PDFs.
 - [Browser colour tests](docs/browser-rendering.md#manual-icc-regression-on-macos) compare two CMYK profiles against Java in Chromium, Firefox and Safari. They measure digital output before device calibration.
@@ -85,7 +91,7 @@ For AFP and [JavaPostScript](https://github.com/carstenartur/JavaPostScript) in 
 
 ## Origin, license and citation
 
-This is an independent **AI-assisted implementation** based on public AFP specifications. The [provenance record](docs/provenance.md) describes the clean-room approach, references, interoperability work and limits of validation.
+This is an independent **AI-assisted implementation** based on public AFP and PPML specifications. The [provenance record](docs/provenance.md) describes the clean-room approach, references, interoperability work and limits of validation.
 
 Original code is [MIT licensed](LICENSE). Dependencies, fonts, profiles and input documents retain their own terms. Keep customer documents out of public issues. [Contribute](CONTRIBUTING.md) · [Report a vulnerability privately](SECURITY.md)
 

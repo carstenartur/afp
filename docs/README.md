@@ -1,4 +1,4 @@
-# AFP documentation
+# AFP and PPML documentation
 
 [Project home](../README.md) · [Deutsch](../README.de.md) · [Live gallery](https://carstenartur.github.io/afp/) · [Search the online guides](https://carstenartur.github.io/afp/docs/) · [Release notes](releases/0.1.0-alpha.3.md)
 
@@ -6,7 +6,7 @@ Start with the input you have and the result you need. The guides describe
 the source in this checkout. For a released package, use the documentation
 at the corresponding Git tag.
 
-**First visit** · [Compare versions](compatibility.md#versions) · [Check input support](compatibility.md#input-and-inspection) · [Choose an output](compatibility.md#output-targets) · [Review the limits](compatibility.md#limits)
+**First visit** · [Compare versions](compatibility.md#versions) · [Match input to output](compatibility.md#formats-at-a-glance) · [Choose an output](compatibility.md#output-targets) · [Review the limits](compatibility.md#limits)
 
 - **Java developers** can [render a first page](user-guide.md#run-the-sample)
   and run the [Java recipes](cookbook.md) for field counts, group ranges,
@@ -28,7 +28,9 @@ at the corresponding Git tag.
 | Find a phrase and inspect its source | [Search page text](browser-rendering.md#search-page-text) | [Follow the preview](field-inspection.md#follow-the-preview) to see the fields on the matching page. |
 | Export only one group | [Select a PDF range](browser-rendering.md#local-pdf-download) | Check numbered [bookmark destinations](pdf.md#bookmark-destinations) against the exported pages. |
 | Count pages without painting them | [Listen for page events](user-guide.md#count-pages-without-rendering) | A resource file can legitimately have no pages. |
-| Inspect a PPML job | [PPML 3.0 in the development build](ppml.md) | Check resource references, page placement and document boundaries. |
+| Inspect a PPML job | [Try the two-recipient sample](https://carstenartur.github.io/afp/?sample=muster) | Check each page range and the shared graphic. [PPML in the development build](ppml.md) covers ZIP files and local resources. |
+| Create a PPML job | [Write reusable objects](ppml.md#write-a-reusable-object) or [convert an AFP group](ppml.md#convert-a-job) | Check the recipient boundaries. Keep the original file for its text, metadata and colour separations. |
+| Find inserted or moved pages | [Align AFP, PPML and PDF pages](ppml.md#align-pages-across-formats) | Repeated page images can be ambiguous. Verify the record order separately. |
 | Compare two versions | [Open both files locally](compare-viewer.md) or [run a JVM comparison](production.md#compare-a-migration) | Check pixel changes, text, page counts and metadata independently. |
 | Check a delivery batch | [Rehearse PDF output](production.md#rehearse-pdf-output) and [split recipients](production.md#separate-recipients) | Verify the grouping policy and the page ranges in the manifest. |
 | Prepare physical output | [Inspect sheet sides and barcodes](production-sheets.md) | Verify [PCL margins and tray mappings](production.md#check-sheets-and-produce-pcl) or [IPP capabilities](production-ipp.md). |
