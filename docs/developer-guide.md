@@ -34,22 +34,66 @@ To use the full Java CI fixture set, follow [the native setup](#exercise-native-
 
 ### Check examples and documentation
 
-Use Python 3 to check local links in root and top-level `docs/` Markdown
-files and extract the [user guide](user-guide.md) Java examples. Compile
-the snippets and run the [quick start](../examples/RenderAfp.java).
+Use Python 3.10 or later. The two MIT-licensed Markdown packages are
+build dependencies only. The commands below assume the generated test font
+and Noto collection from [the Ubuntu setup](#exercise-native-shaping).
+On another system pass the installed collection path to `CheckExamples`.
 
 ```sh
+python3 -m venv target/docs-env
+. target/docs-env/bin/activate
+python3 -m pip install --require-hashes -r tools/docs/requirements.txt
 mvn -B compile org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath \
     -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
 python3 tools/check-docs.py
 AFP_CP="target/classes:$(cat target/classpath.txt)"
-javac -cp "$AFP_CP" target/doc-examples/*.java
+javac -Xlint:all -Werror -cp "$AFP_CP" -d target/doc-examples \
+    target/doc-examples/*.java examples/MakeCookbookJob.java tools/docs/Check*.java
+java -cp "target/doc-examples:$AFP_CP" CheckExamples target/boxes.ttf \
+    /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
+java -Xmx128m -cp "target/doc-examples:$AFP_CP" CheckLimits
+python3 tools/check-cookbook.py
 java -cp "$AFP_CP" examples/RenderAfp.java
 ```
 
-Expect `Pages rendered = 1` and **Hello, AFP!** in the new
-`page-1.svg`. The [PDF example](pdf.md#try-afp-to-pdf) checks the
-serialized file independently with Poppler.
+The Markdown check resolves local files and heading fragments. It extracts
+complete Java classes and the [archive profile](nop-profiles.md#select-a-profile).
+`CheckExamples` runs each class on synthetic inputs. Inline fragments that
+require caller variables are illustrative. `CheckLimits` reads the [raster
+table](../document-core/README.md#high-resolution-replay) and exercises
+accepted and rejected bounds. The [cookbook](cookbook.md#verify-the-recipes)
+checks the output of the standalone recipes. Expect `Pages rendered = 1` and
+**Hello, AFP!** in the new `page-1.svg` from the last command.
+
+### Preview the documentation site
+
+In the same Python environment, build and serve the guides separately
+from the viewer. The search index is local to the site. Press **/** to
+search, arrow keys to select a result and **Enter** to navigate.
+
+```sh
+python3 tools/docs/portal.py
+python3 tools/docs/check_site.py target/manual
+python3 -m http.server 8836 --bind 127.0.0.1 --directory target/manual
+```
+
+Open [the local manual](http://127.0.0.1:8836/). To add a guide, register
+its path and navigation label in [the generator](../tools/docs/portal.py).
+Keep existing filenames and heading anchors stable for viewer help links.
+The link checker covers local destinations and search entries. It skips
+external websites. Links into the gallery require the integrated build.
+
+For an integrated preview, [build the viewer](browser-rendering.md#build-the-viewer)
+and run `python3 tools/teavm/pages.py` with a fresh `target/site` directory.
+Then run `python3 tools/docs/check_site.py target/site/afp/docs` and serve
+`target/site` instead of `target/manual`. With Playwright and Chromium
+installed, run `python3 tools/docs/test_portal.py http://127.0.0.1:8836/afp/`
+from another terminal to test search, mobile navigation and viewer help.
+The [browser workflow](../.github/workflows/browser.yml) publishes these files
+together on successful deployments from `main`. Documentation-only changes
+outside its path filters are checked by Java CI and go live on the next
+Pages deployment. [npm integration checks](npm.md#build-the-npm-archive)
+run against the packed browser module.
 
 ## Find the right layer
 
@@ -167,9 +211,9 @@ to interpret an existing result and identify gaps in coverage.
 
 | Check | Evidence | Important boundary |
 | --- | --- | --- |
-| [Java CI](../.github/workflows/ci.yml) | Maven verification, architecture checks, native fixtures and compiled guide examples | Tests the local Java library |
+| [Java CI](../.github/workflows/ci.yml) | Maven verification, architecture checks, native fixtures, guide links, executable Java examples, cookbook and raster limits | Tests the local Java library |
 | [FOP interoperability](../.github/workflows/fop-interoperability.yml) | Independently generated AFP and reference PDF geometry, text, paths and images | Substitute font runs are diagnostic |
-| [Browser preview](../.github/workflows/browser.yml) | Packed npm consumer, Chromium, Firefox, WebKit and Safari | Distinguish Playwright WebKit from Safari on macOS |
+| [Browser preview](../.github/workflows/browser.yml) | Packed npm examples, Chromium, Firefox, WebKit, Safari and site navigation | Distinguish Playwright WebKit from Safari on macOS |
 | [ICC regression](../.github/workflows/icc-regression.yml) | [Two external CMYK profiles compared with JVM results](browser-rendering.md#manual-icc-regression-on-macos) | Manual Linux and macOS workflow. Digital sRGB differences do not measure printed color. |
 | [Streaming load](../.github/workflows/streaming-load.yml) and [rendering load](../.github/workflows/rendering-load.yml) | Throughput, heap behavior and backend comparisons | Compare matched inputs, runner, execution order and limits |
 | [Visual fidelity](visual-fidelity.md) | Foreground overlap, RGB error, geometry and native image samples | Specific generated layouts and six external FOP resources |

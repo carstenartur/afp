@@ -42,9 +42,15 @@ jobs:
           "$RUNNER_TEMP/afp-docling/bin/python" -m unittest discover -s tools/docling -v
       - name: Check documentation and render the quick start
         run: |
+          python3 -m pip install --require-hashes -r tools/docs/requirements.txt
           python3 tools/check-docs.py
+          python3 tools/docs/portal.py
+          python3 tools/docs/check_site.py target/manual
+          python3 tools/check-cookbook.py
           cp="target/classes:$(cat target/classpath.txt)"
-          javac -cp "$cp" target/doc-examples/*.java
+          javac -Xlint:all -Werror -cp "$cp" -d target/doc-examples target/doc-examples/*.java examples/MakeCookbookJob.java tools/docs/CheckExamples.java tools/docs/CheckLimits.java
+          java -cp "target/doc-examples:$cp" CheckExamples target/boxes.ttf /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
+          java -Xmx128m -cp "target/doc-examples:$cp" CheckLimits
           java -cp "$cp" examples/RenderAfp.java | tee target/example.log
           grep -Fx 'Pages rendered = 1' target/example.log
           grep -F 'Hello, AFP!' afp-pages-*/page-1.svg

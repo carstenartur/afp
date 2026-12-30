@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>{title} · AFP documentation</title>
+<link rel="stylesheet" href="site.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#guide">Skip to guide</a>
+<header><div class="top">
+  <a class="brand" href="index.html"><i aria-hidden="true"></i>AFP for Java</a>
+  <div class="search" role="search" hidden>
+    <input id="query" type="search" aria-label="Search all guides" placeholder="Search guides, APIs, field IDs…" autocomplete="off" spellcheck="false" aria-controls="matches">
+    <kbd>/</kbd>
+    <div id="results" hidden><div role="status"></div><div id="matches"></div></div>
+  </div>
+  <nav aria-label="Project"><a href="../viewer.html">Viewer</a><a href="{repo}">GitHub ↗︎</a></nav>
+</div></header>
+<div class="layout">
+  <nav id="menu" aria-label="Guides"><a href="index.html">All guides</a>{menu}</nav>
+  <main id="guide">
+    <div class="trail"><span><a href="index.html">Docs</a> / {category}</span><a class="browse" href="#menu">All guides ↓</a></div>
+    <details class="mobile-toc"><summary>On this page</summary>{anchors}</details>
+    <article>{article}</article>
+    <footer><a href="{repo}/blob/{ref}/{source}">Source at {revision} ↗︎︎</a> <a href="#guide">Back to top ↑</a></footer>
+  </main>
+  <nav id="toc" aria-label="On this page">{toc}</nav>
+</div>
+</body></html>

@@ -1,28 +1,38 @@
-"""Check repository links and extract compilable user guide examples."""
-from pathlib import Path
+"""Check repository links and extract every complete Java class from the guides."""
+# SPDX-License-Identifier: MIT
 import re
 import sys
 
-root = Path(__file__).resolve().parents[1]
-for page in [*root.glob("*.md"), *root.glob("docs/**/*.md"),
-             root / "tools/docling/README.md", root / "tools/teavm/npm/README.md"]:
-    for link in re.findall(r'\]\(([^)]+)\)', page.read_text(encoding="utf-8")):
-        if "://" in link or link.startswith("mailto:"):
-            continue
-        name, _, anchor = link.partition("#")
-        target = (page.parent / name).resolve() if name else page
-        if not target.is_relative_to(root) or not target.exists():
-            sys.exit(f"{page.name}: broken link {link}")
-        if anchor and target.suffix == ".md":
-            titles = re.findall(r"^#+ (.+)$", target.read_text(encoding="utf-8"), re.M)
-            if anchor not in [re.sub(r"[^\w -]", "", t.lower()).replace(" ", "-") for t in titles]:
-                sys.exit(f"{page.name}: missing heading {link}")
+sys.dont_write_bytecode = True
+from docs.portal import ROOT, read_pages
 
-guide = (root / "docs/user-guide.md").read_text(encoding="utf-8")
-blocks = re.findall(r"^```java\n(.*?)^```", guide, re.M | re.S)
-if len(blocks) < 2:
-    sys.exit("Missing user guide examples")
-out = root / "target/doc-examples"
+out = ROOT / 'target/doc-examples'
 out.mkdir(parents=True, exist_ok=True)
-for index, source in enumerate(blocks):
-    (out / f"Example{index}.java").write_text(source, encoding="utf-8")
+for old in out.glob('*.java'):
+    old.unlink()
+classes = set()
+archive = None
+for path, (tokens, _) in read_pages().items():
+    for t in tokens:
+        if t.type != 'fence':
+            continue
+        if t.info == 'properties' and path.name == 'nop-profiles.md' and archive is None:
+            archive = t.content
+        if t.info != 'java':
+            continue
+        match = re.search(r'^(?:public )?(?:final )?class (\w+)\b', t.content, re.M)
+        if not match:
+            continue  # Fragments that require caller-supplied variables.
+        name = match[1]
+        if name in classes:
+            sys.exit(f'Duplicate Java example {name} in {path}')
+        classes.add(name)
+        (out / f'{name}.java').write_text(t.content, encoding='utf-8')
+runner = (ROOT / 'tools/docs/CheckExamples.java').read_text(encoding='utf-8')
+missing = sorted(name for name in classes if not re.search(r'\b' + name + r'\.', runner))
+if missing:
+    sys.exit(f'Add new examples to CheckExamples.java: {missing}')
+if len(classes) < 10 or not archive:
+    sys.exit('Missing complete Java examples or NOP profile')
+(out / 'archive.properties').write_text(archive, encoding='utf-8')
+print(f'Validated local links. Extracted {len(classes)} Java classes and one NOP profile.')
