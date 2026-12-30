@@ -19,7 +19,7 @@ public interface PrintInput {
         if (dpi<1) throw new IllegalArgumentException("Invalid dpi");
         var pages=new ArrayList<PrintJob.Side>();
         JobAnalyzer.scan(source(input,width,height),DocumentJob.Limits.DEFAULT,0,0,dpi,
-                PrintRaster::bands,pages::add);
+                new PrintRaster.Session(),pages::add);
         return new PrintJob(pages);
     }
 

@@ -4,6 +4,7 @@ package io.github.carstenartur.document;
 import io.github.carstenartur.document.analysis.*;
 import io.github.carstenartur.document.desktop.PageComparison.Box;
 import io.github.carstenartur.document.structure.Structure;
+import io.github.carstenartur.document.raster.RasterPage;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -23,6 +24,57 @@ class AnalysisTest {
                         false,color,null,null);
             }
         };
+    }
+
+    @Test void previewAndCoverageShareOneRasterReplay() throws IOException {
+        var visits=new int[2];
+        var page=new Page() {
+            public double width() { return 7; }
+            public double height() { return 401; }
+            public void replay(Canvas canvas) throws IOException {
+                visits[canvas.inventory() ? 0 : 1]++;
+                canvas.glyph(p->{p.move(0,0);p.line(2,0);p.line(2,100);p.line(0,100);p.close();},
+                        false,0xffff0000);
+            }
+        };
+        int[] words=new int[7*401];
+        int[] written={0};
+        var result=JobAnalyzer.preview(page,1,7,401,(offset,count,a,b,c,d,e,f,g,h)->{
+            assertEquals(written[0],offset);
+            System.arraycopy(new int[]{a,b,c,d,e,f,g,h},0,words,offset,count);
+            written[0]+=count;
+        });
+        assertArrayEquals(new int[]{1,1},visits);
+        assertEquals(words.length,written[0]);
+        for (int i=0;i<words.length;i++) assertEquals(i<700 && i%7<2 ? 0xff0000ff : 0xffffffff,words[i]);
+        assertEquals(200.0/words.length,result.coverage().colored());
+        assertEquals(result.coverage(),JobAnalyzer.inspect(page,1,7,401,0).coverage());
+    }
+
+    @Test void adaptiveRowsRespectByteBudgetAndDeepClips() {
+        assertEquals(16384,RasterPage.bandRows(10,20000,4_000_000,0));
+        assertEquals(842,RasterPage.bandRows(595,842,4_000_000,2));
+        assertEquals(3,RasterPage.bandRows(595,842,595*4*3+1,2));
+        assertTrue(RasterPage.bandRows(5000,7100,16_000_000,65)*5000L*66*2<=32_000_000);
+        assertThrows(IllegalArgumentException.class,()->RasterPage.bandRows(100,50,399,0));
+    }
+
+    @Test void originSensitivePaintKeepsItsPreviewAndAnalysisGrids() throws IOException {
+        var tops=new ArrayList<Integer>();
+        var page=new Page() {
+            public double width() { return 100; }
+            public double height() { return 385; }
+            public void replay(Canvas canvas) {
+                if(canvas.band()!=null) tops.add(canvas.band().top());
+                canvas.graphic(p->{p.move(0,0);p.line(2,0);p.line(2,385);p.close();},
+                        false,0xff000000,null,null);
+            }
+        };
+        JobAnalyzer.preview(page,1,100,385,(offset,n,a,b,c,d,e,f,g,h)->{});
+        assertEquals(List.of(0,96,192,288,384),tops);
+        tops.clear();
+        JobAnalyzer.inspect(page,1,100,385,0);
+        assertEquals(List.of(0,192,384),tops);
     }
 
     @Test void boundedStripsHaveNoEffectOnMetrics() throws IOException {

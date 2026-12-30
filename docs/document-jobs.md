@@ -77,7 +77,7 @@ are unused.
 var source = new io.github.carstenartur.afp.AfpPrintInput(reader).source(input, 612, 792);
 var usage = io.github.carstenartur.document.analysis.JobAnalyzer.scan(
         source, io.github.carstenartur.document.DocumentJob.Limits.DEFAULT, 0, 0, 72,
-        io.github.carstenartur.document.desktop.PrintRaster::bands,
+        new io.github.carstenartur.document.desktop.PrintRaster.Session(),
         side -> System.out.println(side.number() + " " + side.coverage().appearance()));
 ```
 
@@ -86,6 +86,20 @@ from `io.github.carstenartur.document.analysis` with a fresh stream.
 The scanner accepts up to two billion output pixels per job. The
 [replay limits](#capability-and-budget-semantics) also apply. Discard
 provisional results if a later page or the trailer fails.
+
+Use one raster session per input. The ordered scan reuses one ARGB strip
+within the supplied band limit and clears it before replay. Empty pages
+and pages of simple glyph outlines can use taller strips of up to one
+million pixels. For graphics, images and native text the scan keeps its
+192-row grid to preserve edge rounding. The combined preview and coverage
+API keeps the browser's 96-row grid for that content. Byte limits and clip
+mask space can further reduce either strip height.
+
+JVM text rendering keeps up to 32 font faces and 512
+rendered glyph runs per session. The cached tiles together hold at most
+1 MiB of pixels. Color, transform, placement and strip dimensions must
+match for reuse. Jobs with outlined text benefit from strip reuse.
+Discard the session after the job because tile keys may contain text.
 
 ## Compare AFP and PostScript
 
@@ -128,6 +142,23 @@ blank sheets or forms repeat. Add `--text` for mapped text structure or
 dpi. Text and resource checks still cover those areas. For AFP field
 differences and pixel bounds on corresponding pages, use the
 [positional AFP comparison](production.md#compare-a-migration).
+
+The comparison CLI can rasterize its two input files concurrently. Each
+input keeps its own reader, memory limits and raster session. Within an
+input, page delivery stays sequential. The CLI uses two workers when
+the JVM exposes at least two processors and a maximum heap of at least
+256 MiB. Add `--serial` to limit peak memory or compare timings with
+one active reader. The output and exit status have the same meaning.
+For a controlled timing comparison, keep the same files, heap and
+processor count in both runs. For example, use
+`java -XX:ActiveProcessorCount=2 -Xmx512m` before the class path and
+change only the `--serial` flag. Compare the output byte for byte.
+
+In Java, `JobComparison.compare` stays on the calling thread.
+Use `JobComparison.compareIndependent(left, right, options)` only when
+the sources and resources are independent and can run on worker threads.
+On failure, the comparison interrupts unfinished work and waits for both
+workers to exit before returning control of the streams.
 
 ## Connecting inputs and outputs
 

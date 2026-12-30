@@ -40,6 +40,11 @@ final class BudgetCanvas implements Page.Canvas {
     public void shadingResource() { job.spend(1); out.shadingResource(); }
     public void resource(String type,String value) { job.spend(1); out.resource(type,value); }
     public Band band() { return out.band(); }
+    public boolean outsideBand(double x0,double y0,double x1,double y1) {
+        if (!out.outsideBand(x0,y0,x1,y1)) return false;
+        job.spend(1);
+        return true;
+    }
     public void save() { job.spend(1); out.save(); }
     public void restore() { job.spend(1); out.restore(); }
     public void transform(double a,double b,double c,double d,double e,double f) {
@@ -53,6 +58,9 @@ final class BudgetCanvas implements Page.Canvas {
     public void path(Page.Shape s,boolean evenOdd,Integer fill,Integer ink,Page.Stroke stroke,
                      Integer fillCmyk,Integer strokeCmyk) {
         out.path(bounded(s),evenOdd,fill,ink,stroke,fillCmyk,strokeCmyk);
+    }
+    public void glyph(Page.Shape s,boolean evenOdd,int fill) {
+        out.glyph(bounded(s),evenOdd,fill);
     }
     public void graphic(Page.Shape s,boolean evenOdd,Integer fill,Integer ink,Page.Stroke stroke) {
         out.graphic(bounded(s),evenOdd,fill,ink,stroke);
