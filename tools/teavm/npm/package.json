@@ -1,7 +1,14 @@
 {
   "name": "@carstenhammer/afp",
   "version": "0.1.0-alpha.3",
-  "description": "On-device AFP page preview with a TeaVM worker and local SVG and PDF output",
+  "description": "Preview AFP and image-based PPML print jobs locally in a browser. Render AFP pages to SVG, raster images and PDF with a TeaVM worker.",
+  "keywords": [
+    "afp", "advanced-function-presentation", "modca", "ptoca", "ppml",
+    "variable-data-printing", "document-rendering", "print-preview",
+    "svg", "pdf", "pdf-a", "icc", "teavm", "webassembly", "typescript"
+  ],
+  "homepage": "https://carstenartur.github.io/afp/docs/npm.html",
+  "bugs": {"url":"https://github.com/carstenartur/afp/issues"},
   "license": "(MIT AND Apache-2.0 AND BSD-3-Clause AND Unicode-3.0 AND FTL AND BSD-2-Clause AND (Apache-2.0 WITH LLVM-exception))",
   "repository": {"type":"git", "url":"git+https://github.com/carstenartur/afp.git"},
   "type": "module",

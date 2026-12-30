@@ -4,6 +4,8 @@
   <artifactId>ppml</artifactId>
   <version>0.1.0-SNAPSHOT</version>
   <name>PPML document jobs</name>
+  <description>Read and write a subset of PPML 3.0 for variable data printing. Resolve reusable artwork, compare AFP, PPML and PDF pages, and export proofs with Document Core.</description>
+  <url>https://carstenartur.github.io/afp/docs/ppml.html</url>
   <licenses><license><name>MIT</name><url>https://opensource.org/license/mit</url></license></licenses>
   <properties>
     <maven.compiler.release>25</maven.compiler.release>

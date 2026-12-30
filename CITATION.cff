@@ -2,6 +2,32 @@ cff-version: 1.2.0
 message: "Please cite this software and include the revision used."
 title: AFP for Java
 type: software
+abstract: >-
+  AFP for Java reads and validates Advanced Function Presentation (AFP)
+  print streams, compares print jobs and renders pages to SVG, Java2D and
+  PDF. A local browser viewer complements the Java library. The shared
+  Document Core supports variable data printing and experimental PDF/X-4
+  and PDF/VT-1 output. The optional PPML 3.0 module in the source repository
+  was introduced after version 0.1.0-alpha.3.
+keywords:
+  - Advanced Function Presentation
+  - AFP
+  - MO:DCA
+  - PTOCA
+  - Personalized Print Markup Language
+  - PPML
+  - variable data printing
+  - document rendering
+  - print production
+  - ICC colour management
+  - SVG
+  - PDF/A
+  - PDF/X
+  - PDF/VT
+  - PCL
+  - Java
+  - TeaVM
+  - WebAssembly
 authors:
   - family-names: Hammer
     given-names: Carsten

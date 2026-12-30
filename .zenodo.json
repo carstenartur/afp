@@ -1,9 +1,14 @@
 {
   "title": "AFP for Java",
   "upload_type": "software",
-  "description": "An experimental Java 25 library for parsing Advanced Function Presentation print streams and rendering supported pages to SVG and Java2D. The browser package uses TeaVM and WebAssembly for local, page-by-page preview. The repository includes generators for synthetic examples and interoperability tests.",
+  "description": "AFP for Java reads, validates and renders Advanced Function Presentation (AFP) print streams. The Java 25 library and browser viewer support local inspection, comparison and conversion to SVG and PDF. The shared Document Core provides JVM output targets including PCL 5e and experimental PDF/X-4 and PDF/VT-1. An optional module in the source repository reads and writes a subset of PPML 3.0 for variable data printing. The project includes synthetic print jobs, interoperability tests and independent comparisons of page appearance and colour separations.",
   "creators": [{"name": "Hammer, Carsten", "orcid": "0009-0005-1047-6381"}],
   "license": "MIT",
   "access_right": "open",
-  "keywords": ["Advanced Function Presentation", "AFP", "MO:DCA", "PTOCA", "Java", "SVG", "TeaVM", "WebAssembly"]
+  "keywords": [
+    "Advanced Function Presentation", "AFP", "MO:DCA", "PTOCA",
+    "Personalized Print Markup Language", "PPML", "variable data printing",
+    "document rendering", "print production", "ICC colour management",
+    "SVG", "PDF/A", "PDF/X", "PDF/VT", "PCL", "Java", "TeaVM", "WebAssembly"
+  ]
 }
