@@ -65,7 +65,7 @@ FormResources retains named overlay fields until use, allowing later font
 definitions. Each inclusion replays a bounded sequence with fresh bindings
 and restores the enclosing environment even on failure. The supported
 overlay body combines presentation text, inline images, image references
-and Data Matrix objects. The page budget covers repeated expansion.
+and supported barcode objects. The page budget covers repeated expansion.
 
 The supported MPO groups consist of an eight-byte resource name (FQN
 type 84) and a page overlay local ID in either order. Up to 254 such groups
@@ -81,13 +81,15 @@ checks the inner form name separately from its resource wrapper and
 validates form environment pairs. Legacy PGP-1 positioning supports
 the default origin. Comment-only page segments carry no visible marks.
 
-Medium maps are checked by name. Physical finishing, copy selection and
-duplex scheduling are outside logical page rendering.
+The logical renderer checks medium map references by name. A separate
+[sheet planner](production-sheets.md) resolves a one-up subset of media,
+copies and front/back placement. Unsupported physical controls stop planning
+without changing how existing documents are read.
 
-MatrixBarcode supports unrotated numeric Data Matrix ECC 200 symbols with
-one square data region, explicit dimensions (10 through 26 modules) and
-explicit module width. ZXing Core 3.5.3 performs codeword encoding, error
-correction and placement. Both backends receive the same filled vector path.
+MatrixBarcode supports selected Code 128, Data Matrix ECC 200, QR and PDF417
+objects. ZXing Core 3.5.3 encodes the content. Both backends receive filled
+vector paths. Check the [barcode profile](production-sheets.md#barcode-profile)
+for supported options, character sets, rotations and quiet zones.
 The implementation follows [BCOCA AFPC-0005-10](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/bcoca-reference-10.pdf)
 and [PTOCA AFPC-0009-04](https://www.afpconsortium.org/uploads/1/1/8/4/118458708/ptoca-reference-04.pdf).
 

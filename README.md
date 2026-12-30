@@ -28,6 +28,8 @@ Open the [gallery](https://carstenartur.github.io/afp/) to try the three generat
 | Count pages or validate nesting | [AfpParser](src/main/java/io/github/carstenartur/afp/AfpParser.java) sends events to a listener without rendering. |
 | Navigate a print job | [Try 1,000 pages in ten groups](https://carstenartur.github.io/afp/viewer.html?sample=meer) or choose [Contents](docs/browser-rendering.md#navigate-a-print-job) after opening your file. |
 | Find and export a section | [Search page text](docs/browser-rendering.md#search-page-text), [inspect the source fields](docs/field-inspection.md#follow-the-preview) or [save a group with PDF bookmarks](docs/browser-rendering.md#local-pdf-download). |
+| Check a migration | [Compare two local files](docs/compare-viewer.md) with a difference mask, split view and independent text and field checks. |
+| Prepare a print job | [Rehearse output, split recipients or write PCL](docs/production.md). Review [sheet fronts and backs](docs/production-sheets.md), [PWG Raster and IPP](docs/production-ipp.md) or [experimental PDF/X-4 and PDF/VT-1](docs/production-pdf.md). |
 | Check an AFP writer | [Validate a print file](docs/validator.md) in the viewer or in a build. Jump to the offending byte, follow the specification reference or save a JSON report. |
 | Inspect a print stream or export metadata | [Inspect fields locally](docs/field-inspection.md), read logical tags and decode private NOPs with an explicit profile. |
 | Render pages or inspect text and graphics | [AfpPageReader](src/main/java/io/github/carstenartur/afp/AfpPageReader.java) resolves page geometry, text, paths and images. [Supply resources](docs/user-guide.md#supply-an-afp-resource-library) for jobs that refer to external objects. |

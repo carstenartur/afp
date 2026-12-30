@@ -72,6 +72,19 @@
     #issues { max-height:12rem }
   }
   @media(max-width:46rem) { .field-grid { grid-template-columns:minmax(0,1fr) } #field-list { max-height:12rem } }
+  #compare { min-width:0; max-width:100%; overflow-wrap:anywhere; padding:.6rem 0 0 }
+  #compare .field-tools { gap:.6rem 1rem; margin:.6rem 0 }
+  #compare label { max-width:100% }
+  #compare .choose { padding:.5rem .85rem }
+  #compare p { margin:.3rem 0; font-size:.94rem }
+  #compare input { box-sizing:border-box }
+  #compare input[type=range] { vertical-align:middle; padding:0; accent-color:#075950 }
+  #compare-text p { white-space:pre-wrap; font-family:ui-monospace,monospace }
+  #compare-score { font-weight:650; font-variant-numeric:tabular-nums }
+  #compare-canvas.split { cursor:ew-resize; touch-action:pan-y }
+  #compare-canvas { display:block; width:100%; height:auto; box-shadow:0 2px 6px #18344833 }
+  @media screen { main:has(#compare-canvas) > svg { display:none } }
+  @media print { #compare, #compare-canvas { display:none } }
   #text-search { padding:.6rem 0 0; min-width:0 }
   #text-query { box-sizing:border-box; width:min(100%,26rem) }
   #text-summary { margin:.6rem 0; font-variant-numeric:tabular-nums }
@@ -195,6 +208,42 @@
       <button id="text-back" type="button">Previous matches</button>
       <span id="text-range"></span>
       <button id="text-next" type="button">Next matches</button>
+    </div>
+  </details>
+  <details id="compare" hidden>
+    <summary>Compare AFP files</summary>
+    <p>Choose another local job to compare the same page number. Select any external resources again before opening it.
+      Close this panel to release the second job.</p>
+    <div class="field-tools">
+      <label class="choose">Choose second AFP<input type="file" id="compare-file" accept=".afp"></label>
+      <span id="compare-count" role="status"></span>
+      <button id="compare-clear" hidden>Remove second file</button>
+    </div>
+    <div id="compare-tools" hidden>
+      <div class="field-tools">
+        <label>View <select id="compare-view">
+          <option value="mask">Highlight changes in pink</option>
+          <option value="split">Split · first left, second right</option>
+        </select></label>
+        <label id="compare-divider" hidden>Divider <input type="range" min="0" max="100" value="50" id="compare-split"></label>
+        <label>RGB tolerance <input type="range" min="0" max="255" value="0" id="compare-tolerance">
+          <span id="compare-value">0</span></label>
+        <label>Ignore rectangle (%) <input id="compare-ignore" size="16" maxlength="32"
+          placeholder="e.g. 0 0 100 10" aria-describedby="compare-guide" autocomplete="off"></label>
+      </div>
+      <p id="compare-guide">Use the page controls above to turn pages. To exclude pixels, enter left, top, right and bottom as percentages from the top left. Text and fields are always checked.</p>
+      <p id="compare-score" role="status"></p>
+      <p id="compare-info"></p>
+      <details id="compare-text" hidden>
+        <summary>First text change (may be private)</summary>
+        <p>First  · <bdi id="compare-before"></bdi></p>
+        <p>Second · <bdi id="compare-after"></bdi></p>
+      </details>
+      <div class="field-tools">
+        <button id="compare-check">Check job structure and tags</button>
+        <span id="compare-structure" role="status"></span>
+        <button id="compare-jump" hidden>Show first difference</button>
+      </div>
     </div>
   </details>
   <details id="export" hidden>

@@ -108,7 +108,13 @@ final class PdfCanvas implements Page.Canvas, Page.Pen {
     private void paint(String op, int color) {
         if ((color >>> 24) != 255)
             throw new IllegalArgumentException("Translucent vector paint unsupported");
-        op(op, ((color >> 16) & 255) / 255., ((color >> 8) & 255) / 255., (color & 255) / 255.);
+        if (doc.press == null) {
+            op(op, ((color >> 16) & 255) / 255., ((color >> 8) & 255) / 255., (color & 255) / 255.);
+        } else {
+            int ink = doc.press.colors.convert(color);
+            op(op.equals("rg") ? "k" : "K", (ink >>> 24) / 255., ((ink >>> 16) & 255) / 255.,
+                    ((ink >>> 8) & 255) / 255., (ink & 255) / 255.);
+        }
     }
 
     @Override
@@ -140,7 +146,15 @@ final class PdfCanvas implements Page.Canvas, Page.Pen {
         code.append("BT /F ");
         op("Tf", size);
         op("Tm", 1, 0, 0, -1, x, y);
-        code.append('<').append(doc.encode(text)).append("> Tj ET\n");
+        // A PDF 1.6 string holds at most 32767 bytes. Preserve the running text position.
+        String encoded = doc.encode(text);
+        int part = 16383 * 4;
+        for (int i = 0; i < encoded.length(); ) {
+            int end = i + Math.min(encoded.length() - i, part);
+            code.append('<').append(encoded,i,end).append("> Tj ");
+            i = end;
+        }
+        code.append("ET\n");
     }
 
     private void image(int id, int w, int h) {
@@ -164,7 +178,8 @@ final class PdfCanvas implements Page.Canvas, Page.Pen {
 
     @Override public void shade(Page.Gradient gradient) throws IOException {
         int id=doc.reserve();
-        doc.object(id,PdfShading.gradient(gradient));
+        String space = doc.press == null ? "/DeviceRGB" : doc.press.gradientSpace(doc);
+        doc.object(id, PdfShading.gradient(gradient, space));
         shades.add(id);
         op("/Sh"+id+" sh");
     }
@@ -173,15 +188,6 @@ final class PdfCanvas implements Page.Canvas, Page.Pen {
         if (interpolate && doc.archival) throw new IOException("PDF/A requires interpolation off");
         if (w < 1 || h < 1 || (long) w * h != argb.length || argb.length > 16000000)
             throw new IOException("Invalid PDF raster");
-        byte[] rgb = new byte[3 * argb.length];
-        boolean alpha = false;
-        int i = 0;
-        for (int p : argb) {
-            alpha |= (p >>> 24) != 255;
-            rgb[i++] = (byte) (p >>> 16);
-            rgb[i++] = (byte) (p >>> 8);
-            rgb[i++] = (byte) p;
-        }
         String dict =
                 "/Type /XObject /Subtype /Image /Width "
                         + w
@@ -190,10 +196,23 @@ final class PdfCanvas implements Page.Canvas, Page.Pen {
                         + (interpolate ? " /Interpolate true" : "")
                         + " /BitsPerComponent 8 /ColorSpace ";
         String mask = "";
-        if (alpha) {
+        for (int p : argb) {
+            if ((p >>> 24) == 255) continue;
             byte[] a = new byte[argb.length];
-            for (i = 0; i < a.length; i++) a[i] = (byte) (argb[i] >>> 24);
+            for (int i = 0; i < a.length; i++) a[i] = (byte) (argb[i] >>> 24);
             mask = " /SMask " + doc.stream(dict + "/DeviceGray", a) + " 0 R";
+            break;
+        }
+        if (doc.press != null) {
+            image(doc.cmykImage(dict + "/DeviceCMYK" + mask, out -> doc.press.colors.pixels(argb, out)), 1, 1);
+            return;
+        }
+        byte[] rgb = new byte[3 * argb.length];
+        int i = 0;
+        for (int p : argb) {
+            rgb[i++] = (byte) (p >>> 16);
+            rgb[i++] = (byte) (p >>> 8);
+            rgb[i++] = (byte) p;
         }
         image(doc.stream(dict + "/DeviceRGB" + mask, rgb), 1, 1);
     }

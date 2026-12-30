@@ -16,6 +16,10 @@ at the corresponding Git tag.
 | Find a phrase and inspect its source | [Search page text](browser-rendering.md#search-page-text) | [Follow the preview](field-inspection.md#follow-the-preview) to see the fields on the matching page. |
 | Export only one group | [Select a PDF range](browser-rendering.md#local-pdf-download) | Check numbered [bookmark destinations](pdf.md#bookmark-destinations) against the exported pages. |
 | Count pages without painting them | [Listen for page events](user-guide.md#count-pages-without-rendering) | A resource file can legitimately have no pages. |
+| Compare two versions | [Open both files locally](compare-viewer.md) or [run a JVM comparison](production.md#compare-a-migration) | Check pixel changes, text, page counts and metadata independently. |
+| Check a delivery batch | [Rehearse PDF output](production.md#rehearse-pdf-output) and [split recipients](production.md#separate-recipients) | Verify the grouping policy and the page ranges in the manifest. |
+| Prepare physical output | [Inspect sheet sides and barcodes](production-sheets.md) | Verify [PCL margins and tray mappings](production.md#check-sheets-and-produce-pcl) or [IPP capabilities](production-ipp.md). |
+| Exchange a CMYK print job | [Export PDF/X-4 or PDF/VT-1](production-pdf.md) | Supply the production profile and check an independent press preflight and proof. |
 | Diagnose output from a writer | [Validate a print file](validator.md) | Compare the actual value at the reported byte with the permitted range. Save the JSON report for your build. |
 | Find a tag or inspect a damaged stream | [Inspect fields and export metadata](field-inspection.md) | Check scope, code page and diagnostics before using private values. |
 | Generate a searchable PDF | [Run the PDF example](pdf.md#try-afp-to-pdf) | The example verifies one page and its text with Poppler. Glyph outlines have no searchable text. |

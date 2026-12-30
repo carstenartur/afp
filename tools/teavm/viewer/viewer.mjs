@@ -1,5 +1,6 @@
 import {contents} from './outline.mjs'
 import {inspect, inspectPage, attachPreview} from './inspector.mjs'
+import {comparison} from './compare.mjs'
 import {textSearch} from './text-search.mjs'
 import {validationSource} from './validator.mjs'
 import {openAfp} from './index.mjs'
@@ -21,6 +22,7 @@ const selection = document.querySelector('#pdf-selection')
 let controller, handle, current, chosen, turn = 0
 const outline = contents(show, choosePdf)
 const search = textSearch(show)
+const compare = comparison(takeOptions, show)
 
 function choosePdf(scope) {
   if (!handle || download.disabled) return
@@ -82,6 +84,7 @@ download.onclick = async () => {
 }
 
 function stop(message, keepFile = false) {
+  compare.source(null)
   search.source(null)
   attachPreview(null,null)
   chosen = null
@@ -118,6 +121,7 @@ async function show(n) {
   outline.select(n)
   inspectPage(n)
   search.select(n)
+  compare.select(n)
   number.value = n
   status.textContent = 'Rendering…'
   try {
@@ -125,6 +129,7 @@ async function show(n) {
     if (handle !== doc || turn !== ticket) return
     page.setAttribute('aria-label', 'Page ' + n)
     pages.append(page)
+    compare.select(n, page)
     status.textContent = 'Page ' + n + ' of ' + doc.pageCount
   } catch (error) {
     if (handle === doc && turn === ticket) status.textContent = error.message
@@ -151,13 +156,21 @@ input.onchange = () => {
   openFile(file)
 }
 
-async function openFile(file, example = false) {
+function takeOptions() {
   const picker = document.querySelector('#resources')
   const resources = Array.from(picker.files)
   picker.value = ''
   const profile = document.querySelector('#cmyk')
   const cmykProfile = profile.files[0]
   profile.value = ''
+  const single = document.querySelector('#single').value.trim()
+  const double = document.querySelector('#double').value.trim()
+  const mixedFonts = single || double ? [{singleByte:Number(single), doubleByte:Number(double)}] : []
+  return {sharedPhotos:true, cmykProfile, resources, mixedFonts,
+    gocaNormalWidthPt:Number(document.querySelector('#gocaWidth').value.replace(',', '.'))}
+}
+
+async function openFile(file, example = false) {
   stop('Indexing document…')
   inspect(file)
   outline.source(file)
@@ -165,15 +178,12 @@ async function openFile(file, example = false) {
   const active = controller = new AbortController()
   cancel.disabled = false
   try {
-    const single = document.querySelector('#single').value.trim()
-    const double = document.querySelector('#double').value.trim()
-    const mixedFonts = single || double ? [{singleByte:Number(single), doubleByte:Number(double)}] : []
-    const doc = await openAfp(file, {sharedPhotos:true, signal:active.signal, cmykProfile, resources, mixedFonts,
-      gocaNormalWidthPt:Number(document.querySelector('#gocaWidth').value.replace(',', '.'))})
+    const doc = await openAfp(file, {...takeOptions(),signal:active.signal})
     if (active.signal.aborted) return
     handle = doc
     attachPreview(doc,show)
     search.source(doc)
+    compare.source(doc,file)
     number.max = doc.pageCount
     outline.ready(doc.pageCount)
     panel.hidden = nav.hidden = false

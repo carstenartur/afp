@@ -9,7 +9,7 @@ import subprocess
 from threading import Thread
 from playwright.sync_api import sync_playwright, expect
 from icc_fixture import fixture as icc_fixture
-from check_contents import check_document_tools
+from check_contents import check_comparison, check_document_tools
 
 
 def field(tag, data=b''):
@@ -491,6 +491,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
         expect(tab.locator('#contents-position')).to_have_text('Document 2 · Page 1 of 1 · File page 3')
 
         check_document_tools(tab, load, field, page)
+        check_comparison(tab, load, field, page)
         big = field('d3a8a8') + page('First') * 1000 + page('Last') + field('d3a9a8')
         load(big, 'Page 1 of 1001')
         expect(tab.locator('#contents')).to_be_hidden()

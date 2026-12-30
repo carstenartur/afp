@@ -173,6 +173,13 @@ public final class AfpPageReader implements DocumentReader {
     /** Fallback normal GOCA line width in points. Zero selects one GPS unit. */
     public void read(InputStream input, PageRenderer receiver, AfpResourceLibrary external,
                      double gocaNormalWidthPt) throws IOException {
+        readTracked(input, receiver, external, gocaNormalWidthPt, null);
+    }
+
+    /** Observe physical fields separately from external resources and expanded overlays. */
+    void readTracked(InputStream input, PageRenderer receiver, AfpResourceLibrary external,
+                     double gocaNormalWidthPt, java.util.function.Predicate<StructuredField> observer)
+            throws IOException {
         GocaReader.checkWidth(gocaNormalWidthPt);
         try {
             var listener = new AfpListener() {
@@ -255,7 +262,13 @@ public final class AfpPageReader implements DocumentReader {
                 }
             };
             external.apply(listener);
-            new AfpParser().parse(input, listener);
+            new AfpParser().parse(input, observer == null ? listener : new AfpListener() {
+                @Override public void beginPage() { listener.beginPage(); }
+                @Override public void endPage() { listener.endPage(); }
+                @Override public void field(StructuredField field) {
+                    if (observer.test(field)) listener.field(field);
+                }
+            });
         } catch (UncheckedIOException e) { throw e.getCause(); }
     }
     private static void fail(String message) { throw new UncheckedIOException(new IOException(message)); }
