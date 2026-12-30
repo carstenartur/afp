@@ -1,5 +1,5 @@
 import {engine} from './fonts.mjs'
-let openDocument, renderPage, streamRgba, exportRaster, exportPdf
+let openDocument, renderPage, pageText, pageStart, pageLength, streamRgba, exportRaster, exportPdf
 
 // Set up the message handler before awaiting the asynchronous module load.
 async function initialize(runtime) {
@@ -136,7 +136,7 @@ async function open({runtime,file,cmykProfile,resources,axes,palette,variationSe
     const {createCmykTransform}=await import("./icc.mjs")
     loaded.api.setCmykTransform(await createCmykTransform(cmykProfile))
   }
-  ;({openDocument, renderPage, streamRgba, exportRaster, exportPdf}=loaded.api)
+  ;({openDocument, renderPage, pageText, pageStart, pageLength, streamRgba, exportRaster, exportPdf}=loaded.api)
   renderer = await engine(axes,palette,retry)
   if (!(file instanceof Blob) || file.size > 0x7fffffff) throw new Error('Expected a file smaller than 2 GiB')
   const reader = new FileReaderSync()
@@ -216,7 +216,16 @@ async function request(data) {
     if (data.validate) await validate(data.validate)
     else if (data.file) await open(data)
     else if (renderer) {
+      if (data.rangeOnly) {
+        self.postMessage({id:data.id,range:{start:pageStart(data.number),length:pageLength(data.number)}})
+        return
+      }
       renderer.reset(data.portable)
+      if (data.textOnly) {
+        const text = await call(pageText,data.number,cp500,data.partners,data.gocaNormalWidthPt)
+        self.postMessage({id:data.id,text})
+        return
+      }
       if (data.raster) {
         const {width,height,fullHeight=height,top=0}=data.raster
         if(data.raster.format){
@@ -238,10 +247,10 @@ async function request(data) {
         return
       }
       if (data.pdf) {
-        const {last,font,srgbProfile}=data.pdf
+        const {last,font,srgbProfile,bookmarks}=data.pdf
         const parts=[]
         await call(exportPdf,data.number,last,cp500,data.partners,data.gocaNormalWidthPt,
-          data.wholePointJpegs,font,srgbProfile,crypto.getRandomValues(new Uint8Array(16)),
+          data.wholePointJpegs,font,srgbProfile,crypto.getRandomValues(new Uint8Array(16)),bookmarks,
           bytes=>parts.push(new Blob([bytes])))
         self.postMessage({id:data.id,pdf:new Blob(parts,{type:'application/pdf'})})
         return

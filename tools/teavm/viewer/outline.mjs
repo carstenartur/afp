@@ -6,6 +6,7 @@ const toggle = $('contents-toggle'), panel = $('contents'), list = $('contents-l
 const search = $('contents-search'), labels = $('contents-labels'), filtered = $('contents-problems')
 const status = $('contents-status'), info = $('contents-info'), position = $('contents-position')
 const back = $('contents-back'), next = $('contents-next'), here = $('contents-here')
+const profile = $('nop-profile'), removeProfile = $('nop-clear')
 
 function element(name, text, css) {
   const item = document.createElement(name)
@@ -14,7 +15,7 @@ function element(name, text, css) {
   return item
 }
 
-export function contents(jump) {
+export function contents(jump, selectPdf) {
   let file, worker, count, page = 0, issues = [], delay, view
   const send = data => worker?.postMessage(data)
 
@@ -31,6 +32,10 @@ export function contents(jump) {
 
   function close() {
     clear()
+    profile.value = ''
+    $('nop-heading').textContent = 'Private NOP profile'
+    removeProfile.hidden = true
+    $('nop-options').open = false
     labels.checked = false
     panel.hidden = true
     toggle.setAttribute('aria-expanded', 'false')
@@ -69,6 +74,13 @@ export function contents(jump) {
       }
     }
     item.append(link)
+    if (branch && enabled && entry.first) {
+      const pdf = element('button','PDF','choose-pdf')
+      pdf.title = 'Export '+entry.name+' as PDF'
+      pdf.setAttribute('aria-label',pdf.title)
+      pdf.onclick = () => selectPdf({index:entry.i, first:entry.first, last:entry.last, name:entry.name})
+      item.append(pdf)
+    }
     if (entry.badge) {
       const {issue, errors, warnings} = entry.badge
       const mark = element('button', String(errors+warnings), errors ? 'error' : 'warning')
@@ -142,7 +154,10 @@ export function contents(jump) {
           status.textContent = 'Reading structure… '+Math.floor(100*data.progress/file.size)+'%'
         } else display(data)
       }
-      send({file, labels:labels.checked, page, issues})
+      const config = profile.files[0]
+      $('nop-heading').textContent = config ? 'Private NOP profile · selected' : 'Private NOP profile'
+      removeProfile.hidden = !config
+      send({file, labels:labels.checked, profileFile:config, page, issues})
     } catch { failed('Could not start the contents worker.') }
   }
 
@@ -160,6 +175,8 @@ export function contents(jump) {
   }
   $('contents-close').onclick = () => { close(); toggle.focus() }
   labels.onchange = open
+  profile.onchange = open
+  removeProfile.onclick = () => { profile.value=''; open(); profile.focus() }
   search.oninput = () => {
     clearTimeout(delay)
     delay = setTimeout(filter, 120)
@@ -176,6 +193,25 @@ export function contents(jump) {
 
   return {
     openExample() { if (panel.hidden) open() },
+    // Export independent of the visible filters. Do not send private profiles or decoded labels.
+    bookmarks(scope,signal) {
+      return new Promise((resolve,reject) => {
+        signal.throwIfAborted()
+        const scan = new Worker(new URL('./outline-worker.mjs', import.meta.url), {type:'module'})
+        function finish(data) {
+          signal.removeEventListener('abort',cancel)
+          scan.terminate()
+          if (data.bookmarks) resolve(data.bookmarks)
+          else reject(Error(data.error || 'Could not build PDF bookmarks.'))
+        }
+        const cancel = () => finish({})
+        signal.addEventListener('abort',cancel,{once:true})
+        scan.onerror = scan.onmessageerror = cancel
+        scan.onmessage = ({data}) => finish(data)
+        try { scan.postMessage({file, exportScope:{...scope,count}}) }
+        catch { cancel() }
+      })
+    },
     source(source) {
       close()
       file = source

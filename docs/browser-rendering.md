@@ -11,6 +11,8 @@ one page at a time. Individual pages can still fail after indexing.
 | --- | --- |
 | Test a document in the browser | [Gallery and viewer](#afp-gallery) |
 | Jump to a document or page group | [Use the optional contents panel](#navigate-a-print-job) |
+| Find words on a page | [Search decoded page text](#search-page-text) |
+| Save one group as a PDF | [Select a branch in Contents](#local-pdf-download) |
 | Host the viewer yourself | [Build the viewer](#build-the-viewer) |
 | Resolve missing resources or wrong characters | [Resource files](#external-afp-resources) and [mixed EBCDIC](#mixed-foca-text) |
 | Display many pages without retaining every result | [Long documents and shared photos](#long-documents-and-shared-photos) |
@@ -73,11 +75,13 @@ screens. Closing it leaves the current page open.
 | Find a document or group | Search for `Document 2` or `Group 3`. Select the entry to jump to its first page. Empty groups have no jump target. |
 | Find a page in a batch | Enter a file page number. Numbers count from one across all documents. The panel also shows the page within its document. |
 | Search metadata | Enable **Show names and tags**. In the example, search for `Block 09` or `0801 bis 0900`. Valid file page numbers take priority over numeric labels. |
+| Search a producer's private fields | Select a local [NOP profile](nop-profiles.md#search-private-nops-in-the-browser). Use the exact field names and signature agreed with the producer. |
+| Compare the page with its source | Turn on [Follow preview page](field-inspection.md#follow-the-preview) in the inspector. Selecting a search hit or navigating the outline also changes the list of fields. |
 | Follow a problem | Run [Validate document](validator.md) and enable **Only entries with validation findings**. Select a count to open the first error or warning in that branch. Use **Inspect byte** to reveal local bytes. |
 
 The panel indexes explicit document, named-group and page boundaries
-(BDT, BNG and BPG). It does not infer headings from font size, guess
-reading order or search printed body text. The ordinary page controls
+(BDT, BNG and BPG). It does not infer headings from font size or guess
+reading order. Use **Search page text** for printed words. The ordinary page controls
 remain available without an outline. Page jumps are disabled when the
 preview index is unavailable or page counts disagree. A damaged field
 boundary stops the outline scan. The [field inspector](field-inspection.md)
@@ -88,7 +92,8 @@ or UTF-8 preview of names, inline TLE attributes and locally verified IEL
 labels. Attributes stay on their source group or page. The viewer checks
 each index offset relative to the following document's BDT against the
 observed page or group boundary. It skips unresolved or external references.
-It never follows a link from the input or interprets private NOPs. See
+It never follows a link from the input. Reading private NOPs requires a
+separate profile, which is cleared when you close Contents. See
 [logical tags and indexes](metadata-tags.md) for additional JVM encodings
 and inheritance rules.
 
@@ -101,6 +106,28 @@ smaller than 2 GiB. Optional labels share a budget of 1,048,576 UTF-16
 code units with at most 16 tags per entry. A notice identifies omitted
 metadata. The viewer can still render the document if this optional scan
 fails.
+
+## Search page text
+
+Open [the measurement series](https://carstenartur.github.io/afp/viewer.html?sample=meer),
+expand **Search page text** and enter `0101 / 1000`. Press Enter and
+select the hit to open page 101. **Locate page** shows its group in Contents.
+The search ignores case, soft hyphens and differences in whitespace.
+Use **Stop** to keep the matches found so far. Editing the query or
+closing the search clears the results.
+
+The worker reads pages in sequence without retaining all page texts or
+building an SVG per hit. Results show the first matching excerpt on each
+page, up to 50 at a time. Moving between result batches rereads the
+relevant pages. A skipped page is reported separately from a page without
+a match. Pages with more than 1,048,576 UTF-16 code units of extracted
+text are skipped.
+
+The search uses resolved text runs and mapped FOCA glyph labels in paint
+order. This order may differ from reading order in columns or bidirectional
+layouts. A word split across runs may require a shorter query. Images and
+unmapped outlines require separate OCR. NOPs and tags are outside this
+search. Page text may still contain private or visually obscured data.
 
 ## Build the viewer
 
@@ -231,8 +258,19 @@ with Promise.all as this retains the results in application memory.
 
 ## Local PDF download
 
-Open the document in the local viewer and expand **Export all pages as
-PDF**. Choose a trusted static TrueType fallback for live text. A local
+Expand **Export PDF** for the whole file or current page. For a document
+or a group, choose **PDF** next to its name in **Contents**. Confirm the
+inclusive file page range in the export panel and choose **Download PDF**.
+For example, Group 2 exports pages 101–200 as a 100-page PDF. The selection
+stays fixed if you turn the page. A different file resets it.
+
+The branch shortcut enables bookmarks for that branch and its nested
+groups. The all-pages option can include the complete hierarchy. Empty
+groups are omitted. Only document and group numbers are used in titles.
+Names, tags and NOP values are excluded. Bookmarks require a successful
+structural scan. Disable them to export without that extra scan.
+
+Choose a trusted static TrueType fallback for live text. A local
 sRGB ICC profile enables experimental PDF/A-2b. See [PDF output](pdf.md)
 for API examples, restrictions, independent validation and performance.
 

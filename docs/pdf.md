@@ -121,16 +121,18 @@ description as its final argument. The writer handles XML escaping.
 
 ## Export in the browser
 
-Build the [local viewer](browser-rendering.md), open a file, expand **Export
-all pages as PDF** and choose **Download PDF**. Add a trusted sRGB ICC
+Build the [local viewer](browser-rendering.md#local-pdf-download), open a file
+and expand **Export PDF**. Choose **PDF** on a document or group in
+**Contents** to select a branch with numbered bookmarks. The export panel
+also offers the current page or the whole file. Add a trusted sRGB ICC
 display profile for archive mode. The full font is included if used.
-The library also supports inclusive page ranges.
 
 ```js
 const doc = await openAfp(file)
 try {
   const blob = await doc.pdf({
     first: 1, last: doc.pageCount,
+    bookmarks: [{title: 'Start', page: 1}],
     font: new Uint8Array(await fontFile.arrayBuffer()),
     srgbProfile: new Uint8Array(await iccFile.arrayBuffer())
   })
@@ -147,6 +149,20 @@ Font and profile inputs are limited to 16 MiB each. Use only trusted host
 files. The portable core checks the ICC header, size and RGB display class.
 It does not establish that the color transform is sRGB. An independent
 validator and visual review remain essential.
+
+### Bookmark destinations
+
+Supply bookmarks in preorder. Depth zero is the default. Increase depth
+by at most one per entry. Page numbers start at one **in the exported
+PDF**. When exporting AFP pages 101–200, a link to AFP page 105 targets
+PDF page 5. Only local page destinations are supported.
+
+On the JVM, call `pdf.bookmark(0, "Batch", 1)` and
+`pdf.bookmark(1, "Details", 5)` on a `PdfDocument` before finishing it.
+The writer checks targets against the final page count. Discard partial
+output on failure. The limit is 100,000 entries at depth 0–65, with 256
+UTF-16 units per title and 4,194,304 overall. Treat titles supplied by
+your application as visible to every recipient.
 
 ## Reuse decisions
 

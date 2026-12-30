@@ -251,7 +251,9 @@ export function openAfp(file, {runtime="auto",signal, cmykProfile, resources = [
         if (!request) return close(new Error('Unexpected page response'))
         try {
           if (data.error) throw new Error(data.error)
-          if (data.encoded) request.resolve(data.encoded)
+          if (request.message.rangeOnly) request.resolve(data.range)
+          else if (request.message.textOnly) request.resolve(data.text)
+          else if (data.encoded) request.resolve(data.encoded)
           else if (request.message.raster) {
             const {width,height}=request.message.raster
             request.resolve(new ImageData(data.rgba,width,height))
@@ -276,13 +278,13 @@ export function openAfp(file, {runtime="auto",signal, cmykProfile, resources = [
             faces.map(face => face.family).join(',') + ';base-palette:' + palette + '}'
           document.head.append(style)
         }
-        function render(number, portable, print=false, pdf=null, raster=null) {
+        function render(number, portable, print=false, pdf=null, raster=null, options={}) {
           if (closed) return Promise.reject(new Error('Preview closed'))
           if (!Number.isInteger(number) || number < 1 || number > data.count)
             return Promise.reject(new RangeError('Page out of range'))
           return new Promise((resolvePage, rejectPage) => {
             const id = ++serial
-            const message={id, number, pdf, raster, partners, portable, print, gocaNormalWidthPt, wholePointJpegs}
+            const message={id, number, pdf, raster, ...options, partners, portable, print, gocaNormalWidthPt, wholePointJpegs}
             pending.set(id, {message, resolve:resolvePage, reject:rejectPage})
             if (pending.size===1) dispatch()
           })
@@ -319,19 +321,37 @@ export function openAfp(file, {runtime="auto",signal, cmykProfile, resources = [
           async page(number) {
             return render(number, await (portableMode ??= probe()))
           },
+          async text(number) {
+            return render(number,true,false,null,null,{textOnly:true})
+          },
+          async pageRange(number) {
+            return render(number,false,false,null,null,{rangeOnly:true})
+          },
           async *pages(first=1,last=data.count) {
             if (!Number.isInteger(first) || !Number.isInteger(last) ||
                 first<1 || last>data.count || first>last) throw new RangeError('Invalid page range')
             const portable=await (portableMode ??= probe())
             for (let n=first;n<=last;n++) yield await render(n,portable)
           },
-          async pdf({first=1,last=data.count,font=null,srgbProfile=null}={}) {
-            if (!Number.isInteger(last) || last<first || last>data.count)
+          async pdf({first=1,last=data.count,font=null,srgbProfile=null,bookmarks=[]}={}) {
+            if (!Number.isInteger(first) || first<1 || !Number.isInteger(last) || last<first || last>data.count)
               throw new RangeError('Invalid PDF page range')
             for (const resource of [font,srgbProfile])
               if (resource!==null && (!(resource instanceof Uint8Array) || resource.length>16777216))
                 throw new TypeError('Expected a local font or profile up to 16 MiB')
-            return render(first,true,true,{last,font,srgbProfile})
+            if (!Array.isArray(bookmarks) || bookmarks.length>100000) throw new RangeError('PDF bookmark limit')
+            let units=0, previous=-1
+            const outline=[]
+            for (const {title,page,depth=0} of bookmarks) {
+              if (!Number.isInteger(page) || page<1 || page>last-first+1 ||
+                  !Number.isInteger(depth) || depth<0 || depth>65 || depth>previous+1 ||
+                  typeof title!=='string' || title.length>256 || !title.trim() ||
+                  /[\p{Cc}\p{Cs}\p{Bidi_Control}]/u.test(title) || (units+=title.length)>4194304)
+                throw new RangeError('Invalid PDF bookmark')
+              previous=depth
+              outline.push({title,page,depth})
+            }
+            return render(first,true,true,{last,font,srgbProfile,bookmarks:outline})
           },
           async printSvg(number) {
             return serializePrint(await render(number,true,true))

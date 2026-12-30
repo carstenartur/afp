@@ -23,6 +23,21 @@ before assigning meaning to those bytes.
 4. Close the document to clear the display. Screenshots, copied bytes and
    exports can disclose private values even when the printed page is blank.
 
+## Follow the preview
+
+Select **Follow preview page** to limit the inspector to the displayed
+page, from BPG through EPG. Turning this on clears the field filters.
+Use a filter such as `D3EE9B` for presentation text. Page navigation,
+including [search hits](browser-rendering.md#search-page-text), refreshes
+the list and clears the previous byte display. Select a field explicitly
+to reveal its contents. Field positions remain absolute file offsets.
+
+Turn following off to inspect the whole file. For a field inside a page,
+**Show page** verifies the byte range against the renderer's index before
+offering a jump. Fields between pages, such as a group-level NOP, have
+no unique target. Page links need a working preview index. The ordinary
+file scan remains independent.
+
 ## Choose a reading policy
 
 The existing `AfpParser` and page readers accept NOPs between fields in

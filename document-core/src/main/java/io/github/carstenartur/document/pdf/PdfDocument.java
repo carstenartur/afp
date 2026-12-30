@@ -51,6 +51,21 @@ public final class PdfDocument implements DocumentJob.Target {
     int stream(String dict, byte[] data) throws IOException { return objects.stream(dict, data); }
     void object(int id, String body) throws IOException { objects.object(id, body); }
 
+    /**
+     * Add an initially open, local bookmark in preorder before finishing the PDF.
+     * The destination can refer to an output page yet to be written. Its existence
+     * is checked at finish. Titles are visible to recipients.
+     *
+     * @param depth zero for a top-level entry, up to 65, without skipped levels
+     * @param title nonblank Unicode text without control characters, up to 256 UTF-16
+     *              units per entry and 4,194,304 units across up to 100,000 entries
+     * @param page one-based page number in the output PDF
+     */
+    public void bookmark(int depth, String title, int page) {
+        if (finished || failed) throw new IllegalStateException("Closed or failed PDF");
+        objects.bookmark(depth, title, page);
+    }
+
     static String num(double x) {
         if (!Double.isFinite(x) || Math.abs(x) > 100000000)
             throw new IllegalArgumentException("PDF coordinate out of range");

@@ -3,6 +3,7 @@
 // MO:DCA AFPC-0004-10, pp. 62-65, 76-82, 197-198, 342-343 and 381.
 import cp500 from './cp500.mjs'
 import {fields, payload} from './fields.mjs'
+import {parseNopProfile} from './nop-profile.mjs'
 
 const kinds = {BDT:'document', BNG:'group', BPG:'page'}
 const utf8 = new TextDecoder('utf-8', {fatal:true})
@@ -70,8 +71,9 @@ const limited = 'Some labels were omitted to limit memory use.'
 
 // Only a directly observed BPG or BNG in the following document can be
 // matched by an IEL. A reference never becomes a seek or a network request.
-export async function buildOutline(file, {labels=false, active=()=>true, progress=()=>{}}={}) {
+export async function buildOutline(file, {labels=false, profile=null, active=()=>true, progress=()=>{}}={}) {
   if (file.size >= 0x80000000) throw Error('The outline requires a file smaller than 2 GiB.')
+  const nop = profile === null ? null : parseNopProfile(profile)
   const notices = new Set(), nodes = [], stack = [], pending = new Map()
   const counts = {document:0, group:0, page:0}
   const root = {code:500, index:-1}
@@ -111,6 +113,11 @@ export async function buildOutline(file, {labels=false, active=()=>true, progres
       segment = null
       data = buffer.subarray(0, used)
     }
+    if (e.name === 'NOP') {
+      const scope = {BDT:'DOCUMENT', BNG:'PAGE_GROUP', BPG:'PAGE'}[frame.field]
+      if (scope) for (const value of nop(data, scope)) add(nodes[frame.index].tags, 'NOP · '+value)
+      return
+    }
     const m = metadata(data, e.name, frame.code)
     if (e.name === 'IEL') {
       if (frame.field !== 'BDI' || pending.size >= 16384) return notices.add(unresolved)
@@ -132,7 +139,7 @@ export async function buildOutline(file, {labels=false, active=()=>true, progres
     }
   }
 
-  for await (const e of fields(file, active, labels)) {
+  for await (const e of fields(file, active, labels || !!nop)) {
     if (e.number > 4000000) throw Error('Outline field limit reached.')
     if (e.at >= nextProgress) {
       progress(e.at)
@@ -224,13 +231,14 @@ export async function buildOutline(file, {labels=false, active=()=>true, progres
         parent.first ||= node.first
         parent.last = node.last
       }
-    } else if (labels && !outer.hidden && (field === 'TLE' || field === 'IEL')) {
+    } else if (!outer.hidden && ((labels && (field === 'TLE' || field === 'IEL')) ||
+                                 (nop && field === 'NOP' && outer.index >= 0))) {
       try { annotate(e, outer) }
       catch {
         // Once a segment fails, never interpret the tail as a new attribute.
         segment = e.flags & 32 ? field : null
         used = -1
-        notices.add(skipped)
+        notices.add(field === 'NOP' ? 'Some NOP records could not be decoded.' : skipped)
       }
     }
   }
@@ -239,4 +247,21 @@ export async function buildOutline(file, {labels=false, active=()=>true, progres
   discardIndex()
   if (segment) notices.add(skipped)
   return {nodes, pageCount:counts.page, notices:[...notices]}
+}
+
+// Only structural names go into a recipient's PDF. Use the actual subtree,
+// not matching ranges: a document and its only group can cover identical pages.
+export function bookmarks({nodes}, index = -1) {
+  const root = nodes[index]
+  if (index !== -1 && (!root?.first || root.kind === 'page')) throw Error('Invalid PDF selection.')
+  const first = root?.first ?? 1, items = [], levels = new Uint8Array(nodes.length)
+  for (let i=Math.max(0,index); i<nodes.length; i++) {
+    const node=nodes[i]
+    if (root && node.at >= root.end) break
+    if (!node.first || node.kind==='page') continue
+    const depth = levels[i] = i===index || node.parent<0 ? 0 : levels[node.parent]+1
+    if (items.length>=100000) throw Error('Too many PDF bookmarks. Select a smaller group.')
+    items.push({depth, title:(node.kind==='group'?'Group ':'Document ')+node.number, page:node.first-first+1})
+  }
+  return items
 }

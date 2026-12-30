@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import {buildOutline} from './outline-model.mjs'
+import {buildOutline, bookmarks} from './outline-model.mjs'
 
 // Retain the index off the UI thread, and send only one screen at a time.
 const batch = 60
@@ -97,11 +97,27 @@ function show(locate) {
 
 self.onmessage = async ({data}) => {
   try {
+    if (data.exportScope) {
+      const outline = await buildOutline(data.file)
+      const {count,index,first,last} = data.exportScope
+      const selected = outline.nodes[index]
+      if (count !== outline.pageCount || (index !== -1 &&
+          (first !== selected?.first || last !== selected?.last)))
+        throw Error('Could not verify the selected range.')
+      self.postMessage({bookmarks:bookmarks(outline,index)})
+      return
+    }
     if (data.file) {
       current = data.page
       findings = data.issues
+      let profile = null
+      if (data.profileFile) {
+        if (data.profileFile.size > 65536) throw Error('NOP profile exceeds 64 KiB.')
+        try { profile = new TextDecoder('utf-8',{fatal:true}).decode(await data.profileFile.arrayBuffer()) }
+        catch { throw Error('Cannot read the UTF-8 NOP profile.') }
+      }
       model = await buildOutline(data.file, {
-        labels:data.labels, progress:at => self.postMessage({progress:at})
+        labels:data.labels, profile, progress:at => self.postMessage({progress:at})
       })
       index(model.nodes)
       annotate()

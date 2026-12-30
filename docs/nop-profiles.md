@@ -60,6 +60,47 @@ the encoding of private data. A group NOP has no implied inheritance.
 `PAGE_GROUP` also matches records between or after pages within a group.
 A producer's exact placement policy may require additional checks.
 
+## Search private NOPs in the browser
+
+Open an AFP file in the [viewer](https://carstenartur.github.io/afp/viewer.html),
+choose **Contents**, then select a local file under **Private NOP profile**.
+This explicitly enables matching NOP labels independently of **Show names and
+tags**. Select **Remove profile**, close Contents or change the AFP file to
+clear the profile. Private NOP labels stay out of PDF bookmarks.
+
+The fixed archive example above works in the browser. For a different
+producer, suppose a page contains a NOP with the UTF-8 bytes of
+`ACME:7123|001`. Save the following as `mail.properties` and select it.
+Searching for `id = 7123` now locates that page. All examples are synthetic.
+
+```properties
+name=Mail
+format=delimited
+signature=ACME:
+scope=PAGE
+columns=id,batch
+```
+
+Only select a profile you trust. A delimited profile displays every declared
+column. Use fixed slices to expose just the byte ranges you need. A signature
+or scope mismatch produces no labels. A malformed matching record contributes
+no partial values.
+
+The browser accepts a subset of the Java format.
+
+- Use UTF-8 properties up to 64 KiB with one literal `key=value` per line.
+  Blank lines and lines starting with `#` or `!` are ignored. Duplicate
+  keys, escapes and continuations are rejected.
+- Choose `fixed` or `delimited` and supply exactly one nonempty `signature`
+  or `signatureHex` of up to 256 bytes. Use `UTF-8` (default), `IBM500`,
+  `IBM273` or `IBM037`. The available scopes are `DOCUMENT`, `PAGE_GROUP`,
+  `PAGE` and `ANY` (default, within the document hierarchy).
+- Use up to 16 fields per record with names up to 128 characters and values
+  up to 1,024 UTF-16 code units. A fixed slice spans at most 4,096 bytes.
+  The viewer rejects control and formatting characters in labels and applies
+  its [overall outline limits](browser-rendering.md#navigate-a-print-job).
+- Use Java for additional formats, index scope or private multipart records.
+
 ## Define the record layout
 
 The required keys are `name` and `format`. Profile names may contain up to

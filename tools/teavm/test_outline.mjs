@@ -98,3 +98,25 @@ await assert.rejects(buildOutline(data(doc,hex('5a0009'),edt)), /header|length/)
 await assert.rejects(buildOutline(data(doc,...Array(65).fill(group))), /nesting/)
 await assert.rejects(buildOutline(job,{active:()=>false}), {name:'AbortError'})
 console.log('AFP outline hierarchy, label provenance, privacy and verified jumps passed')
+
+// Bookmarks are a subtree in output coordinates. Private text is never a title.
+const {bookmarks} = await import('../../target/viewer/outline-model.mjs')
+const privateProfile = 'name=Mail\nformat=delimited\nsignature=ACME:\nscope=PAGE\ncolumns=id,batch'
+const nop1 = sf('d3eeee','41434d453a37',32), nop2 = sf('d3eeee','3132337c303031')
+const mail = data(doc,page,epg,group,page,nop1,nop2,epg,group,page,epg,eng,eng,edt,doc,page,epg,edt)
+const opts = {profile:privateProfile}
+const profiled = await buildOutline(mail,opts)
+assert.deepEqual(profiled.nodes[3].tags,['NOP · id = 7123','NOP · batch = 001'])
+assert.ok(profiled.nodes.every(n=>!n.title))
+assert.ok(!JSON.stringify(await buildOutline(mail,labels)).includes('7123'))
+assert.deepEqual(bookmarks(profiled,2), [
+  {depth:0,title:'Group 1',page:1},{depth:1,title:'Group 2',page:2}
+])
+assert.deepEqual(bookmarks(profiled).map(x=>[x.title,x.page]),
+  [['Document 1',1],['Group 1',2],['Group 2',3],['Document 2',4]])
+assert.deepEqual(bookmarks(named).map(x=>x.title),['Document 1','Group 1','Group 2','Document 2'])
+assert.throws(()=>bookmarks(named,5))
+const invalidNop = await buildOutline(data(doc,page,nop1,tag,nop2,epg,edt),opts)
+assert.ok(invalidNop.notices.length)
+assert.deepEqual(invalidNop.nodes[1].tags,[])
+console.log('Private profile selection and local PDF destinations passed')

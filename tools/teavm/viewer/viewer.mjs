@@ -1,12 +1,13 @@
 import {contents} from './outline.mjs'
-import {inspect} from './inspector.mjs'
+import {inspect, inspectPage, attachPreview} from './inspector.mjs'
+import {textSearch} from './text-search.mjs'
 import {validationSource} from './validator.mjs'
 import {openAfp} from './index.mjs'
 
 const input = document.querySelector('#document')
 const status = document.querySelector('output')
 const pages = document.querySelector('main')
-const nav = document.querySelector('form')
+const nav = document.querySelector('.actions form')
 const number = document.querySelector('[type=number]')
 const previous = document.querySelector('#previous')
 const next = document.querySelector('#next')
@@ -14,8 +15,30 @@ const cancel = document.querySelector('#cancel')
 const panel = document.querySelector('#export')
 const download = document.querySelector('#pdf')
 const result = document.querySelector('#pdf-status')
-let controller, handle, current, turn = 0
-const outline = contents(show)
+const range = document.querySelector('#pdf-range')
+const includeBookmarks = document.querySelector('#pdf-bookmarks')
+const selection = document.querySelector('#pdf-selection')
+let controller, handle, current, chosen, turn = 0
+const outline = contents(show, choosePdf)
+const search = textSearch(show)
+
+function choosePdf(scope) {
+  if (!handle || download.disabled) return
+  chosen = scope
+  selection.textContent = scope.name+' · pages '+scope.first+'–'+scope.last
+  selection.hidden = false
+  range.value = 'selection'
+  includeBookmarks.disabled = false
+  includeBookmarks.checked = true
+  result.textContent = ''
+  panel.open = true
+  range.focus()
+  panel.scrollIntoView({block:'nearest'})
+}
+range.onchange = () => {
+  result.textContent = ''
+  includeBookmarks.disabled = range.value === 'page'
+}
 
 async function localResource(id) {
   const file = document.querySelector(id).files[0]
@@ -27,27 +50,48 @@ async function localResource(id) {
 download.onclick = async () => {
   const doc = handle
   if (!doc) return
-  download.disabled = true
-  result.textContent = 'Exporting ' + doc.pageCount + ' pages…'
+  const scope = range.value === 'selection' ? chosen : range.value === 'page' ?
+    {first:current,last:current} : {first:1,last:doc.pageCount,index:-1}
+  const {first,last} = scope
+  const marks = includeBookmarks.checked && !includeBookmarks.disabled
+  const signal = controller.signal
+  download.disabled = range.disabled = includeBookmarks.disabled = true
+  result.textContent = 'Exporting pages '+first+'–'+last+'…'
   try {
     const [font, srgbProfile] = await Promise.all([localResource('#pdf-font'), localResource('#pdf-icc')])
     if (handle !== doc) return
-    const blob = await doc.pdf({font, srgbProfile})
+    const bookmarks = marks ? await outline.bookmarks(scope,signal) : []
+    if (handle !== doc) return
+    const blob = await doc.pdf({first,last,font,srgbProfile,bookmarks})
     if (handle !== doc) return
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = srgbProfile ? 'document-2b.pdf' : 'document.pdf'
+    const suffix = range.value==='all' ? '' : '-'+first+(last===first?'':'-'+last)
+    a.download = 'document'+suffix+(srgbProfile ? '-2b.pdf' : '.pdf')
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 60000)
-    result.textContent = 'PDF created.'
+    result.textContent = 'PDF created. Pages '+first+'–'+last+', '+bookmarks.length+' bookmarks.'
   } catch (error) {
     if (handle === doc) result.textContent = error.message
   } finally {
-    if (handle === doc) download.disabled = false
+    if (handle === doc) {
+      download.disabled = range.disabled = false
+      includeBookmarks.disabled = range.value==='page'
+    }
   }
 }
 
 function stop(message, keepFile = false) {
+  search.source(null)
+  attachPreview(null,null)
+  chosen = null
+  range.value = 'all'
+  selection.hidden = true
+  selection.textContent = ''
+  document.querySelector('#pdf-font').value = ''
+  document.querySelector('#pdf-icc').value = ''
+  range.disabled = includeBookmarks.disabled = includeBookmarks.checked = false
+  panel.open = false
   if (!keepFile) {
     outline.source(null)
     inspect(null)
@@ -72,6 +116,8 @@ async function show(n) {
   const ticket = ++turn
   current = n
   outline.select(n)
+  inspectPage(n)
+  search.select(n)
   number.value = n
   status.textContent = 'Rendering…'
   try {
@@ -126,6 +172,8 @@ async function openFile(file, example = false) {
       gocaNormalWidthPt:Number(document.querySelector('#gocaWidth').value.replace(',', '.'))})
     if (active.signal.aborted) return
     handle = doc
+    attachPreview(doc,show)
+    search.source(doc)
     number.max = doc.pageCount
     outline.ready(doc.pageCount)
     panel.hidden = nav.hidden = false

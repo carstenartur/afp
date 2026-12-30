@@ -46,7 +46,7 @@ export async function* fields(source, running, withBody = true) {
       if (!running()) return
       if (body.length !== length-9) throw Error('Incomplete field at byte '+at)
     }
-    yield {id, name, at, length, flags:window[p+6], number:++number, body,
+    yield {id, name, at, length, flags:window[p+6], number:++number, body, page:current,
       scope:[active && 'Document '+active,groups.length && 'Group '+groups.join('.'),
         current && 'Page '+current].filter(Boolean).join(' · ') || 'File'}
     if (name==='EPG') current=0

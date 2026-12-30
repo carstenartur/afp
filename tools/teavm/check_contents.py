@@ -3,6 +3,7 @@
 
 
 def check_contents(tab, url):
+    from pathlib import Path
     from playwright.sync_api import expect
     tab.goto(url + '?sample=meer')
     status = tab.locator('output')
@@ -37,6 +38,20 @@ def check_contents(tab, url):
     expect(entries).to_have_count(0)
     expect(status).to_have_text('Page 999 of 1000')
     tab.locator('#cancel').click()
+    tab.locator('#document').set_input_files(Path('target/consumer/samples/reise.afp'))
+    expect(status).to_have_text('Page 1 of 2', timeout=30000)
+    tab.locator('#text-search summary').click()
+    tab.locator('#text-query').fill('ticket 02/02')
+    tab.locator('#text-run').click()
+    hit = tab.locator('#text-results button')
+    expect(hit).to_have_count(1, timeout=15000)
+    hit.click()
+    expect(status).to_have_text('Page 2 of 2')
+    expect(tab.locator('main')).to_contain_text('02/02')
+    tab.locator('#inspect summary').click()
+    tab.locator('#field-follow').check()
+    expect(tab.locator('#field-list button').first).to_contain_text('Page 2 · Byte')
+    tab.locator('#cancel').click()
 
 
 def check_safari_contents(browser, url):
@@ -50,4 +65,116 @@ def check_safari_contents(browser, url):
     link.click()
     wait.until(lambda b: b.find_element('css selector', 'output').text == 'Page 101 of 1000')
     wait.until(lambda b: '0101 / 1000' in b.find_element('css selector', 'main').get_attribute('textContent'))
+    browser.find_element('css selector','#inspect summary').click()
+    browser.find_element('id','field-follow').click()
+    wait.until(lambda b: 'Page 101 · Byte' in b.find_element('id','field-list').text)
     print('Safari opened page 101 from the second page group')
+
+
+def check_document_tools(tab, load, field, page):
+    """Use one print job to check page/field offsets, disclosure and PDF destinations."""
+    from pathlib import Path
+    from playwright.sync_api import expect
+    import subprocess
+    doc = field('d3a8a8', 'DOCUMENT'.encode('cp500') + bytes(2))
+    group = field('d3a8ad', 'PRIVATE1'.encode('cp500'))
+    end, close = field('d3a9ad'), field('d3a9a8')
+    note = field('d3eeee', b'ACME:7123|001')
+    second = page('Two <test>').replace(field('d3a8af'), field('d3a8af') + note)
+    # Two adjacent TRNs spell one word on the same baseline.
+    prefix = bytes.fromhex('d3012c07e50064000500')
+    split = prefix + b'\x06\xdb' + 'Rech'.encode('cp500') + b'\x06\xda' + 'nung'.encode('cp500')
+    before = page('One').replace(field('d3ee9b',prefix+b'\x05\xda'+'One'.encode('cp500')), field('d3ee9b',split))
+    job = doc + before + group + second + group + page('Three') + end + end + close + doc + page('Four') + close
+    load(job, 'Page 1 of 4')
+    tab.locator('#contents-toggle').click()
+    tree = tab.locator('#contents-list')
+    expect(tree).to_contain_text('Group 1')
+    expect(tree).not_to_contain_text('7123')
+    tab.locator('#nop-options summary').click()
+    profile = tab.locator('#nop-profile')
+    profile.set_input_files(dict(name='mail.properties',mimeType='text/plain',
+        buffer=b'name=Mail\nformat=delimited\nsignature=ACME:\nscope=PAGE\ncolumns=id,batch'))
+    # A profile reload starts at page 1. Search includes collapsed groups.
+    expect(tab.locator('#nop-clear')).to_be_visible()
+    tab.locator('#contents-search').fill('id = 7123')
+    expect(tree).to_contain_text('NOP · batch = 001')
+    expect(tree).not_to_contain_text('PRIVATE1')
+    tree.locator('.destination').click()
+    expect(tab.locator('output')).to_have_text('Page 2 of 4')
+    tab.locator('#nop-clear').click()
+    expect(tree).to_contain_text('Page 2')
+    expect(tree).not_to_contain_text('7123')
+    expect(tab.locator('#contents-search')).to_have_value('')
+
+    tab.locator('#text-search summary').click()
+    tab.locator('#text-query').fill('Rechnung')
+    tab.locator('#text-run').click()
+    expect(tab.locator('#text-results mark')).to_have_text('Rechnung')
+    tab.locator('#text-query').fill('7123')
+    tab.locator('#text-run').click()
+    expect(tab.locator('#text-summary')).to_contain_text('4 of 4 pages checked · No matches')
+    tab.locator('#text-query').fill('TWO <test>')
+    tab.locator('#text-query').press('Enter')
+    expect(tab.locator('#text-results mark')).to_have_text('Two <test>')
+    expect(tab.locator('#text-results test')).to_have_count(0)
+    tab.locator('#text-query').fill('four')
+    tab.locator('#text-run').click()
+    tab.locator('#text-results [data-page="4"]').click()
+    expect(tab.locator('output')).to_have_text('Page 4 of 4')
+    expect(tab.locator('#contents-position')).to_contain_text('Document 2')
+    tab.locator('#text-search summary').click()
+    expect(tab.locator('#text-query')).to_have_value('')
+
+    tab.locator('#inspect summary').click()
+    rows = tab.locator('#field-list button')
+    expect(rows).to_have_count(1)
+    rows.first.click()
+    expect(tab.locator('#field-jump')).to_have_text('Show page 2')
+    tab.locator('#field-jump').click()
+    expect(tab.locator('output')).to_have_text('Page 2 of 4')
+    tab.locator('#field-follow').check()
+    expect(rows.first).to_contain_text('BPG')
+    expect(rows.first).to_contain_text('Page 2 · Byte '+str(job.index(second)))
+    expect(tab.locator('#field-bytes')).to_be_empty()
+    tab.locator('#next').click()
+    expect(rows.first).to_contain_text('Page 3 · Byte '+str(job.index(page('Three'))))
+    expect(rows.last).to_contain_text('EPG')
+    expect(tab.locator('#contents-position')).to_contain_text('Page 3 of 3')
+    tab.locator('#inspect summary').click()
+
+    font = Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf')
+    tab.locator('[aria-label="Export Group 1 as PDF"]').click()
+    expect(tab.locator('#pdf-range')).to_have_value('selection')
+    expect(tab.locator('#pdf-bookmarks')).to_be_checked()
+    tab.locator('#pdf-font').set_input_files(font)
+
+    def download_pdf():
+        with tab.expect_download(timeout=30000) as downloaded:
+            tab.locator('#pdf').click()
+        path = downloaded.value.path()
+        return path.read_bytes(), subprocess.check_output(['pdftotext',path,'-']).decode()
+
+    pdf, printed = download_pdf()
+    assert 'Two <test>' in printed and 'Three' in printed and 'Rech' not in printed and 'Four' not in printed
+    assert b'/Outlines ' in pdf and pdf.count(b'/Dest [') == 2
+    # PDF object order is independent of the outline. Check actual page references.
+    import re
+    kids = re.search(rb'/Type /Pages /Count 2 /Kids \[([^\]]+)\]', pdf).group(1)
+    pages = re.findall(rb'(\d+) 0 R',kids)
+    links = re.findall(rb'/Title <FEFF([0-9A-F]+)> [^\n]+?/Dest \[(\d+) 0 R',pdf)
+    targets = {bytes.fromhex(title.decode()).decode('utf-16-be'):dest for title,dest in links}
+    assert targets == {'Group 1':pages[0], 'Group 2':pages[1]}
+    tab.locator('[aria-label="Export Document 2 as PDF"]').click()
+    pdf, printed = download_pdf()
+    assert 'Four' in printed and 'Three' not in printed and pdf.count(b'/Dest [') == 1
+    tab.locator('#pdf-range').select_option('page')
+    pdf, printed = download_pdf()
+    assert 'Three' in printed and 'Four' not in printed and b'/Outlines ' not in pdf
+    tab.locator('#cancel').click()
+    expect(tab.locator('#text-results')).to_be_empty()
+    expect(tab.locator('#field-follow')).not_to_be_checked()
+    expect(tab.locator('#pdf-range')).to_have_value('all')
+    expect(tab.locator('#pdf-bookmarks')).not_to_be_checked()
+    expect(tab.locator('#pdf-font')).to_have_value('')
+    print('Local search, NOP opt-in, page fields and PDF ranges passed', flush=True)

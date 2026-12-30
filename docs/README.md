@@ -13,6 +13,8 @@ at the corresponding Git tag.
 | Open an AFP file without installing Java | [Try the gallery](browser-rendering.md#afp-gallery) | Use the [advanced viewer](https://carstenartur.github.io/afp/viewer.html) for external resources and colour profiles. |
 | Write one SVG per page | [Run the Java sample](user-guide.md#run-the-sample) | A new output directory should contain `page-1.svg`. |
 | Find a section in a long print job | [Navigate by document and page group](browser-rendering.md#navigate-a-print-job) | [Try the 1,000-page example](https://carstenartur.github.io/afp/viewer.html?sample=meer) or opt in to search named fields and logical tags. |
+| Find a phrase and inspect its source | [Search page text](browser-rendering.md#search-page-text) | [Follow the preview](field-inspection.md#follow-the-preview) to see the fields on the matching page. |
+| Export only one group | [Select a PDF range](browser-rendering.md#local-pdf-download) | Check numbered [bookmark destinations](pdf.md#bookmark-destinations) against the exported pages. |
 | Count pages without painting them | [Listen for page events](user-guide.md#count-pages-without-rendering) | A resource file can legitimately have no pages. |
 | Diagnose output from a writer | [Validate a print file](validator.md) | Compare the actual value at the reported byte with the permitted range. Save the JSON report for your build. |
 | Find a tag or inspect a damaged stream | [Inspect fields and export metadata](field-inspection.md) | Check scope, code page and diagnostics before using private values. |
