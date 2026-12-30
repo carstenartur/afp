@@ -1,10 +1,22 @@
-# AFP browser preview
+# @carstenhammer/afp · AFP browser preview
 
 Render an Advanced Function Presentation document one page at a time in a browser.
 The viewer reads a local `File` or `Blob` in a dedicated worker. It can return live SVG,
 print SVG, raster pixels and PDF. No conversion service is required.
 
-[Try the gallery](https://carstenartur.github.io/afp/) · [Browser guide](https://github.com/carstenartur/afp/blob/main/docs/browser-rendering.md) · [TypeScript API](https://github.com/carstenartur/afp/blob/main/tools/teavm/npm/index.d.ts) · [Source](https://github.com/carstenartur/afp)
+[Try the gallery](https://carstenartur.github.io/afp/) · [Full viewer](https://carstenartur.github.io/afp/viewer.html) · [Integration and TypeScript](https://github.com/carstenartur/afp/blob/main/docs/npm.md) · [API declarations](https://github.com/carstenartur/afp/blob/main/tools/teavm/npm/index.d.ts) · [Source](https://github.com/carstenartur/afp)
+
+**Version scope.** This README covers the `0.1.0-alpha.3` build.
+The [published second alpha](https://www.npmjs.com/package/@carstenhammer/afp/v/0.1.0-alpha.2)
+also runs the first-page example. Check the installed `index.d.ts` for your
+exact API. The hosted viewer includes additional controls for navigation,
+validation, inspection and comparison.
+
+| Browser API | `0.1.0-alpha.2` | `0.1.0-alpha.3` build |
+| --- | --- | --- |
+| SVG, raster images, PDF, external AFP resources | Yes | Yes |
+| `text()`, `pageRange()` | No | Yes |
+| PDF `bookmarks`, ICC `cmykProfile` | No | Yes |
 
 > **Experimental support.** The worker indexes the complete stream before it
 > renders a page. An individual page can still fail if a resource is missing
@@ -13,14 +25,26 @@ print SVG, raster pixels and PDF. No conversion service is required.
 
 ## Display the first page
 
-Use npm and Python 3 in a new directory. The command below selects this
-package version from npm once published. For a local build, replace the
-package specifier with the path to `carstenhammer-afp-0.1.0-alpha.3.tgz`.
+Start in an empty directory with npm and Python 3 available. Choose **one**
+install command. This one pins the second alpha from the registry.
 
 ```sh
-npm install --ignore-scripts @carstenhammer/afp@0.1.0-alpha.3
-mkdir -p public
-cp -R node_modules/@carstenhammer/afp public/afp
+npm install --save-exact --ignore-scripts @carstenhammer/afp@0.1.0-alpha.2
+```
+
+For the third alpha, install the [locally built archive](https://github.com/carstenartur/afp/blob/main/docs/npm.md#build-the-npm-archive)
+from your project directory.
+
+```sh
+npm install --ignore-scripts ./carstenhammer-afp-0.1.0-alpha.3.tgz
+```
+
+For either version, copy the complete package into a new static directory.
+
+```sh
+npm ls @carstenhammer/afp
+mkdir -p public/afp
+cp -R node_modules/@carstenhammer/afp/. public/afp/
 ```
 
 Save the following as `public/index.html`.
@@ -29,7 +53,9 @@ Save the following as `public/index.html`.
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Local AFP preview</title>
+<style>main svg { max-width: 100%; height: auto }</style>
 <label>AFP document <input type="file"></label>
 <button disabled>Close</button>
 <output aria-live="polite"></output>
@@ -83,7 +109,8 @@ Start the server and open [localhost](http://127.0.0.1:8080/).
 python3 -m http.server 8080 --bind 127.0.0.1 --directory public
 ```
 
-Choose a file or download a sample from the gallery. **Close** aborts
+Choose a file or try [the two-page ticket](https://carstenartur.github.io/afp/samples/reise.afp).
+Expect `Page 1 of 2` and the selected runtime. **Close** aborts
 indexing or releases the active document. The package omits the sample UI
 and gallery documents.
 
@@ -100,8 +127,8 @@ finished or abort the signal passed to `openAfp`.
 | Call on an open document | Result | Use |
 | --- | --- | --- |
 | `await doc.page(1)` | `SVGSVGElement` | Display in the DOM with document fonts and images |
-| `await doc.text(1)` | `string` | Read resolved text runs and mapped glyph labels in paint order, up to 1,048,576 UTF-16 units. No OCR. |
-| `await doc.pageRange(1)` | `{start, length}` | Locate BPG through EPG in the original file. The byte offset is zero-based. |
+| `await doc.text(1)` | `string` | **alpha.3** · Read resolved text runs and mapped glyph labels in paint order, up to 1,048,576 UTF-16 units. No OCR. |
+| `await doc.pageRange(1)` | `{start, length}` | **alpha.3** · Locate BPG through EPG in the original file. The byte offset is zero-based. |
 | `doc.pages(first, last)` | Async iterator of SVG elements | Process a page range in order |
 | `await doc.printSvg(1)` | SVG string | Save a page with portable image references |
 | `await doc.raster(1, 600, 800)` | `ImageData` | Draw a white-backed preview on a canvas |
@@ -177,10 +204,11 @@ are limited to 16 MiB each.
 
 ```js
 const font = new Uint8Array(await fontFile.arrayBuffer())
-const pdf = await doc.pdf({first: 1, last: 1, font, bookmarks: [{title:'Cover', page:1}]})
+const pdf = await doc.pdf({first: 1, last: 1, font})
 ```
 
-Optional bookmark titles are visible to recipients. Supply entries in
+**alpha.3** adds `bookmarks: [{title: 'Cover', page: 1}]` to the PDF options.
+Titles are visible to recipients. Supply entries in
 preorder with depth zero at the root and a one-based page number **within
 the PDF**. The first exported page is always PDF page 1.
 
@@ -211,13 +239,15 @@ An explicit positive descriptor width takes precedence.
 
 | Option or feature | Behavior |
 | --- | --- |
+| `wholePointJpegs: true` | Round axis-aligned JPEG placements for comparison with xAFP. The default preserves fractional positions. |
 | `mixedFonts: [{singleByte: 2, doubleByte: 3}]` | Shift-out and shift-in switch between the selected local FOCA IDs. Finish the shifted run before changing fonts or ending the object. |
 | `variations: {wdth: 120}` | Request a variable font axis. Each tag has four ASCII letters, numbers or spaces. |
 | `palette: 1` | Request the second CPAL palette. Requires a matching font and browser CSS support. |
 | Embedded fonts | Horizontal and vertical Unicode, linked fonts and named collection members, raster masks, Type 1 outlines and selected COLR paints. |
 | Unmapped text | Diagnostic IBM500 monospace. Check your code page before trusting the output. |
 | IOCA | Raw bilevel, gray, RGB, JPEG and CCITT Group 3 and 4 strips. |
-| GOCA | Rotated areas, mapping modes, device-font IBM500 text, markers, bilevel images, patterns and selected RGB gradients. |
+| GOCA | Rotated areas, mapping modes, device-font IBM500 text, markers, bilevel images, patterns and selected RGB gradients. The alpha.3 preview also approximates device CMYK gradients in RGB. |
+| Barcodes | Selected Data Matrix objects. The alpha.3 build adds Code 128, QR Code and PDF417. Verify scans at the intended print resolution. |
 
 The browser checks isolated SVG support before painting complex glyphs.
 It can use a bounded canvas fallback for unsupported gradients or masks.
@@ -226,7 +256,7 @@ for limits and font requirements.
 
 ## CMYK input profiles
 
-**Available from 0.1.0-alpha.3.** Deploy `icc.mjs` and `icc.wasm` alongside
+**alpha.3** · Deploy `icc.mjs` and `icc.wasm` alongside
 the worker. Earlier packages lack the `cmykProfile` option. Supply your own
 profile with permission to use it. The package contains no print profiles.
 
@@ -251,8 +281,15 @@ GOCA colors and the PDF/A output intent are independent settings.
 - Check your content security policy for local workers, same-origin
   fetches, WebAssembly compilation, dynamic styles and `data:` images.
   Shared photos and print SVG raster fallback also require `blob:` images.
+- The worker reads selected files locally. Serve your own copy for sensitive
+  jobs and review any logging, third-party scripts or upload handlers in
+  the host application. Treat exported files as sensitive too.
 - Use only documents and fonts you have permission to display or embed.
-  The original AFP sources are MIT licensed. Retain `LICENSE`, `NOTICE`
+  The original AFP sources are MIT licensed. The browser package includes
+  third-party components under their own terms. Retain `LICENSE`, `NOTICE`
   and `licenses/` with redistributed bundles.
+
+See [worker and deployment troubleshooting](https://github.com/carstenartur/afp/blob/main/docs/npm.md#troubleshooting)
+for MIME types, CSP, missing assets and version mismatches.
 
 Portions of this software are copyright © 2025 The FreeType Project (www.freetype.org). All rights reserved.

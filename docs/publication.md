@@ -15,10 +15,23 @@ specific version. A version recorded in this checkout can precede publication.
 | Channel | How to identify the build | Contents and limits |
 | --- | --- | --- |
 | [GitHub releases](https://github.com/carstenartur/afp/releases) | Tag, commit and release checksums | See the [0.1.0-alpha.2 notes](releases/0.1.0-alpha.2.md) for the Java library and browser assets. Maven runtime dependencies are separate. |
-| [npm](https://www.npmjs.com/package/@carstenhammer/afp) | Exact version and registry integrity | Install the [browser package](../tools/teavm/npm/README.md) including its worker, WebAssembly modules and notices. |
-| [Hosted gallery](https://carstenartur.github.io/afp/) | [Pages deployment and live checks](https://github.com/carstenartur/afp/actions/workflows/browser.yml) | Static viewer and three generated examples. This can be newer than the tagged release. |
+| [npm](https://www.npmjs.com/package/@carstenhammer/afp) | Exact version and registry integrity | Check the [version table](npm.md#choose-a-version) and install the [browser package](../tools/teavm/npm/README.md) including its worker, WebAssembly modules and notices. |
+| [Hosted gallery](https://carstenartur.github.io/afp/) | [Pages deployment and live checks](https://github.com/carstenartur/afp/actions/workflows/browser.yml) | Static viewer, three generated examples and the [searchable guides](https://carstenartur.github.io/afp/docs/). This can be newer than the tagged release. |
 | [Source checkout](https://github.com/carstenartur/afp) | Full Git commit | Build with JDK 25. The version in the POM alone cannot identify changes after a tag. |
 | [Zenodo](https://doi.org/10.5281/zenodo.25653171) | Concept DOI for all versions | Use the version-specific record for a particular release. See [CITATION.cff](../CITATION.cff). |
+
+### Check npm tags
+
+An unversioned install resolves `latest`. The release workflow publishes
+with `--tag alpha`, leaving `latest` unchanged. The two tags can point to
+different versions. Check both before following a guide. For reproducible
+deployments, [pin the exact package](npm.md#install-from-npm).
+
+```sh
+npm view @carstenhammer/afp dist-tags --json
+npm view @carstenhammer/afp@alpha version dist.integrity
+npm view @carstenhammer/afp@latest version dist.integrity
+```
 
 ## Verify a release
 
