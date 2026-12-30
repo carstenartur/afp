@@ -10,7 +10,8 @@ import org.junit.jupiter.api.Test;
 class AfpMetadataExportTest {
     private static InputStream fixture() throws IOException {
         var out = new ByteArrayOutputStream();
-        out.write(AfpScannerTest.stream(0xd3a8a8,0xd3a8ad));
+        new StructuredField(0xd3a8a8,0,0,HexFormat.of().parseHex("c4d6c3e4d4c5d5e30000")).write(out);
+        new StructuredField(0xd3a8ad,0,0,HexFormat.of().parseHex("c7d9d6e4d7f0f0f1")).write(out);
         new StructuredField(0xd3eeee,0,0,"SECRET".getBytes(StandardCharsets.UTF_8)).write(out);
         new StructuredField(0xd3eeee,0,0,"Xa==1+2;a=Ü,\"Hi\"\n😀".getBytes(StandardCharsets.UTF_8)).write(out);
         out.write(AfpScannerTest.stream(0xd3a9ad,0xd3a9a8));

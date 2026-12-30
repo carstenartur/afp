@@ -17,8 +17,8 @@
   input[type=number] { width:5rem; font:inherit }
   main { width:min(94%, 56rem); margin:1.2rem auto }
   svg { height:auto; display:block; background:white; width:100%; margin-bottom:1.2rem; box-shadow:0 2px 6px #18344833 }
-  #inspect { border-top:1px solid #ccd9df; margin-top:.85rem; padding:.75rem 0 }
-  #inspect summary { color:#08564e; font-weight:650; cursor:pointer }
+  #validation, #inspect { border-top:1px solid #ccd9df; margin-top:.85rem; padding:.75rem 0 }
+  #validation summary, #inspect summary { color:#08564e; font-weight:650; cursor:pointer }
   .field-tools { display:flex; flex-wrap:wrap; gap:.65rem; align-items:center }
   .field-tools select, .field-tools input { border:1px solid #9aafb9; color:inherit; border-radius:.3rem; padding:.45rem; font:inherit; max-width:100% }
   .field-grid { display:grid; grid-template-columns:minmax(15rem, 2fr) minmax(0, 3fr); gap:1rem; margin:.6rem 0 }
@@ -30,6 +30,30 @@
   #field-list small { display:block; font: .8rem/1.4 system-ui }
   #field-bytes { box-sizing:border-box; margin:0; padding:.8rem; font:.85rem/1.55 ui-monospace,monospace }
   #field-location, #field-summary { overflow-wrap:anywhere; margin:.6rem 0; font-size:.9rem }
+  #validation { overflow-wrap:anywhere }
+  #validation a { color:#075950 }
+  #check-summary { margin:.6rem 0; font-weight:600 }
+  #check-summary:empty { margin:0 }
+  #findings { border:1px solid #ccd9df; border-radius:.45rem; margin:.8rem 0 }
+  #findings:not([hidden]) { display:grid; grid-template-columns:minmax(15rem, 2fr) minmax(0, 3fr) }
+  #issues { background:#f3f7f8; border-radius:.45rem; padding:.3rem; max-height:24rem; overflow:auto }
+  #issues button { width:100%; text-align:left; font:inherit; padding:.55rem .65rem; color:inherit; background:none }
+  #issues button:hover { background:#e1ecef }
+  #issues button[aria-pressed=true] { background:white; box-shadow:inset 4px 0 #075950, 0 1px 3px #18344822 }
+  #issues strong { display:block; font-size:.8rem; color:#973124 }
+  #issues .warning strong { color:#805000 }
+  #issues small { display:block; font-variant-numeric:tabular-nums }
+  #explanation { padding:.85rem 1rem; min-width:0 }
+  #explanation h2 { font-size:1.04rem; margin:0 }
+  #explanation dl { margin:.6rem 0; display:grid; grid-template-columns:auto minmax(0,1fr); gap:.2rem .8rem; font-size:.92rem }
+  #explanation dt { font-weight:600 }
+  #explanation dd { margin:0 }
+  #check-bytes { margin:.5rem 0; overflow:auto; padding:.7rem; border-radius:.35rem; background:#183448; color:white; font:.85rem/1.6 ui-monospace,monospace }
+  #check-bytes mark { background:#ffdf86; color:#183448 }
+  @media(max-width:46rem) {
+    #findings:not([hidden]) { grid-template-columns:minmax(0,1fr) }
+    #issues { max-height:12rem }
+  }
   @media(max-width:46rem) { .field-grid { grid-template-columns:minmax(0,1fr) } #field-list { max-height:12rem } }
 </style>
 <header>
@@ -65,6 +89,28 @@
     <span id="pdf-status" role="status"></span>
   </details>
   <output aria-live="polite">Choose an AFP file.</output>
+  <details id="validation" hidden>
+    <summary>Validate document</summary>
+    <p>Check structure, field values and references against the supported AFP profile.
+      Checks run locally, even if preview fails. A clean report covers only the rules in this profile.</p>
+    <div class="field-tools">
+      <button id="check-run" type="button">Run checks</button>
+      <button id="check-stop" type="button" hidden>Stop</button>
+      <button id="check-save" type="button" hidden>Download JSON report</button>
+    </div>
+    <p id="check-summary" role="status"></p>
+    <div id="findings" hidden>
+      <div id="issues" role="group" aria-label="Validation findings"></div>
+      <section id="explanation" aria-labelledby="check-title">
+        <h2 id="check-title"></h2>
+        <dl id="check-data"></dl>
+        <p id="check-hint"></p>
+        <button id="check-jump" type="button" aria-controls="check-bytes" aria-expanded="false">Inspect bytes</button>
+        <small>Local bytes may include private data.</small>
+        <pre id="check-bytes" tabindex="0" aria-label="Hexadecimal file offsets and bytes" hidden></pre>
+      </section>
+    </div>
+  </details>
   <details id="inspect" hidden>
     <summary>Inspect structured fields and metadata</summary>
     <p>Use this local view even when a page cannot be rendered. Select a record to reveal its contents. It may contain personal data.</p>

@@ -1,4 +1,5 @@
 import {inspect} from './inspector.mjs'
+import {validationSource} from './validator.mjs'
 import {openAfp} from './index.mjs'
 
 const input = document.querySelector('#document')
@@ -45,7 +46,10 @@ download.onclick = async () => {
 }
 
 function stop(message, keepFile = false) {
-  if (!keepFile) inspect(null)
+  if (!keepFile) {
+    inspect(null)
+    validationSource(null)
+  }
   controller?.abort()
   controller = handle = undefined
   pages.replaceChildren()
@@ -100,6 +104,7 @@ input.onchange = async () => {
   profile.value = ''
   stop('Indexing document…')
   inspect(file)
+  validationSource(file)
   const active = controller = new AbortController()
   cancel.disabled = false
   try {

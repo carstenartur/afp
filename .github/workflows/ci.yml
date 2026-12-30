@@ -48,8 +48,18 @@ jobs:
           java -cp "$cp" examples/RenderAfp.java | tee target/example.log
           grep -Fx 'Pages rendered = 1' target/example.log
           grep -F 'Hello, AFP!' afp-pages-*/page-1.svg
-          javac -cp "$cp" -d target/doc-examples tools/AfpMetadataCli.java tools/AfpPdf.java tools/compatibility/CheckReadCompatibility.java
+          javac -cp "$cp" -d target/doc-examples tools/AfpMetadataCli.java tools/AfpValidate.java tools/AfpPdf.java tools/compatibility/CheckReadCompatibility.java
           java -cp "$cp" examples/RenderAfp.java --write-sample target/sample.afp
+          # The rendering sample intentionally omits the BDT name and PTD.
+          status=0
+          java -cp "target/doc-examples:$cp" AfpValidate target/sample.afp --json > target/validation.json || status=$?
+          test "$status" = 1
+          python3 - <<'PYTHON'
+          import json
+          report = json.load(open('target/validation.json', encoding='utf-8'))
+          assert report['version'] == 1 and report['complete'] and not report['valid']
+          assert {'AFP-NAME-001', 'AFP-TEXT-001'} <= {issue['code'] for issue in report['issues']}
+          PYTHON
           java -cp "target/doc-examples:$cp" CheckReadCompatibility nop target/sample.afp
           java -cp "target/doc-examples:$cp" AfpMetadataCli target/sample.afp target/sample.json json
           grep -Fx '[]' target/sample.json

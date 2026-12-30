@@ -81,6 +81,15 @@ public class Preview {
         return rgb;
     }
 
+    /** Independent of the renderer. The caller supplies a dedicated, cancellable worker. */
+    @JSExport public static void validateDocument(Slice source, Reply callback) {
+        try {
+            callback.done(null, io.github.carstenartur.afp.AfpValidator.validate(new Window(source)).json());
+        } catch (IOException failure) {
+            callback.done(message(failure), null);
+        }
+    }
+
     @JSExport public static void openDocument(Slice source,int count,ResourceSlice resources,Register register,Measure measure,Jpeg jpeg,Direction direction,Glyph painter,Vertical vertical,Photo share,Reply callback) {
         if(photos!=null)photos.close();
         if(outlines!=null)outlines.close();
