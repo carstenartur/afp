@@ -1,27 +1,28 @@
 # Embed the AFP renderer with npm
 
-[Install from npm](#install-from-npm) · [First page in HTML](../tools/teavm/npm/README.md#display-the-first-page) · [TypeScript](#use-typescript) · [Local build](#build-the-npm-archive) · [Troubleshooting](#troubleshooting)
+[Install from npm](#install-from-npm) · [First page in HTML](../tools/teavm/npm/README.md#display-the-first-page) · [TypeScript](#use-typescript) · [Local build](#build-the-npm-archive) · [PPML](#preview-ppml-from-source) · [Troubleshooting](#troubleshooting)
 
 Use **`@carstenhammer/afp`** when your web application owns the file picker,
-navigation and output. It reads a local `File` or `Blob` in a dedicated
+navigation and output. It reads an AFP `File` or `Blob` in a dedicated
 browser worker. A Java installation is unnecessary at runtime. For a ready-made
 interface, [open the full viewer](https://carstenartur.github.io/afp/viewer.html)
 or [run a downloaded copy](browser-rendering.md#run-a-downloaded-viewer).
 
-**Development build only.** [Open PPML print jobs](ppml.md) with the local
-package built from this checkout. The registry versions below predate that API.
+**PPML is available from source.** [Preview a variable data job](#preview-ppml-from-source)
+with the local package or [try it in the gallery](https://carstenartur.github.io/afp/?sample=muster).
+The registry versions below predate that API.
 
 ## Choose a version
 
 Use [0.1.0-alpha.3 on npm](https://www.npmjs.com/package/@carstenhammer/afp/v/0.1.0-alpha.3)
-for all examples below. The [GitHub prerelease](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.3)
+for the AFP examples below. The [GitHub prerelease](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.3)
 includes the same npm archive, a separate viewer demo and the Java library.
 [0.1.0-alpha.2](https://www.npmjs.com/package/@carstenhammer/afp/v/0.1.0-alpha.2)
 remains available for existing applications. The viewer column describes
 the full application. Its [Pages deployment and npm releases](publication.md)
 can change independently.
 
-| Task | npm `0.1.0-alpha.2` | npm `0.1.0-alpha.3` | Full viewer |
+| Task | npm `0.1.0-alpha.2` | npm `0.1.0-alpha.3` | Hosted viewer on `main` |
 | --- | --- | --- | --- |
 | Display pages and load external AFP resources | `page()`, `pages()`, `resources` | Same | File picker and page controls |
 | Preview selected [barcode objects](production-sheets.md#barcode-profile) | Data Matrix | Also Code 128, QR Code and PDF417 | Drawn on the page |
@@ -30,6 +31,7 @@ can change independently.
 | Convert tiled CMYK JPEGs with a local input profile | No `cmykProfile` | `openAfp(file, {cmykProfile})` | Select a trusted CMYK profile before opening |
 | Read page text and source offsets | No | `text()`, `pageRange()` | [Search and locate pages](browser-rendering.md#search-page-text) |
 | Browse contents, inspect fields, validate or compare jobs | UI omitted | UI omitted | [Contents](browser-rendering.md#navigate-a-print-job), [inspector](field-inspection.md) and [comparison](compare-viewer.md) |
+| Preview PPML 3.0 with JPEG or PNG artwork | No | No | [Open PPML and jump to a document](ppml.md#open-a-local-job) |
 
 Use the [Java print tools](production.md) for production workflows such as
 PDF/X and PDF/VT. The npm API relies on browser DOM, canvas, font and worker
@@ -271,11 +273,34 @@ To exercise the second alpha, install the pinned registry release and
 TypeScript in a separate client directory and pass its path to the same
 test. No publishing is involved.
 
+## Preview PPML from source
+
+Follow [Build the npm archive](#build-the-npm-archive) on `main`. Inside
+`target/client`, check the installed files before deploying. A local
+archive can share its version number with a published package.
+
+```sh
+test -s node_modules/@carstenhammer/afp/ppml.mjs
+grep -F 'function openPpml(' node_modules/@carstenhammer/afp/index.d.ts
+```
+
+Use the [PPML browser example](../tools/teavm/npm/README.md#ppml-image-preview-in-a-development-checkout)
+with the [sample ZIP](https://carstenartur.github.io/afp/samples/muster.zip).
+It has two documents covering pages 1–2 and 3. Use `job.documents` to
+find the first page of a document, then call `job.page(n)` to display
+its SVG. Keep the handle open while the artwork is visible.
+
+The browser parses PPML on the main thread. Its resource map associates
+relative paths with local blobs. AFP uses a separate worker and an array
+of resource files. For PPML authoring, PDF export or comparisons across
+formats, [use the JVM module](ppml.md#convert-a-job).
+
 ## Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
 | `text is not a function` or an option has no effect | Compare `npm ls @carstenhammer/afp` and the deployed files with the [version table](#choose-a-version). Older JavaScript can silently ignore newer options. Replace cached files together. |
+| No export named `openPpml` | Install the [local build](#preview-ppml-from-source). Check the lockfile's archive path and integrity and deploy `index.mjs` and `ppml.mjs` from the same build. |
 | Cannot resolve `@carstenhammer/afp` | Use the import map above, a bundler, or a relative URL to the deployed `index.mjs`. Run in a browser after the DOM exists. |
 | `Cannot run AFP worker` | Use HTTPS or loopback. Keep `worker.mjs` on the same origin. Check that the server returns JavaScript MIME types for `.mjs` and `application/wasm` for `.wasm`. A page returned by a router with HTTP 200 can still be the wrong file. |
 | `js` works but `wasm` fails | Check `preview.wasm` and Wasm GC support. `auto` retries initialization in JavaScript. **Both** engines use `fonts.wasm`. The ICC option additionally loads `icc.mjs` and `icc.wasm`. |
