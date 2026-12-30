@@ -76,13 +76,14 @@ public final class AfpPreflight {
         int pages, document, page, field;
         long offset, next;
 
-        void field(StructuredField f) {
+        boolean field(StructuredField f) {
             if (field == 0xd3a9af) page = 0;
             field = f.identifier();
             if (field == 0xd3a8a8) document++;
             if (field == 0xd3a8af) page = pages+1;
             offset = next;
             next += f.encodedLength();
+            return true;
         }
 
         Blocker issue(String code, String hint) {

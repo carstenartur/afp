@@ -178,7 +178,7 @@ public final class AfpPageReader implements DocumentReader {
 
     /** Observe physical fields separately from external resources and expanded overlays. */
     void readTracked(InputStream input, PageRenderer receiver, AfpResourceLibrary external,
-                     double gocaNormalWidthPt, java.util.function.Consumer<StructuredField> observer)
+                     double gocaNormalWidthPt, java.util.function.Predicate<StructuredField> observer)
             throws IOException {
         GocaReader.checkWidth(gocaNormalWidthPt);
         try {
@@ -266,8 +266,7 @@ public final class AfpPageReader implements DocumentReader {
                 @Override public void beginPage() { listener.beginPage(); }
                 @Override public void endPage() { listener.endPage(); }
                 @Override public void field(StructuredField field) {
-                    observer.accept(field);
-                    listener.field(field);
+                    if (observer.test(field)) listener.field(field);
                 }
             });
         } catch (UncheckedIOException e) { throw e.getCause(); }
