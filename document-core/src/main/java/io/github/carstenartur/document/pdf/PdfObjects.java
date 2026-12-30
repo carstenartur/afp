@@ -14,6 +14,7 @@ public final class PdfObjects {
     private final byte[] archive;
     private final byte[] xmp;
     private final String fileId;
+    private final PressPdf.Job press;
 
     public PdfObjects(OutputStream output, byte[] profile, byte[] id, long limit,
                       int maxObjects, boolean legacy) throws IOException {
@@ -22,6 +23,12 @@ public final class PdfObjects {
 
     PdfObjects(OutputStream output, byte[] profile, byte[] id, long limit,
                int maxObjects, boolean legacy, String description) throws IOException {
+        this(output, profile, id, limit, maxObjects, legacy, description, null);
+    }
+
+    PdfObjects(OutputStream output, byte[] profile, byte[] id, long limit,
+               int maxObjects, boolean legacy, String description, PressPdf.Job press) throws IOException {
+        this.press = press;
         this.maxObjects = maxObjects;
         if (limit < 1 || limit > 9999999999L)
             throw new IllegalArgumentException("Invalid PDF size limit");
@@ -37,14 +44,14 @@ public final class PdfObjects {
                         || length(profile) != profile.length))
             throw new IllegalArgumentException(
                     "Expected trusted sRGB display profile and 16-byte ID");
-        xmp = profile == null && description == null ? null : metadata(profile != null, description);
+        xmp = press != null ? press.metadata : profile == null && description == null ? null : metadata(profile != null, description);
         archive = profile == null ? null : profile.clone();
-        fileId = profile == null ? "" : hex(id);
+        fileId = press != null ? press.fileId : profile == null ? "" : hex(id);
         out = new Limited(output, limit);
         offsets.add(0L);
         reserve();
         reserve();
-        out.ascii(legacy && archive == null ? "%PDF-1.4\n%" : "%PDF-1.7\n%");
+        out.ascii(press != null ? "%PDF-1.6\n%" : legacy && archive == null ? "%PDF-1.4\n%" : "%PDF-1.7\n%");
         out.write(new byte[] {(byte) 0xe2, (byte) 0xe3, (byte) 0xcf, (byte) 0xd3, 10});
     }
 
@@ -248,6 +255,7 @@ public final class PdfObjects {
                             + " 0 R >>");
             catalog += " /OutputIntents [" + intent + " 0 R]";
         }
+        if (press != null) catalog += press.catalog(this);
         if (duplex != null)
             catalog += (archive == null ? " /Version /1.7" : "")
                     + " /ViewerPreferences << /Duplex /" + duplex + " >>";
@@ -264,7 +272,7 @@ public final class PdfObjects {
                 "trailer\n<< /Size "
                         + offsets.size()
                         + " /Root 1 0 R"
-                        + (archive == null ? "" : " /ID [<" + fileId + "><" + fileId + ">]")
+                        + (fileId.isEmpty() ? "" : " /ID [<" + fileId + "><" + fileId + ">]")
                         + " >>\nstartxref\n"
                         + xref
                         + "\n%%EOF\n");

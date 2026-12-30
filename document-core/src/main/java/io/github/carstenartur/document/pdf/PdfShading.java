@@ -19,7 +19,7 @@ public final class PdfShading {
         return "["+num(s.red())+" "+num(s.green())+" "+num(s.blue())+"]";
     }
 
-    static String gradient(Page.Gradient g) {
+    static String gradient(Page.Gradient g, String space) {
         var coords=new StringBuilder("[");
         for(double v:g.coordinates())coords.append(num(v)).append(' ');
         var functions=new StringBuilder();
@@ -39,7 +39,7 @@ public final class PdfShading {
         String fn=g.stops().size()==2?functions.toString():
                 "<< /FunctionType 3 /Domain [0 1] /Functions ["+functions+"] /Bounds ["+bounds+
                         "] /Encode ["+encode+"] >>";
-        return dictionary(g.coordinates().size()==4?2:3,"/DeviceRGB",coords+"]","[0 1]",
+        return dictionary(g.coordinates().size()==4?2:3,space,coords+"]","[0 1]",
                 g.extendStart(),g.extendEnd(),fn);
     }
 }

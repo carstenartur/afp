@@ -15,6 +15,7 @@ public final class PdfDocument implements DocumentJob.Target {
     public static final int MAX_DESCRIPTION_CHARS = PdfObjects.MAX_DESCRIPTION_CHARS;
     private final PdfObjects objects;
     final boolean archival;
+    final PressPdf.Job press;
     private boolean finished;
     private final PdfFont font;
     private final IdentityHashMap<Object, Integer> photos = new IdentityHashMap<>();
@@ -44,7 +45,15 @@ public final class PdfDocument implements DocumentJob.Target {
                        String description) throws IOException {
         font = fontData == null ? null : new PdfFont(fontData);
         archival = profile != null;
+        press = null;
         objects = new PdfObjects(output, profile, id, limit, MAX_OBJECTS, false, description);
+    }
+
+    PdfDocument(OutputStream output, byte[] fontData, PressPdf.Job press, long limit) throws IOException {
+        font = fontData == null ? null : new PdfFont(fontData);
+        archival = false;
+        this.press = press;
+        objects = new PdfObjects(output, null, null, limit, MAX_OBJECTS, false, null, press);
     }
 
     int reserve() { return objects.reserve(); }
@@ -85,6 +94,7 @@ public final class PdfDocument implements DocumentJob.Target {
         double w = page.width(), h = page.height();
         if (!(w >= 1 && h >= 1 && w <= 14400 && h <= 14400))
             throw new IOException("PDF page outside 1..14400 pt");
+        String extras = press == null ? "" : press.settings.geometry(w, h);
         var c = new PdfCanvas(this);
         c.transform(1, 0, 0, -1, 0, h);
         page.replay(c);
@@ -96,7 +106,7 @@ public final class PdfDocument implements DocumentJob.Target {
                         + num(w)
                         + " "
                         + num(h)
-                        + "] /Resources << "
+                        + "]" + extras + " /Resources << "
                         + c.resources()
                         + " >> /Contents "
                         + content
@@ -121,22 +131,25 @@ public final class PdfDocument implements DocumentJob.Target {
         return id;
     }
 
+    int cmykImage(String dict, PdfObjects.Writer writer) throws IOException {
+        return objects.stream(dict + " /Filter /FlateDecode", target -> {
+            try (var compressed = new java.util.zip.DeflaterOutputStream(target)) {
+                writer.write(compressed);
+            }
+        });
+    }
+
     int photo(Object key, int w, int h, java.util.function.Supplier<byte[]> source)
             throws IOException {
         Integer old = photos.get(key);
         if (old != null) return old;
         byte[] bytes = source.get();
         int channels = jpegChannels(bytes, w, h);
-        int id =
-                stream(
-                        "/Type /XObject /Subtype /Image /Width "
-                                + w
-                                + " /Height "
-                                + h
-                                + " /BitsPerComponent 8 /ColorSpace "
-                                + (channels == 1 ? "/DeviceGray" : "/DeviceRGB")
-                                + " /Filter /DCTDecode",
-                        bytes);
+        String dict = "/Type /XObject /Subtype /Image /Width " + w + " /Height " + h
+                + " /BitsPerComponent 8 /ColorSpace ";
+        int id = press == null
+                ? stream(dict + (channels == 1 ? "/DeviceGray" : "/DeviceRGB") + " /Filter /DCTDecode", bytes)
+                : cmykImage(dict + "/DeviceCMYK", dest -> press.colors.jpeg(bytes, w, h, dest));
         if (photos.size() < 256) photos.put(key, id);
         return id;
     }
