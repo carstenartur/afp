@@ -2,15 +2,31 @@ version: 2
 updates:
   - package-ecosystem: maven
     directory: /
+    cooldown:
+      default-days: 7
     schedule:
       interval: weekly
     groups:
       antlr:
+        # Keep a future tool/runtime major upgrade together in its own PR.
+        update-types: [minor, patch]
         patterns: ["org.antlr:*"]
+      antlr-major:
+        update-types: [major]
+        patterns: ["org.antlr:*"]
+      maven-build-tools:
+        patterns: ["org.apache.maven.plugins:*", "org.codehaus.mojo:*", "org.jacoco:*"]
+        update-types: [minor, patch]
+      junit-family:
+        patterns: ["org.junit.*:*", "org.mockito:*", "org.assertj:*"]
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
+    cooldown:
+      default-days: 7
     schedule:
       interval: weekly
     groups:
       actions:
+        update-types: [minor, patch]
         patterns: ["*"]
