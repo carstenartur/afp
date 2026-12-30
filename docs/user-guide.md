@@ -215,8 +215,11 @@ the library or renders a page.
 
 On the JVM, call `new AfpPageReader().withCmykProfile(profileBytes)`
 with a trusted CMYK device profile of at most 16 MiB. The Java color
-management system converts supported tiled CMYK JPEG data to sRGB,
-including inline images, named images and overlay content.
+management system produces an sRGB preview of supported tiled CMYK JPEG
+data, including inline images, named images and overlay content. The
+[press exporters](production-pdf.md#which-separations-survive) use the
+original decoded CMYK channels. An explicit source profile must match
+the output profile byte for byte.
 
 In the browser, expand **External AFP resources**, select the CMYK
 input profile, then open the AFP file. The API equivalent is
