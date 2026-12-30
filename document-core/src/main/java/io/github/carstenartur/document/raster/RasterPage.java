@@ -183,6 +183,13 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
         public boolean fits(int columns,int lines,int rows){
             return columns==target.width && lines==height && rows<=target.height;
         }
+        /** Borrow this strip synchronously. Do not retain or mutate the pixel array. */
+        public void readArgb(int top, int rows, BandSink sink) throws IOException {
+            checkBand(target.width, height, top, rows);
+            if (rows > target.height) throw new IllegalArgumentException("Strip too large");
+            target.replay(page, height, top, rows);
+            sink.accept(top, rows, target.pixels);
+        }
         public String read(int top,int rows) throws IOException {
             checkBand(target.width,height,top,rows);
             if(rows>target.height)throw new IllegalArgumentException("Strip too large");
