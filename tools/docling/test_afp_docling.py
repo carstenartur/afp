@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from afp_docling import CoordOrigin, DoclingDocument, _document, _font_map, convert, main
+from afp_docling import CoordOrigin, DoclingDocument, _document, _font_map, convert, export_page_markdown, main
 
 
 def field(code, data=b""):
@@ -238,7 +238,13 @@ class MetadataTest(unittest.TestCase):
             doc = DoclingDocument.model_validate_json(serialized)
         self.assertEqual(default.texts, doc.texts)
         self.assertEqual(default.body.children, doc.body.children)
-        self.assertEqual(default.export_to_markdown(), doc.export_to_markdown())
+        # Docling normally serializes custom metadata into Markdown. Exclude it
+        # on export, including after a JSON round trip, without changing the model.
+        self.assertEqual("Ticket", default.export_to_markdown())
+        self.assertEqual(default.export_to_markdown(), export_page_markdown(default))
+        enriched = doc.model_dump_json()
+        self.assertEqual(default.export_to_markdown(), export_page_markdown(doc))
+        self.assertEqual(enriched, doc.model_dump_json())
         items = doc.body.meta.afp__metadata
         self.assertEqual([x["source"] for x in items], ["IEL", "TLE", "TLE", "NOP", "NOP"])
         self.assertEqual(items[0]["index"], 1)

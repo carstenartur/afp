@@ -278,6 +278,11 @@ def convert(path: Path, *, charset: str,
     return doc
 
 
+def export_page_markdown(doc: DoclingDocument) -> str:
+    """Export the page content without the adapter's private AFP attributes."""
+    return doc.export_to_markdown(blocked_meta_names={"afp__metadata"})
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
