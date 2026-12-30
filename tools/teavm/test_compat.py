@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import sys
+from check_contents import check_contents, check_safari_contents
 from external_icc import RENDER, check_external, selenium_render
 
 def check_native(browser):
@@ -101,6 +102,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
             assert browser.title=='passed', browser.title
             check_native(browser)
             check_external(lambda args: selenium_render(browser,args))
+            check_safari_contents(browser,url.replace('compat.html','index.html'))
             browser.get(url.replace('compat.html','demo.html'))
             WebDriverWait(browser,30).until(lambda b:b.find_element('css selector','output').text=='Seite 1 von 2')
             browser.find_element('id','next').click()
@@ -127,5 +129,6 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
                 for kind,svg in tab.evaluate('printResults').items():
                     Path('target/print-'+kind+'.svg').write_text(svg)
             check_demo(tab,url.replace('compat.html','demo.html'),engine)
+            check_contents(tab,url.replace('compat.html','index.html'))
             browser.close()
     server.shutdown()

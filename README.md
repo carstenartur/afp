@@ -26,6 +26,7 @@ Open the [gallery](https://carstenartur.github.io/afp/) to try the three generat
 | --- | --- |
 | Inspect or preserve raw fields | [StructuredField](src/main/java/io/github/carstenartur/afp/StructuredField.java) reads and writes identifiers, flags and bodies, including unknown fields. |
 | Count pages or validate nesting | [AfpParser](src/main/java/io/github/carstenartur/afp/AfpParser.java) sends events to a listener without rendering. |
+| Navigate a print job | [Try 1,000 pages in ten groups](https://carstenartur.github.io/afp/viewer.html?sample=meer) or choose [Contents](docs/browser-rendering.md#navigate-a-print-job) after opening your file. |
 | Check an AFP writer | [Validate a print file](docs/validator.md) in the viewer or in a build. Jump to the offending byte, follow the specification reference or save a JSON report. |
 | Inspect a print stream or export metadata | [Inspect fields locally](docs/field-inspection.md), read logical tags and decode private NOPs with an explicit profile. |
 | Render pages or inspect text and graphics | [AfpPageReader](src/main/java/io/github/carstenartur/afp/AfpPageReader.java) resolves page geometry, text, paths and images. [Supply resources](docs/user-guide.md#supply-an-afp-resource-library) for jobs that refer to external objects. |

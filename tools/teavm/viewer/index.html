@@ -6,18 +6,35 @@
 <title>AFP · Local preview</title>
 <style>
   body { margin:0; background:#e9eef2; color:#183448; font:1rem/1.5 system-ui }
-  header { background:white; padding:1rem max(5%, (100% - 60rem)/2); border-bottom:1px solid #c8d4db }
+  header { background:white; padding:.85rem max(3%, (100% - 81rem)/2); border-bottom:1px solid #c8d4db }
   h1 { margin:0; font-size:1.45rem }
   p { margin:.45rem 0 1rem }
   input { max-width:100% }
   button, ::file-selector-button { border:0; border-radius:.35rem; padding:.6rem 1rem; background:#08564e; color:white; cursor:pointer }
   button:disabled { opacity:.4; cursor:default }
   output { display:block; margin-top:.7rem; font-weight:600 }
-  form { margin-top:1rem }
+  .bar, .bar form:not([hidden]) { display:flex; flex-wrap:wrap; gap:.45rem; align-items:center }
+  .bar { gap:.6rem 1rem }
+  .bar summary { cursor:pointer; font-weight:600; color:#075950 }
+  .bar details[open] { flex-basis:100% }
+  header .brand { justify-content:space-between }
+  header .brand a { color:#075950 }
+  header > p { margin:.3rem 0 .65rem; font-size:.94rem }
+  .actions { margin-top:.75rem; padding:.7rem 0; border-top:1px solid #d5e0e5; border-bottom:1px solid #d5e0e5 }
+  .actions output { margin:0 0 0 auto }
+  .actions button,.actions .choose { font:600 .9rem/1.4 system-ui; padding:.55rem .85rem }
+  .choose { position:relative; border-radius:.35rem; background:#075950; color:white; cursor:pointer }
+  .choose input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer }
+  .choose:focus-within { outline:3px solid #1770aa; outline-offset:2px }
+  .actions button { color:#075950; background:#e6f0ee }
+  .actions form { gap:.35rem }
+  .actions form label { display:flex; align-items:center; gap:.35rem }
+  .actions form input { padding:.3rem; border:1px solid #9aafb9; color:inherit; border-radius:.35rem }
+  .actions form button[type=submit] { background:#075950; color:white }
   input[type=number] { width:5rem; font:inherit }
   main { width:min(94%, 56rem); margin:1.2rem auto }
   svg { height:auto; display:block; background:white; width:100%; margin-bottom:1.2rem; box-shadow:0 2px 6px #18344833 }
-  #validation, #inspect { border-top:1px solid #ccd9df; margin-top:.85rem; padding:.75rem 0 }
+  #validation, #inspect, #export { padding:.6rem 0 0 }
   #validation summary, #inspect summary { color:#08564e; font-weight:650; cursor:pointer }
   .field-tools { display:flex; flex-wrap:wrap; gap:.65rem; align-items:center }
   .field-tools select, .field-tools input { border:1px solid #9aafb9; color:inherit; border-radius:.3rem; padding:.45rem; font:inherit; max-width:100% }
@@ -55,11 +72,62 @@
     #issues { max-height:12rem }
   }
   @media(max-width:46rem) { .field-grid { grid-template-columns:minmax(0,1fr) } #field-list { max-height:12rem } }
+  #contents-toggle[aria-expanded=true] { background:#183448; color:white }
+  #reading.split { display:grid; grid-template-columns:minmax(18rem,22rem) minmax(0,1fr);
+    gap:clamp(.75rem,2vw,2rem); align-items:start; width:min(94%,81rem); margin:1.2rem auto }
+  .split main { width:100%; margin:0 auto; max-width:56rem }
+  #contents { position:sticky; top:.75rem; background:white; border:1px solid #c8d4db;
+    border-radius:.6rem; padding:.9rem; font-size:.9rem; overflow-wrap:anywhere; min-width:0 }
+  #contents h2 { font-size:1.1rem; margin:0 }
+  #contents button { font:inherit; border-radius:.28rem; padding:.45rem .6rem }
+  #contents button:focus-visible, #contents input:focus-visible { outline:2px solid #1770aa; outline-offset:-2px }
+  #contents .tools { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.3rem }
+  #contents .tools button, #contents .fold { background:#ebf3f4; color:#075950; font-weight:600 }
+  #contents-search { margin:.6rem 0 .25rem; width:100%; box-sizing:border-box; padding:.55rem;
+    font:inherit; border:1px solid #9aafb9; border-radius:.35rem; color:inherit }
+  #contents label { display:block; padding:.18rem 0 }
+  #contents-info, #contents-position { margin:.35rem 0 0; font-size:.85rem }
+  #contents-info { color:#7c4904 }
+  #contents-position { font-weight:600 }
+  #contents-list { margin:.6rem 0; padding:0; list-style:none; overflow:auto;
+    max-height:clamp(10rem,100dvh - 23rem,42rem); overscroll-behavior:contain }
+  #contents-list li { display:grid; grid-template-columns:2rem minmax(0,1fr) auto; align-items:center;
+    padding-left:calc(.68rem * var(--level)); border-top:1px solid #e0e8ec }
+  #contents-list .fold { grid-column:1; font-size:1.1rem; padding:.2rem }
+  #contents-list .destination { grid-column:2; color:inherit; text-align:left; background:none; padding:.55rem }
+  #contents-list .destination:disabled { opacity:1; cursor:default }
+  #contents-list .branch.active { background:#eef7f5 }
+  #contents-list .branch .destination span { font-weight:650 }
+  #contents-list .destination:hover:enabled { background:#ebf3f4 }
+  #contents-list .destination[aria-current=page] { box-shadow:inset 4px 0 #075950; background:#deefeb; color:#074d46 }
+  #contents-list small, #contents-list bdi { display:block }
+  #contents-list small { font-size:.8rem }
+  #contents-list .error, #contents-list .warning { color:#912d22; background:#fcece6; font-weight:600 }
+  #contents-list .warning { color:#794606; background:#fff0ce }
+  #contents-status { font-variant-numeric:tabular-nums }
+  @media(max-width:46rem) {
+    .actions { gap:.6rem }
+    .actions button, .actions .choose { padding:.55rem .65rem }
+    .actions output { margin:0 }
+    .actions form { width:100% }
+    .actions form input { width:4rem }
+    #reading.split { grid-template-columns:minmax(0,1fr) }
+    #contents { position:static }
+    #contents-list { max-height:35dvh }
+    #contents button { min-height:2.5rem }
+  }
+  @media print {
+    #reading.split { display:block }
+    #contents, #contents-toggle { display:none }
+  }
 </style>
 <header>
+  <div class="bar brand">
   <h1>AFP · Local preview</h1>
   <a href="./demo.html" lang="de">AFP-Galerie mit Beispieldateien öffnen</a>
+  </div>
   <p>Local preview · OpenType, FOCA raster fonts and IOCA images. Unmapped legacy text uses IBM500 monospace. Files stay in this browser.</p>
+  <div class="bar">
   <details>
     <summary>Mixed EBCDIC text</summary>
     <p>Set both local font IDs before opening a file that uses shift-out and shift-in. Leave both blank for fixed-width codes.</p>
@@ -76,9 +144,15 @@
     <summary>GOCA line width</summary>
     <label>Normal width in points (blank for one graphics unit, 0.4 for Apache FOP) <input id="gocaWidth" inputmode="decimal"></label>
   </details>
-  <input type="file" id="document" accept=".afp" aria-label="Open AFP file">
+  </div>
+  <div class="bar actions">
+  <label class="choose">Open AFP file<input type="file" id="document" accept=".afp" aria-label="Open AFP file"></label>
+  <button id="contents-toggle" aria-expanded="false" aria-controls="contents" hidden>Contents</button>
   <button id="cancel" disabled>Close</button>
-  <form hidden><button type="button" id="previous">Previous</button> <label>Page <input type="number" min="1" value="1" required></label> <button>Go</button> <button type="button" id="next">Next</button></form>
+  <form hidden><button type="button" id="previous">Previous</button> <label>Page <input type="number" min="1" value="1" required></label> <button type="submit">Go</button> <button type="button" id="next">Next</button></form>
+  <output aria-live="polite">Choose an AFP file.</output>
+  </div>
+  <div class="bar">
   <details id="export" hidden>
     <summary>Export all pages as PDF</summary>
     <p>For live text choose an embeddable static TrueType font. Outlined letters stay graphics.
@@ -88,7 +162,6 @@
     <button type="button" id="pdf">Download PDF</button>
     <span id="pdf-status" role="status"></span>
   </details>
-  <output aria-live="polite">Choose an AFP file.</output>
   <details id="validation" hidden>
     <summary>Validate document</summary>
     <p>Check structure, field values and references against the supported AFP profile.
@@ -129,7 +202,29 @@
       </div>
     </div>
   </details>
+  </div>
 </header>
-<main></main>
+<section id="reading" aria-label="Document preview">
+  <aside id="contents" aria-labelledby="contents-heading" hidden>
+    <div class="tools">
+      <h2 tabindex="-1" id="contents-heading">Contents</h2>
+      <button id="contents-close" aria-label="Close contents">Close</button>
+    </div>
+    <input id="contents-search" type="search" aria-label="Search contents" placeholder="Page number, group or label"
+           maxlength="160" autocomplete="off" spellcheck="false" disabled>
+    <label><input id="contents-labels" type="checkbox" autocomplete="off"> Show names and tags (may be private)</label>
+    <label><input id="contents-problems" type="checkbox" disabled> Only entries with validation findings</label>
+    <p id="contents-position"></p>
+    <p id="contents-info"></p>
+    <ul id="contents-list" aria-label="Documents, groups and pages"></ul>
+    <div class="tools">
+      <button id="contents-back" aria-label="Previous entries" disabled>‹</button>
+      <span id="contents-status" role="status"></span>
+      <button id="contents-next" aria-label="Next entries" disabled>›</button>
+      <button id="contents-here" disabled>Locate page</button>
+    </div>
+  </aside>
+  <main></main>
+</section>
 <script type="module" src="./viewer.mjs"></script>
 </html>

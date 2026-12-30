@@ -26,6 +26,7 @@ In der [Galerie](https://carstenartur.github.io/afp/) kannst du alle drei Beispi
 | --- | --- |
 | Datenfelder untersuchen oder erhalten | [StructuredField](src/main/java/io/github/carstenartur/afp/StructuredField.java) liest und schreibt Kennungen, Flags und Nutzdaten auch bei unbekannten Feldern. |
 | Seiten zählen oder die Verschachtelung prüfen | [AfpParser](src/main/java/io/github/carstenartur/afp/AfpParser.java) meldet die Dokumentstruktur an einen Listener. Die Seiten müssen dafür nicht gerendert werden. |
+| Im Druckauftrag navigieren | [1.000 Seiten in zehn Gruppen ausprobieren](https://carstenartur.github.io/afp/viewer.html?sample=meer) oder nach dem Öffnen einer eigenen Datei [Contents](docs/browser-rendering.md#navigate-a-print-job) wählen. |
 | Einen AFP-Generator prüfen | [Druckdatei im Viewer oder im Build prüfen](docs/validator.md), zum betroffenen Byte springen, die Normstelle öffnen und den Prüfbericht als JSON speichern. |
 | Druckdaten untersuchen oder Metadaten exportieren | [Felder lokal untersuchen](docs/field-inspection.md), logische Attribute lesen und firmenspezifische NOPs mit einem eigenen Profil auswerten. |
 | Seiten darstellen oder Text und Grafik untersuchen | [AfpPageReader](src/main/java/io/github/carstenartur/afp/AfpPageReader.java) ermittelt Seitengröße, Text, Pfade und Bilder. Für Verweise im Druckauftrag kannst du [externe Ressourcen bereitstellen](docs/user-guide.md#supply-an-afp-resource-library). |

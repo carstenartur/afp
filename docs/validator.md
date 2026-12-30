@@ -21,6 +21,10 @@ appearance or establish that a printer has the required fonts.
 4. Choose **Download JSON report** to keep the findings. Check the output
    again after changing the writer. Closing the document clears the panel.
 
+To see which sections have findings, open [Contents](browser-rendering.md#navigate-a-print-job).
+Counts include descendants. A page finding also contributes to its group
+and document count. Findings outside a document remain in the full report.
+
 The worker runs the Java checks compiled to JavaScript by TeaVM. It reads
 local file slices and accepts files smaller than 2 GiB. Validation neither
 uploads the input nor follows embedded URLs. Opening a specification link

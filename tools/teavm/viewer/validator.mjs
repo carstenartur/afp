@@ -6,7 +6,7 @@ const panel = $('validation'), run = $('check-run'), stop = $('check-stop'), sav
 const status = $('check-summary'), findings = $('findings'), issues = $('issues')
 const title = $('check-title'), data = $('check-data'), hint = $('check-hint')
 const jump = $('check-jump'), bytes = $('check-bytes')
-let file, worker, report, selected, download
+let file, worker, report, selected, download, notify
 
 function conceal() {
   bytes.hidden = true
@@ -23,6 +23,7 @@ function terminate() {
 
 function clear() {
   terminate()
+  notify?.([])
   if (download) URL.revokeObjectURL(download)
   download = report = selected = null
   save.hidden = findings.hidden = true
@@ -32,8 +33,20 @@ function clear() {
   conceal()
 }
 
-export function validationSource(source) {
+// Cross-link by report index without revealing the surrounding bytes.
+export function showFinding(index) {
+  const button = issues.children[index]
+  if (!button) return
+  panel.open = true
+  button.click()
+  button.focus({preventScroll:true})
+  findings.scrollIntoView({block:'nearest'})
+  button.scrollIntoView({block:'nearest'})
+}
+
+export function validationSource(source, onFindings) {
   clear()
+  notify = onFindings
   file = source
   panel.open = false
   panel.hidden = !file
@@ -134,6 +147,7 @@ function show(json) {
   findings.hidden = !issues.firstChild
   if (issues.firstChild) select(result.issues[0], issues.firstChild)
   issues.scrollTop = 0
+  notify?.(result.issues)
   report = json
   save.hidden = false
 }
