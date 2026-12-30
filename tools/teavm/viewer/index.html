@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src data: blob:; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'">
-<title>AFP · Local preview</title>
+<title>AFP &amp; PPML · Local preview</title>
 <style>
   body { margin:0; background:#e9eef2; color:#183448; font:1rem/1.5 system-ui }
   header { background:white; padding:.85rem max(3%, (100% - 81rem)/2); border-bottom:1px solid #c8d4db }
@@ -169,11 +169,11 @@
 </style>
 <header>
   <div class="bar brand">
-  <h1>AFP · Local preview</h1>
+  <h1>AFP &amp; PPML · Local preview</h1>
   <a class="help" href="https://carstenartur.github.io/afp/docs/browser-rendering.html" target="_blank" rel="noopener noreferrer">Viewer guide ↗</a>
-  <a href="./demo.html" lang="de">AFP-Galerie mit Beispieldateien öffnen</a>
+  <a href="./demo.html" lang="de">Galerie mit AFP- und PPML-Beispielen öffnen</a>
   </div>
-  <p>Local preview · OpenType, FOCA raster fonts and IOCA images. Unmapped legacy text uses IBM500 monospace. Files stay in this browser.</p>
+  <p>Inspect AFP pages or preview PPML jobs with JPEG and PNG artwork. Unmapped AFP text uses IBM500 monospace. Files stay in this browser.</p>
   <div class="bar">
   <details>
     <summary>Mixed EBCDIC text</summary>
@@ -207,7 +207,7 @@
   <button id="contents-toggle" aria-expanded="false" aria-controls="contents" hidden>Contents</button>
   <button id="cancel" disabled>Close</button>
   <form hidden><button type="button" id="previous">Previous</button> <label>Page <input type="number" min="1" value="1" required></label> <button type="submit">Go</button> <button type="button" id="next">Next</button></form>
-  <output aria-live="polite">Choose an AFP file.</output>
+  <output aria-live="polite">Choose an AFP file or expand Open PPML.</output>
   </div>
   <div class="bar">
   <details id="text-search" hidden>

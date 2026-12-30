@@ -1,9 +1,17 @@
-import {openAfp} from './index.mjs'
+// SPDX-License-Identifier: MIT
+import {openAfp, openPpml} from './index.mjs'
 
 const $ = id => document.getElementById(id)
 const paper = $('paper'), number = $('number'), status = document.querySelector('output')
 const samples = document.querySelectorAll('[data-id]')
 const input = document.querySelector('[type=file]')
+const recipient = $('recipient')
+const tips = {
+  reise:'Blättere zur Rückfahrt und vergleiche die Haltestellen.',
+  stadt:'Lade die AFP-Datei herunter und öffne sie im Viewer.',
+  meer:'Gib oben 1000 ein und bestätige mit der Eingabetaste.',
+  muster:'Dokument 1 umfasst zwei Seiten. Dokument 2 beginnt auf Seite 3.'
+}
 let active, documentHandle, page, zoom, busy
 
 function message(text,error=false) {
@@ -20,6 +28,10 @@ function reset() {
   number.value = 1
   $('count').textContent = '/ –'
   $('name').textContent = $('stats').textContent = ''
+  $('tip').textContent = ''
+  $('recipients').hidden = true
+  recipient.replaceChildren()
+  $('save').hidden = false
   $('sample').hidden = true
   $('sample').removeAttribute('href')
   paper.replaceChildren()
@@ -33,7 +45,9 @@ function controls() {
   $('next').disabled = block || page===documentHandle.pageCount
   $('close').disabled = !active
   number.disabled = block
-  $('save').disabled = $('fit').disabled = block || !paper.querySelector('svg')
+  recipient.disabled = block
+  $('fit').disabled = block || !paper.querySelector('svg')
+  $('save').disabled = $('fit').disabled || $('save').hidden
   $('minus').disabled = $('fit').disabled || zoom<=0.5
   $('plus').disabled = $('fit').disabled || zoom>=5
   $('fit').textContent = Math.round(zoom*100)+' %'
@@ -70,6 +84,7 @@ async function show(n) {
   busy = true
   page = n
   number.value = n
+  if (doc.documents) recipient.selectedIndex = doc.pageInfo(n).document - 1
   paper.replaceChildren()
   message('Seite wird aufgebaut …')
   controls()
@@ -107,20 +122,35 @@ async function open(file,button) {
   try {
     if (button) {
       button.setAttribute('aria-pressed','true')
-      const url = 'samples/'+button.dataset.id+'.afp'
+      const id = button.dataset.id
+      const filename = id + (id === 'muster' ? '.zip' : '.afp')
+      const url = 'samples/'+filename
       const response = await fetch(url,{signal})
       if (!response.ok) throw new Error('Beispieldatei fehlt.')
-      file = new File([await response.blob()],button.dataset.id+'.afp')
+      file = new File([await response.blob()],filename)
       if (signal.aborted) return
+      $('tip').textContent = tips[id]
+      $('sample').querySelector('span').textContent = id === 'muster' ? 'ZIP' : 'AFP'
       $('sample').href = url
       $('sample').download = file.name
       $('sample').hidden = false
     }
     $('name').textContent = file.name+' · '+Math.ceil(file.size/1024)+' KiB'
-    const doc = await openAfp(file,{signal,sharedPhotos:true})
+    const ppml = /\.(zip|ppml|xml)$/i.test(file.name)
+    const doc = ppml ? await openPpml(file,{signal}) : await openAfp(file,{signal,sharedPhotos:true})
     if (signal.aborted) return
     if (!doc.pageCount) throw new Error('Keine Seiten gefunden.')
     documentHandle = doc
+    if (ppml) {
+      $('save').hidden = true
+      const list = document.createDocumentFragment()
+      for (const {first,last,number} of doc.documents) {
+        const range = first === last ? 'Seite '+first : 'Seiten '+first+'–'+last
+        list.append(new Option(number+' · '+range,first))
+      }
+      recipient.replaceChildren(list)
+      $('recipients').hidden = false
+    }
     number.max = doc.pageCount
     $('count').textContent = '/ '+doc.pageCount
     await show(1)
@@ -128,7 +158,7 @@ async function open(file,button) {
     if (signal.aborted) return
     reset()
     message('Öffnen fehlgeschlagen. '+error.message,true)
-    paper.append(Object.assign(document.createElement('p'),{textContent:'Wähle ein Beispiel oder eine andere AFP-Datei.'}))
+    paper.append(Object.assign(document.createElement('p'),{textContent:'Wähle ein Beispiel oder eine andere Datei.'}))
   }
 }
 
@@ -156,6 +186,7 @@ $('save').onclick = async () => {
 }
 $('prev').onclick = () => show(page-1)
 $('next').onclick = () => show(page+1)
+recipient.onchange = () => show(Number(recipient.value))
 document.querySelector('form').onsubmit = event => {
   event.preventDefault()
   show(number.valueAsNumber)
@@ -181,4 +212,6 @@ window.ondrop = event => {
   document.body.classList.remove('drag')
   if (event.dataTransfer.files.length) open(event.dataTransfer.files[0])
 }
-open(null,samples[0])
+// Match known buttons only. Neither paths nor resource URLs come from the query string.
+const requested = new URLSearchParams(location.search).get('sample')
+open(null,Array.from(samples).find(button=>button.dataset.id===requested) ?? samples[0])

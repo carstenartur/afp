@@ -18,6 +18,9 @@ for sample in ('reise','stadt','meer'):
         name = 'samples/'+sample+ext
         shutil.copyfile(source/name,site/name)
 
+for name in ['demo.css', 'samples/muster.png', 'samples/muster.zip']:
+    shutil.copyfile(source/name, site/name)
+
 # The downloadable bundle keeps its original filenames and local entry point.
 for public, local in [('index.html', 'demo.html'), ('viewer.html', 'index.html')]:
     page = (source/local).read_text(encoding='utf-8')

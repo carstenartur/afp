@@ -42,6 +42,7 @@ def verify(version, assets):
                   "licenses/Unicode.txt"})
     extras = {"demo.html", "demo.mjs", "index.html", "viewer.mjs", "inspector.mjs", "validator.mjs", "fields.mjs", "outline.mjs", "outline-worker.mjs", "outline-model.mjs", "text-search.mjs", "compare.mjs", "nop-profile.mjs", "start_demo.py"}
     extras.update(f"samples/{name}.{ext}" for name in ("stadt", "meer", "reise") for ext in ("afp", "png"))
+    extras.update({"demo.css", "samples/muster.zip", "samples/muster.png"})
     with tarfile.open(assets / f"carstenhammer-afp-{version}.tgz", "r:gz") as archive, \
             ZipFile(assets / f"afp-demo-{version}.zip") as demo:
         members = archive.getmembers()

@@ -37,7 +37,7 @@ with sync_playwright() as pw:
         page.locator('#close').tap()
         expect(page.locator('#paper svg')).to_have_count(0)
         page.locator('footer a').first.tap()
-        expect(page.locator('h1')).to_have_text('AFP · Local preview')
+        expect(page.locator('h1')).to_have_text('AFP & PPML · Local preview')
         page.locator('a[lang=de]').tap()
         expect(status).to_have_text('Seite 1 von 2',timeout=30000)
         page.close()

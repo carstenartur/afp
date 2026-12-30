@@ -23,5 +23,6 @@ with tarfile.open(Path('target') / metadata['filename']) as archive:
         (consumer / path).write_bytes(archive.extractfile('package/' + path).read())
 for name in ['index.html', 'viewer.mjs', 'inspector.mjs', 'validator.mjs', 'fields.mjs', 'outline.mjs', 'outline-worker.mjs', 'outline-model.mjs', 'text-search.mjs', 'compare.mjs', 'nop-profile.mjs', 'demo.html', 'demo.mjs']:
     shutil.copyfile(root/name, consumer/name)
+shutil.copyfile(root/'demo.css', consumer/'demo.css')
 print(metadata['id'], metadata['size'], 'bytes', metadata['integrity'])
 shutil.copytree(root/'samples',consumer/'samples',dirs_exist_ok=True)

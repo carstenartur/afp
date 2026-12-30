@@ -1,122 +1,93 @@
 <!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
 <html lang="de">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' data: blob:; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>AFP im Browser · Dokumentgalerie</title>
-<style>
-:root{color-scheme:dark;--bg:#111916;--text:#f6f5ed;--dim:#b3beb8;--line:#36443d;--mint:#b6edb8;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
-*{box-sizing:border-box}
-body{max-width:1360px;margin:auto;padding:0 4vw}
-a{color:inherit;text-underline-offset:4px}
-header,footer,.row,form,.tools,.brand,.zoom{display:flex;align-items:center;gap:12px}
-header,footer,.row{justify-content:space-between}
-header{height:74px;border-bottom:1px solid var(--line);font-size:.92rem}
-.brand{font-weight:650;font-size:1.12rem;letter-spacing:-.03em}
-.brand i{width:24px;height:26px;display:block;background:repeating-linear-gradient(0deg,var(--mint) 0 4px,transparent 4px 7px);transform:skew(-14deg)}
-header .brand{margin-right:auto}
-header a{color:var(--mint);text-decoration:none}
-main{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(330px,1fr);gap:clamp(28px,4vw,60px);padding:32px 0}
-#stage{min-width:0;background:#1a2520;border:1px solid var(--line);border-radius:12px;overflow:hidden;align-self:start}
-#stage:fullscreen{display:flex;flex-direction:column;background:var(--bg)}
-#stage:fullscreen #paper{flex:1}
-.tools{justify-content:space-between;flex-wrap:wrap;padding:12px 16px}
-form,.zoom{gap:7px;font-size:.86rem}
-button,input,.open{color:inherit;font:inherit;border:1px solid #495951;background:transparent;border-radius:6px;padding:8px 12px}
-button,.open{cursor:pointer}
-button:hover:enabled,.open:hover{border-color:var(--mint);color:var(--mint)}
-:focus-visible,.open:focus-within{outline:2px solid var(--mint);outline-offset:3px}
-button:disabled{opacity:.42;cursor:default}
-.tools button{min-width:34px;padding:4px 8px;height:34px;font-size:1rem}
-input[type=number]{background:#101713;width:66px;padding:5px;text-align:center}
-#count{min-width:38px}
-#paper{height:clamp(410px,64vh,760px);overflow:auto;background-color:#080e0b;background-image:radial-gradient(#25332d 1px,transparent 1px);background-size:16px 16px;display:flex;padding:24px;align-items:flex-start}
-#paper svg{display:block;flex:none;margin:auto;background:white;color:black;color-scheme:light;box-shadow:0 6px 26px #0007}
-#paper p{margin:auto;max-width:32ch;text-align:center;color:var(--dim)}
-#meta{padding:14px 18px;font-size:.8rem;color:var(--dim);flex-wrap:wrap}
-#name{color:var(--text);max-width:100%;overflow-wrap:anywhere}
-small{font:600 .74rem/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.13em;color:var(--mint)}
-h1{font:normal clamp(2.1rem,3.8vw,3.6rem)/1.07 Georgia,serif;letter-spacing:-.045em;margin:12px 0 16px}
-p,footer{font-size:.92rem;color:var(--dim)}
-nav{display:grid;gap:8px;margin:22px 0}
-nav button{display:flex;align-items:center;text-align:left;gap:14px;padding:10px;border-color:var(--line);border-radius:9px}
-nav button[aria-pressed=true]{background:#22372b;border-color:var(--mint)}
-nav img{width:26%;aspect-ratio:1.6;object-fit:cover;border-radius:4px}
-nav span{display:block;font-size:.82rem;color:var(--dim);margin-top:3px}
-nav b{font-weight:580;font-size:.98rem}
-.open{display:block;background:var(--mint);color:#112619;font-weight:650;text-align:center;padding:12px;border:0;position:relative}
-.open:hover{background:#d6ffda;color:#111}
-.open input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-#private{text-align:center;font-size:.82rem;margin:10px 0 20px}
-.drag #paper{outline:3px dashed var(--mint);outline-offset:-6px}
-#actions{border-top:1px solid var(--line);padding-top:16px;font-size:.87rem;flex-wrap:wrap}
-#actions a{color:var(--mint)}
-output{display:block;color:var(--dim);font-size:.84rem;margin-top:12px;overflow-wrap:anywhere}
-output.error{color:#ffb6a0}
-footer{border-top:1px solid var(--line);padding:18px 0 28px;flex-wrap:wrap;font-size:.82rem}
-@media(max-width:850px){
- main{grid-template-columns:1fr;padding:18px 0;gap:20px}
- #paper{height:min(76vw,60vh);padding:12px}
- header{height:58px}.brand{font-size:1rem}
- aside{display:flex;flex-direction:column}
- nav{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:8px 0 16px}
- nav button{display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:6px;min-width:0;overflow-wrap:anywhere}
- nav img{width:100%;aspect-ratio:2.4}
- nav b{font-size:.8rem}nav span{font-size:.72rem}
- h1{font-size:1.9rem;margin:4px 0 8px}
- aside>p{margin:0 0 8px}
- .tools{padding:8px;gap:6px}
- form,.zoom{gap:4px}
- #meta{padding:9px;font-size:.75rem}
- #count{min-width:22px}
- #number{width:54px}
-}
-@media(pointer:coarse){
- .tools button,#number{min-width:44px;height:44px;font-size:16px}
- #actions a,#actions button{min-height:44px;display:inline-flex;align-items:center}
- #actions [hidden]{display:none}
-}
-</style>
-<header><div class="brand"><i aria-hidden="true"></i>AFP für Java</div><a class="help" href="https://carstenartur.github.io/afp/docs/" target="_blank" rel="noopener noreferrer">Hilfe ↗</a><a href="https://github.com/carstenartur/afp">GitHub</a></header>
-<main>
-<section id="stage" aria-label="Dokumentvorschau">
-  <div class="tools">
-    <form>
-      <button type="button" id="prev" aria-label="Vorherige Seite" disabled>←</button>
-      <input id="number" aria-label="Seitennummer" type="number" min="1" value="1" required disabled>
-      <span id="count">/ –</span>
-      <button type="button" id="next" aria-label="Nächste Seite" disabled>→</button>
-    </form>
-    <div class="zoom">
-      <button id="minus" aria-label="Verkleinern">−</button>
-      <button id="fit" aria-label="Ganze Seite anzeigen" title="Ganze Seite anzeigen">100 %</button>
-      <button id="plus" aria-label="Vergrößern">+</button>
-      <button id="full" aria-label="Vollbild umschalten" title="Vollbild">⛶</button>
-    </div>
-  </div>
-  <div id="paper" aria-label="AFP-Seite" tabindex="0"><p>Dokument wird geladen …</p></div>
-  <div id="meta" class="row"><strong id="name"></strong><span id="stats"></span></div>
-</section>
-<aside>
-  <small>Advanced Function Presentation</small>
-  <h1>AFP im Browser</h1>
-  <p>Wähle ein Beispiel oder öffne eine eigene Druckdatei. Die Vorschau entsteht Seite für Seite aus den AFP-Daten.</p>
-  <nav aria-label="Beispieldokumente">
-    <button data-id="reise"><img src="samples/reise.png" alt=""><b>Fahrkarte<span>2 Seiten · Hin- und Rückfahrt</span></b></button>
-    <button data-id="stadt"><img src="samples/stadt.png" alt=""><b>Programm<span>1 Seite · Bild und Text</span></b></button>
-    <button data-id="meer"><img src="samples/meer.png" alt=""><b>Messreihe<span>1.000 Seiten · Direktzugriff</span></b></button>
-  </nav>
-  <label class="open">Eigene AFP-Datei öffnen<input type="file"></label>
-  <p id="private">Auch per Drag &amp; Drop. Deine Datei bleibt im Browser.</p>
-  <div class="row" id="actions">
-    <a id="sample" hidden>AFP laden ↓</a>
-    <button id="save" disabled>SVG laden ↓</button>
-    <button id="close" disabled>Schließen</button>
-  </div>
-  <output aria-live="polite"></output>
-</aside>
-</main>
-<footer><span>Experimentelle Vorschau · Alle Beispieldaten sind fiktiv.</span>
-<a href="./index.html">Viewer mit Suche, Vergleich und PDF-Export</a><a href="./index.html?sample=meer">Messreihe mit Inhaltsverzeichnis</a><a href="./NOTICE">Lizenzen</a></footer>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>AFP &amp; PPML im Browser · AFP for Java</title>
+<meta name="description" content="AFP- und PPML-Druckaufträge lokal im Browser öffnen. Durch 1.000 Seiten blättern, zwischen Empfängern wechseln und Beispieldateien herunterladen.">
+<link rel="stylesheet" href="./demo.css">
 <script type="module" src="./demo.mjs"></script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="tick" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h8v3M3 19l3-8h16l-3 8Z"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+</svg>
+<header><div class="wrap bar">
+  <a class="brand" href="./demo.html" lang="en"><i aria-hidden="true"></i>AFP for Java</a>
+  <nav aria-label="Projekt">
+    <a class="help" href="https://carstenartur.github.io/afp/docs/">Handbuch</a>
+    <a href="https://github.com/carstenartur/afp">GitHub</a>
+    <a class="viewer" href="./index.html"><span>Viewer<span> öffnen</span></span> <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+  </nav>
+</div></header>
+<main class="wrap">
+  <div class="intro">
+    <h1>AFP <em>&amp;</em> PPML im Browser</h1>
+    <p>Wähle einen Druckauftrag aus oder öffne eine eigene Datei. Die Verarbeitung bleibt auf deinem Gerät.</p>
+  </div>
+  <div class="desk">
+    <section id="stage" aria-label="Dokumentvorschau">
+      <div class="bar tools">
+        <form aria-label="Seitennavigation">
+          <button type="button" id="prev" aria-label="Vorherige Seite" disabled><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+          <input id="number" aria-label="Seitennummer" inputmode="numeric" type="number" min="1" value="1" required disabled>
+          <span id="count">/ –</span>
+          <button type="button" id="next" aria-label="Nächste Seite" disabled><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+        </form>
+        <div id="recipients" hidden><label>Dokument <select id="recipient"></select></label></div>
+        <div class="zoom">
+          <button id="minus" aria-label="Verkleinern">−</button>
+          <button id="fit" aria-label="Ganze Seite anzeigen" title="Ganze Seite anzeigen">100 %</button>
+          <button id="plus" aria-label="Vergrößern">+</button>
+          <button id="full" aria-label="Vollbild umschalten" title="Vollbild"><svg aria-hidden="true"><use href="#expand"/></svg></button>
+        </div>
+      </div>
+      <div id="paper" aria-label="Druckseite" tabindex="0"><p>Dokument wird geladen …</p></div>
+      <div id="meta" class="bar">
+        <div><strong id="name"></strong><span id="stats"></span></div>
+        <div id="actions">
+          <a id="sample" hidden><svg aria-hidden="true"><use href="#download"/></svg><span>AFP</span></a>
+          <button id="save" disabled><svg aria-hidden="true"><use href="#download"/></svg>SVG</button>
+          <button id="close" disabled aria-label="Schließen" title="Schließen">×</button>
+        </div>
+      </div>
+    </section>
+    <aside aria-labelledby="gallery-title">
+      <h2 id="gallery-title">Beispielaufträge</h2>
+      <nav class="samples" aria-label="Beispieldokumente">
+        <button data-id="reise"><img src="samples/reise.png" alt=""><span>Fahrkarte<small>AFP · 2 Seiten</small></span><svg aria-hidden="true"><use href="#tick"/></svg></button>
+        <button data-id="stadt"><img src="samples/stadt.png" alt=""><span>Museumsprogramm<small>AFP · 1 Seite</small></span><svg aria-hidden="true"><use href="#tick"/></svg></button>
+        <button data-id="meer"><img src="samples/meer.png" alt=""><span>Messreihe<small>AFP · 1.000 Seiten</small></span><svg aria-hidden="true"><use href="#tick"/></svg></button>
+        <button data-id="muster"><img src="samples/muster.png" alt=""><span>Seriendruck<small>PPML · 2 Empfänger · 3 Seiten</small></span><svg aria-hidden="true"><use href="#tick"/></svg></button>
+      </nav>
+      <div class="hint"><output aria-live="polite"></output><span id="tip"></span></div>
+      <div class="local">
+        <label class="open"><svg aria-hidden="true"><use href="#folder"/></svg>Eigene Datei öffnen<input type="file" aria-describedby="types"></label>
+        <p id="types">AFP oder PPML (ZIP, XML) · auch per Drag &amp; Drop</p>
+        <p class="privacy"><svg aria-hidden="true"><use href="#lock"/></svg>Kein Upload</p>
+      </div>
+    </aside>
+  </div>
+  <section class="paths" aria-label="Anleitungen">
+    <a href="./index.html"><b>AFP untersuchen <span>→</span></b>Seiten durchsuchen, Datenfelder prüfen und PDF exportieren</a>
+    <a href="https://carstenartur.github.io/afp/docs/ppml.html"><b>PPML erstellen <span>→</span></b>Grafiken wiederverwenden und Empfänger trennen</a>
+    <a href="https://carstenartur.github.io/afp/docs/production-pdf.html"><b>Druck vorbereiten <span>→</span></b>PDF/X-4 und PDF/VT-1 mit Java erzeugen und prüfen</a>
+    <a href="https://carstenartur.github.io/afp/docs/npm.html"><b>Browser-API nutzen <span>→</span></b>AFP mit npm und TypeScript in die eigene Anwendung einbinden</a>
+  </section>
+</main>
+<footer class="wrap">
+  <a href="./index.html">Vollständiger Viewer</a>
+  <a href="./index.html?sample=meer">Messreihe mit Inhaltsverzeichnis</a>
+  <a href="https://carstenartur.github.io/afp/docs/compatibility.html">Formate und Grenzen</a>
+  <a href="./NOTICE">Lizenzen</a>
+  <span>Experimentell · Alle Beispiele sind fiktiv.</span>
+</footer>
+</body>
 </html>
