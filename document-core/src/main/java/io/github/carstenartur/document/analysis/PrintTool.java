@@ -19,7 +19,7 @@ public final class PrintTool {
             analyze FORMAT FILE [options] | compare FORMAT FILE FORMAT FILE [options]
             FORMAT: ps or afp. Options: --format json|csv|html --dpi N --width PT --height PT
             Analyze: --plates --sets N --mono RATE --color RATE --fail-on-warning
-            Compare: --ignore X,Y,W,H (pixels, repeatable) --text --resources
+            Compare: --ignore X,Y,W,H (pixels, repeatable) --text --resources --serial
             """;
 
     public static void main(String[] args) {
@@ -46,7 +46,7 @@ public final class PrintTool {
         int dpi=72,sets=1;
         double width=612,height=792;
         BigDecimal mono=BigDecimal.ZERO,color=BigDecimal.ZERO;
-        boolean plates=false,strict=false,text=false,resources=false;
+        boolean plates=false,strict=false,text=false,resources=false,serial=false;
         var masks=new ArrayList<Box>();
         var format=PrintReports.Format.JSON;
         for (int i=first;i<args.length;i++) {
@@ -55,6 +55,7 @@ public final class PrintTool {
                 case "--plates" -> plates=true;
                 case "--fail-on-warning" -> strict=true;
                 case "--text" -> text=true;
+                case "--serial" -> serial=true;
                 case "--resources" -> resources=true;
                 default -> {
                     if (++i==args.length) throw new IllegalArgumentException("Missing value for "+key);
@@ -80,7 +81,7 @@ public final class PrintTool {
         }
         if (dpi<1 || dpi>1200 || sets<1 || !(width>0 && height>0 && Double.isFinite(width+height))
                 || (compare ? plates || strict || sets!=1 || mono.signum()!=0 || color.signum()!=0
-                            : text || resources || !masks.isEmpty())) throw new IllegalArgumentException(USAGE);
+                            : serial || text || resources || !masks.isEmpty())) throw new IllegalArgumentException(USAGE);
         var left=PrintInput.require(args[1]);
         String result;
         boolean fail;
@@ -88,8 +89,11 @@ public final class PrintTool {
             if (compare) {
                 var right=PrintInput.require(args[3]);
                 try (var b=new BufferedInputStream(Files.newInputStream(Path.of(args[4])))) {
-                    var comparison=JobComparison.compare(left.source(a,width,height),right.source(b,width,height),
-                            new JobComparison.Options(dpi,masks,text,resources));
+                    var firstInput=left.source(a,width,height);
+                    var secondInput=right.source(b,width,height);
+                    var options=new JobComparison.Options(dpi,masks,text,resources);
+                    var comparison=serial ? JobComparison.compare(firstInput,secondInput,options)
+                            : JobComparison.compareIndependent(firstInput,secondInput,options);
                     result=PrintReports.comparison(comparison,format);
                     fail=!comparison.identical();
                 }

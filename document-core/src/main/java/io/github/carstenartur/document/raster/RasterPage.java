@@ -38,6 +38,15 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
         return new Band(width,pageRows,firstRow,height,m.left,m.right,m.top,m.bottom);
     }
 
+    @Override public boolean outsideBand(double x0,double y0,double x1,double y1) {
+        // Decline rotated/skewed windows and let point() reject extreme coordinates.
+        if (m.b!=0 || m.c!=0) return false;
+        double a=m.d*y0+m.f, b=m.d*y1+m.f;
+        if (!(Math.abs(m.a*x0+m.e)<1e7 && Math.abs(m.a*x1+m.e)<1e7
+                && Math.abs(a)<1e7 && Math.abs(b)<1e7)) return false;
+        return Math.max(a,b)<m.top-1 || Math.min(a,b)>m.bottom+1;
+    }
+
     @Override public void printPaint(boolean overprint,Page.Screen screen){
         paint=overprint || screen!=null?new Paint(overprint,screen):null;
     }
@@ -60,6 +69,7 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
     private final short[][] clips=new short[65][];
     private short[] strokeMask,spareClip;
     private final double[] strokeVertices=new double[1024];
+    private static final int MASK_BYTES = 32_000_000;
     private long maskBytes;
 
     private int[] kinds = new int[3456];
@@ -72,10 +82,14 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
     }
 
     private static int[] allocate(Page page,int w,int h) {
+        return new int[checkedSize(page,w,h)];
+    }
+
+    private static int checkedSize(Page page,int w,int h) {
         if(w<=0 || h<=0 || w>16384 || h>16384 || (long)w*h>4_000_000
                 || !(page.width()>0 && page.height()>0))
             throw new IllegalArgumentException("Invalid raster size");
-        return new int[w*h];
+        return w*h;
     }
 
     private RasterPage(int w,int h,int[] storage) {
@@ -105,6 +119,15 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
         void accept(int firstRow,int validRows,int[] pixels) throws IOException;
     }
 
+    /** Select a strip bounded by destination space and simultaneous 16-bit clip masks.
+     * Reserve a temporary mask for intersections. Use 65 for unknown clip nesting. */
+    public static int bandRows(int width,int height,int bandBytes,int clipDepth) {
+        if (width<1 || width>16384 || height<1 || height>32768 || bandBytes<4*width || clipDepth<0 || clipDepth>65)
+            throw new IllegalArgumentException("Invalid strip geometry or budget");
+        int pixels=Math.min(4_000_000,Math.min(bandBytes/4,MASK_BYTES/2/(clipDepth+1)));
+        return Math.min(16384,Math.min(height,pixels/width));
+    }
+
     private static void checkBand(int width,int height,int top,int rows){
         if(height<1 || height>32768 || (long)width*height>100_000_000 ||
                 top<0 || rows<=0 || rows>height-top)
@@ -128,12 +151,34 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
         checkBand(width,height,0,rows);
         var target=new RasterPage(page,width,rows);
         target.photos=photos;
-        target.decoder=jpeg;
-        target.painter=text;
-        for(int top=0;top<height;top+=rows){
-            int valid=Math.min(rows,height-top);
-            target.replay(page,height,top,valid);
-            sink.accept(top,valid,target.pixels);
+        target.read(page,height,rows,jpeg,text,sink);
+    }
+
+    private void read(Page page,int fullHeight,int rows,Jpeg jpeg,TextPainter text,BandSink sink)
+            throws IOException {
+        decoder=jpeg;
+        painter=text;
+        for(int top=0;top<fullHeight;top+=rows){
+            int valid=Math.min(rows,fullHeight-top);
+            replay(page,fullHeight,top,valid);
+            sink.accept(top,valid,pixels);
+        }
+    }
+
+    /** Reuse one destination across sequential pages. No page, decoder or borrowed
+     * source is cached. The buffer must stay inside the synchronous sink call. */
+    public static final class BandBuffer {
+        private int[] spare;
+
+        public synchronized void read(Page page,int width,int height,int rows,Jpeg jpeg,
+                                      TextPainter text,BandSink sink) throws IOException {
+            checkBand(width,height,0,rows);
+            int size=checkedSize(page,width,rows);
+            int[] buffer=spare;
+            spare=null; // Never lend the active strip to a reentrant sink.
+            if(buffer==null || buffer.length!=size) buffer=new int[size];
+            new RasterPage(width,rows,buffer).read(page,height,rows,jpeg,text,sink);
+            spare=buffer;
         }
     }
 
@@ -208,15 +253,21 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
             checkBand(target.width,height,top,rows);
             if(rows>target.height)throw new IllegalArgumentException("Strip too large");
             target.replay(page,height,top,rows);
-            int[] p=target.pixels;
-            int n=target.width*rows,i=0;
-            for(;i+8<=n;i+=8)
-                sink.put(i,8,rgba(p[i]),rgba(p[i+1]),rgba(p[i+2]),rgba(p[i+3]),
+            emitPacked(target.pixels,target.width*rows,0,sink);
+        }
+
+        /** Transfer an already rendered opaque ARGB strip. The offset is measured in pixels. */
+        public static void emitPacked(int[] p,int n,int offset,PixelBlock sink) {
+            if (n<0 || n>p.length || offset<0 || offset>Integer.MAX_VALUE-n)
+                throw new IllegalArgumentException("Invalid packed strip");
+            int i=0;
+            for(;i<=n-8;i+=8)
+                sink.put(offset+i,8,rgba(p[i]),rgba(p[i+1]),rgba(p[i+2]),rgba(p[i+3]),
                         rgba(p[i+4]),rgba(p[i+5]),rgba(p[i+6]),rgba(p[i+7]));
             if(i<n){
                 int[] tail=new int[8];
                 for(int j=0;j<n-i;j++)tail[j]=rgba(p[i+j]);
-                sink.put(i,n-i,tail[0],tail[1],tail[2],tail[3],tail[4],tail[5],tail[6],tail[7]);
+                sink.put(offset+i,n-i,tail[0],tail[1],tail[2],tail[3],tail[4],tail[5],tail[6],tail[7]);
             }
         }
         /** Emit at most 16,384 opaque pixels per callback in row-major order. */
@@ -372,7 +423,7 @@ public final class RasterPage implements Page.Canvas, Page.Pen, ScanConverter.Se
         setClipBounds(l,t,r,b);
         if(m.left>=m.right || m.top>=m.bottom)return;
         spend((long)(m.right-m.left)*(m.bottom-m.top)+count);
-        if(maskBytes+2L*pixels.length>32_000_000)throw new IllegalArgumentException("Clip memory limit");
+        if(maskBytes+2L*pixels.length>MASK_BYTES)throw new IllegalArgumentException("Clip memory limit");
         short[] mask=spareClip;
         spareClip=null;
         if(mask==null)mask=new short[pixels.length];

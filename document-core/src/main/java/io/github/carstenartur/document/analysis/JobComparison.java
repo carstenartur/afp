@@ -4,13 +4,17 @@ package io.github.carstenartur.document.analysis;
 import io.github.carstenartur.document.DocumentJob;
 import io.github.carstenartur.document.Page;
 import io.github.carstenartur.document.desktop.PrintRaster;
-import java.io.IOException;
 import io.github.carstenartur.document.desktop.PageComparison.Box;
 import io.github.carstenartur.document.structure.Structure;
+import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorCompletionService;
+import java.util.concurrent.Executors;
 
 /** One pass per input. Retains only geometry and display fingerprints, never borrowed pages. */
 public final class JobComparison {
@@ -72,8 +76,49 @@ public final class JobComparison {
     }
 
     public static Report compare(DocumentJob.Source left,DocumentJob.Source right,Options options) throws IOException {
-        var a=index(left,options);
-        var b=index(right,options);
+        return align(index(left,options),index(right,options),options);
+    }
+
+    /** For two independent inputs with their own streams, readers and resources.
+     * Each source still delivers pages in order on just one thread. Use compare
+     * for thread-confined readers or when the two sources share mutable state. */
+    public static Report compareIndependent(DocumentJob.Source left,DocumentJob.Source right,Options options)
+            throws IOException {
+        var runtime=Runtime.getRuntime();
+        if (left==right || runtime.availableProcessors()<2 || runtime.maxMemory()<(256L<<20))
+            return compare(left,right,options);
+        return parallel(left,right,options);
+    }
+
+    static Report parallel(DocumentJob.Source left,DocumentJob.Source right,Options options) throws IOException {
+        try (var workers=Executors.newFixedThreadPool(2)) {
+            var completed=new ExecutorCompletionService<List<Key>>(workers);
+            try {
+                var a=completed.submit(()->index(left,options));
+                completed.submit(()->index(right,options));
+                // Observe a failure from either input promptly. Alignment always uses source order.
+                var first=completed.take();
+                var x=first.get();
+                var y=completed.take().get();
+                return first==a ? align(x,y,options) : align(y,x,options);
+            } catch (InterruptedException cancelled) {
+                Thread.currentThread().interrupt();
+                throw new InterruptedIOException("Print comparison interrupted");
+            } catch (ExecutionException failed) {
+                var cause=failed.getCause();
+                if (cause instanceof IOException io) throw io;
+                if (cause instanceof IllegalArgumentException invalid) throw invalid;
+                if (cause instanceof Error error) throw error;
+                throw new IOException("Print comparison failed",cause);
+            } finally {
+                // Interrupt any unfinished peer. ExecutorService.close waits for both
+                // workers before the caller can close streams or release resources.
+                workers.shutdownNow();
+            }
+        }
+    }
+
+    private static Report align(List<Key> a,List<Key> b,Options options) {
         var positions=new HashMap<Key,Deque<Integer>>();
         var repeated=new HashSet<Key>();
         for (var input:List.of(a,b)) {
@@ -152,43 +197,47 @@ public final class JobComparison {
         return stable;
     }
 
+    private static void checkInterrupted() throws InterruptedIOException {
+        if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Print comparison interrupted");
+    }
+
     private static List<Key> index(DocumentJob.Source source,Options options) throws IOException {
         int dpi=options.dpi();
         var keys=new ArrayList<Key>();
+        var raster=new PrintRaster.Session();
         DocumentJob.run(source,new DocumentJob.Target() {
             long remaining=1_000_000_000L;
             @Override public DocumentJob.Capabilities capabilities() {
                 return new DocumentJob.Capabilities(true,true,true,true,true);
             }
             @Override public void accept(Page page) throws IOException {
+                checkInterrupted();
                 int w=PrintRaster.pixels(page.width(),dpi), h=PrintRaster.pixels(page.height(),dpi);
                 int rows=Math.min(128,h);
                 if ((remaining-=(long)w*h)<0) throw new IOException("Job comparison pixel limit");
-                var strips=PrintRaster.bands(page,w,h,rows);
                 final MessageDigest digest;
                 try { digest=MessageDigest.getInstance("SHA-256"); }
                 catch (NoSuchAlgorithmException e) { throw new AssertionError(e); }
                 byte[] line=new byte[w*3];
-                for (int top=0;top<h;top+=rows) {
-                    strips.readArgb(top,Math.min(rows,h-top),(y,count,pixels)->{
-                        for (int row=0;row<count;row++) {
-                            for (int x=0;x<w;x++) {
-                                int argb=pixels[row*w+x];
-                                line[x*3]=(byte)(argb>>>16);
-                                line[x*3+1]=(byte)(argb>>>8);
-                                line[x*3+2]=(byte)argb;
-                            }
-                            for (Box box:options.ignore()) {
-                                int offset=y+row-box.y();
-                                if (offset>=0 && offset<box.height() && box.x()<w) {
-                                    int end=box.x()+Math.min(w-box.x(),box.width());
-                                    Arrays.fill(line,box.x()*3,end*3,(byte)255);
-                                }
-                            }
-                            digest.update(line);
+                raster.read(page,w,h,rows,(y,count,pixels)->{
+                    checkInterrupted();
+                    for (int row=0;row<count;row++) {
+                        for (int x=0;x<w;x++) {
+                            int argb=pixels[row*w+x];
+                            line[x*3]=(byte)(argb>>>16);
+                            line[x*3+1]=(byte)(argb>>>8);
+                            line[x*3+2]=(byte)argb;
                         }
-                    });
-                }
+                        for (Box box:options.ignore()) {
+                            int offset=y+row-box.y();
+                            if (offset>=0 && offset<box.height() && box.x()<w) {
+                                int end=box.x()+Math.min(w-box.x(),box.width());
+                                Arrays.fill(line,box.x()*3,end*3,(byte)255);
+                            }
+                        }
+                        digest.update(line);
+                    }
+                });
                 details(digest,page,options);
                 keys.add(new Key(page.width(),page.height(),HexFormat.of().formatHex(digest.digest())));
             }

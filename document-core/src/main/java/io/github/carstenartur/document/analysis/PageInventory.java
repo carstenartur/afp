@@ -26,6 +26,22 @@ final class PageInventory implements Page.Canvas {
     private long imagePixels;
     private int paths, images, text, gradients;
     private boolean color;
+    private int clipDepth;
+    private int glyphs;
+
+    int bandRows(int width,int height,int bytes,boolean preview) {
+        // A change of local origin can change rounding for native text, images
+        // and graphics. Keep their established grids. Only grow unmasked glyph
+        // pages and empty pages, with at most one million destination pixels.
+        boolean simple=paths==glyphs && images==0 && text==0 && gradients==0 && clipDepth==0;
+        int rows=io.github.carstenartur.document.raster.RasterPage.bandRows(
+                width,height,simple ? Math.min(bytes,4_000_000) : bytes,clipDepth);
+        return simple ? rows : Math.min(preview ? 96 : 192,rows);
+    }
+    @Override public void glyph(Page.Shape shape,boolean evenOdd,int fill) {
+        glyphs++;
+        path(shape,evenOdd,fill,null,null);
+    }
 
     @Override public boolean inventory() { return true; }
     @Override public void save() { stack.push(m); }
@@ -34,7 +50,9 @@ final class PageInventory implements Page.Canvas {
         m = new Transform(m.a*a+m.c*b,m.b*a+m.d*b,m.a*c+m.c*d,m.b*c+m.d*d,
                 m.a*x+m.c*y+m.x,m.b*x+m.d*y+m.y);
     }
-    @Override public void clip(Page.Shape shape, boolean evenOdd) { /* no paint */ }
+    @Override public void clip(Page.Shape shape, boolean evenOdd) {
+        clipDepth=Math.max(clipDepth,Math.min(65,stack.size()+1));
+    }
     @Override public void path(Page.Shape shape,boolean evenOdd,Integer fill,Integer ink,Page.Stroke stroke) {
         swatch(fill);
         swatch(ink);

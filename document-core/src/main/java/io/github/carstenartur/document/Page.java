@@ -112,6 +112,10 @@ public interface Page {
         record Band(int width,int height,int top,int rows,int left,int right,int first,int end){}
         default Band band(){return null;}
 
+        /** True only when a filled path contained by the given user-space box
+         * cannot touch this output window. All control points must be included. */
+        default boolean outsideBand(double x0,double y0,double x1,double y1) { return false; }
+
         /** A non-rendering inventory sink can accept complex shadings by count alone. */
         default boolean inventory() { return false; }
         default void shadingResource() { throw new UnsupportedOperationException(); }
@@ -140,6 +144,11 @@ public interface Page {
         void clip(Shape shape, boolean evenOdd);
 
         void path(Shape shape, boolean evenOdd, Integer fill, Integer ink, Stroke stroke);
+
+        /** A single filled glyph outline. Ordinary canvases need only implement path. */
+        default void glyph(Shape shape,boolean evenOdd,int fill) {
+            path(shape,evenOdd,fill,null,null);
+        }
 
         default void path(Shape shape, boolean evenOdd, Integer fill, Integer ink, Stroke stroke,
                           Integer fillCmyk, Integer strokeCmyk) {
