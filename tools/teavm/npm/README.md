@@ -6,13 +6,14 @@ print SVG, raster pixels and PDF. No conversion service is required.
 
 [Try the gallery](https://carstenartur.github.io/afp/) · [Full viewer](https://carstenartur.github.io/afp/viewer.html) · [Integration and TypeScript](https://github.com/carstenartur/afp/blob/main/docs/npm.md) · [API declarations](https://github.com/carstenartur/afp/blob/main/tools/teavm/npm/index.d.ts) · [Source](https://github.com/carstenartur/afp)
 
-**Version scope.** This README covers the `0.1.0-alpha.3` build.
-The [published second alpha](https://www.npmjs.com/package/@carstenhammer/afp/v/0.1.0-alpha.2)
-also runs the first-page example. Check the installed `index.d.ts` for your
-exact API. The hosted viewer includes additional controls for navigation,
+**Version scope.** This README covers
+[0.1.0-alpha.3 on npm](https://www.npmjs.com/package/@carstenhammer/afp/v/0.1.0-alpha.3).
+The [second alpha](https://www.npmjs.com/package/@carstenhammer/afp/v/0.1.0-alpha.2)
+remains available and also runs the first-page example. Check the installed
+`index.d.ts` for your exact API. The hosted viewer adds controls for navigation,
 validation, inspection and comparison.
 
-| Browser API | `0.1.0-alpha.2` | `0.1.0-alpha.3` build |
+| Browser API | `0.1.0-alpha.2` | `0.1.0-alpha.3` |
 | --- | --- | --- |
 | SVG, raster images, PDF, external AFP resources | Yes | Yes |
 | `text()`, `pageRange()` | No | Yes |
@@ -25,21 +26,25 @@ validation, inspection and comparison.
 
 ## Display the first page
 
-Start in an empty directory with npm and Python 3 available. Choose **one**
-install command. This one pins the second alpha from the registry.
+Start in an empty directory with npm and Python 3 available. Pin this
+release from the registry and keep the lockfile with your project.
 
 ```sh
-npm install --save-exact --ignore-scripts @carstenhammer/afp@0.1.0-alpha.2
+npm install --save-exact --ignore-scripts @carstenhammer/afp@0.1.0-alpha.3
 ```
 
-For the third alpha, install the [locally built archive](https://github.com/carstenartur/afp/blob/main/docs/npm.md#build-the-npm-archive)
-from your project directory.
+For a new project with default settings, `npm install @carstenhammer/afp`
+uses the `latest` tag. To select the `alpha` tag, use
+`npm install @carstenhammer/afp@alpha`. Tags can move independently.
+Check them with `npm view @carstenhammer/afp dist-tags --json`.
 
-```sh
-npm install --ignore-scripts ./carstenhammer-afp-0.1.0-alpha.3.tgz
-```
+For an offline installation, [verify the archive](https://github.com/carstenartur/afp/blob/main/docs/npm.md#install-from-npm)
+from the [GitHub prerelease](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.3)
+against its `SHA256SUMS`. For a [local build](https://github.com/carstenartur/afp/blob/main/docs/npm.md#build-the-npm-archive),
+use the checksum from that build. Install either archive with
+`npm install --offline --ignore-scripts ./carstenhammer-afp-0.1.0-alpha.3.tgz`.
 
-For either version, copy the complete package into a new static directory.
+Copy the complete installed package into a new static directory.
 
 ```sh
 npm ls @carstenhammer/afp

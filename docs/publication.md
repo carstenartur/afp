@@ -6,15 +6,15 @@ AFP for Java is public. A push to `main` can update the hosted viewer.
 A successful browser build or Pages deployment does not publish an npm
 version or create a Java release.
 
-The [0.1.0-alpha.3 release notes](releases/0.1.0-alpha.3.md) describe this
-source version. Check the registry and release list before installing a
-specific version. A version recorded in this checkout can precede publication.
+The [third alpha](releases/0.1.0-alpha.3.md) is available on GitHub and npm.
+Use its [version DOI](https://doi.org/10.5281/zenodo.25798670) to cite this
+release. Record the full commit when testing a later checkout.
 
 ## Choose the artifact
 
 | Channel | How to identify the build | Contents and limits |
 | --- | --- | --- |
-| [GitHub releases](https://github.com/carstenartur/afp/releases) | Tag, commit and release checksums | See the [0.1.0-alpha.2 notes](releases/0.1.0-alpha.2.md) for the Java library and browser assets. Maven runtime dependencies are separate. |
+| [GitHub prerelease](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.3) | Tag, commit and release checksums | Java JAR, POM, viewer ZIP and npm archive. Maven runtime dependencies are separate. |
 | [npm](https://www.npmjs.com/package/@carstenhammer/afp) | Exact version and registry integrity | Check the [version table](npm.md#choose-a-version) and install the [browser package](../tools/teavm/npm/README.md) including its worker, WebAssembly modules and notices. |
 | [Hosted gallery](https://carstenartur.github.io/afp/) | [Pages deployment and live checks](https://github.com/carstenartur/afp/actions/workflows/browser.yml) | Static viewer, three generated examples and the [searchable guides](https://carstenartur.github.io/afp/docs/). This can be newer than the tagged release. |
 | [Source checkout](https://github.com/carstenartur/afp) | Full Git commit | Build with JDK 25. The version in the POM alone cannot identify changes after a tag. |
@@ -22,10 +22,10 @@ specific version. A version recorded in this checkout can precede publication.
 
 ### Check npm tags
 
-An unversioned install resolves `latest`. The release workflow publishes
-with `--tag alpha`, leaving `latest` unchanged. The two tags can point to
-different versions. Check both before following a guide. For reproducible
-deployments, [pin the exact package](npm.md#install-from-npm).
+In a new project with default settings, npm selects `latest` when you omit
+the version. The release workflow publishes with `--tag alpha`. A maintainer
+can move `latest` separately after verification. Check both tags or
+[pin the exact package](npm.md#install-from-npm) for reproducible deployments.
 
 ```sh
 npm view @carstenhammer/afp dist-tags --json
@@ -40,7 +40,7 @@ The [release workflow](../.github/workflows/deploy-release.yml) uses the tested 
 1. Select the intended revision. Compare the root POM, browser package metadata, release notes and citation version. Document the version of the shared core independently.
 2. Follow the [build and test guide](developer-guide.md). Check the Java examples, native font coverage and applicable interoperability results on the same revision.
 3. Inspect the [browser package check](../tools/teavm/check_pack.py) and the [distribution notices](provenance.md#browser-distribution). Keep customer files, external test data, font programs and profiles out of release artifacts.
-4. Match checksums to assets from that release. Run `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS in a directory containing the listed files. Verify registry integrity separately with `npm view @carstenhammer/afp@0.1.0-alpha.2 dist.integrity` for the second alpha.
+4. Match checksums to assets from that release. Run `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS in a directory containing the listed files. For the third alpha, compare `npm view @carstenhammer/afp@0.1.0-alpha.3 dist.integrity` and the lockfile with the [SHA-512 value for the npm archive](npm.md#install-from-npm).
 5. Check the installed version, the release link, the archived record and both README entry points. Report discrepancies with the exact artifact and revision.
 
 ### Check local release files

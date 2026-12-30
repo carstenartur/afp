@@ -190,7 +190,7 @@ The AFP examples do not require JavaPostScript.
 
 The portable package compiles with java.base and has an architecture test
 against dependencies on AFP, PostScript, AWT, ImageIO or TeaVM bindings.
-The [source version](releases/0.1.0-alpha.3.md#compatibility-and-verification)
+The [third alpha](releases/0.1.0-alpha.3.md#compatibility-and-verification)
 keeps earlier constructor forms for records extended with process colour
 data. Check Java record patterns when upgrading. Resource selection and
 interpreter state stay in the adapters. Each PDF page gets its own media
