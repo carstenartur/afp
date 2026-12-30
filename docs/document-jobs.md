@@ -8,6 +8,7 @@ and JavaPostScript requires [matching core sources](../document-core/README.md#b
 
 | Task | API and guide |
 | --- | --- |
+| Read a PPML job, build a proof or compare formats | [PPML sources and recipient ranges](#ppml-sources-and-recipient-ranges) |
 | Write PDF, PDF/A-2b or high-resolution raster output | [Connect inputs and outputs](#connecting-inputs-and-outputs) |
 | Write an SVG for each page | [Portable SVG](#portable-svg-pages) |
 | Handle partial output and enforce limits | [Lifecycle](#lifecycle-and-failure) · [Memory accounting](#memory-accounting) |
@@ -35,7 +36,15 @@ DocumentJob.Source pages = new AfpPageReader().source(input);
 DocumentJob.Source pages = PostScriptSource.stream(vm, input, 612, 792);
 ```
 
-With either source use the same PDF sink. Supply trusted font bytes for
+With the optional [PPML module](ppml.md#read-the-xml-on-the-jvm), a
+self-contained job supplies the same page interface.
+
+```java
+// PPML XML with inline data or a ZIP with its own resources
+DocumentJob.Source pages = io.github.carstenartur.ppml.PpmlJob.read(input).source();
+```
+
+With any of these sources use the same PDF sink. Supply trusted font bytes for
 text. For archival output use the PdfDocument constructor with a verified
 sRGB profile, a fresh file ID and an explicit byte ceiling.
 
@@ -62,6 +71,24 @@ io.github.carstenartur.document.pdf.PdfDocument,
 io.github.carstenartur.document.raster.RasterTarget,
 io.github.carstenartur.afp.AfpPageReader and
 io.github.carstenartur.postscript.render.PostScriptSource.
+
+## PPML sources and recipient ranges
+
+Read [the manifest and local resources](ppml.md#read-the-xml-on-the-jvm)
+once. The PPML job retains the resolved instructions and referenced bytes.
+Pages are borrowed during delivery. An embedded image or PDF can still
+fail to decode when a target replays the page.
+
+| Task | API in `io.github.carstenartur.ppml` | Recipient policy |
+| --- | --- | --- |
+| [Compose a ZIP](ppml.md#write-a-reusable-object) | `PpmlWriter.object` and `page` | Start each recipient with `newDocument = true`. Reuse objects across pages. |
+| [Make an RGB proof](ppml.md#convert-a-job) | `PpmlConversions.proof` accepts a `DocumentJob.Source` | For pages 1–2 and 3, pass `List.of(2, 3)`. An empty list puts every page in one document. |
+| Exchange PDF/VT-1 | `PpmlConversions.vt1` for export and `PpmlPdfInput.convert` for import | One nonempty PPML document per recipient. Import accepts the Document Core DPart layout and rasterizes each page. |
+| [Compare two sources](ppml.md#align-pages-across-formats) | `JobComparison.compare` | Inspect ambiguous pairs and check recipient boundaries separately. Repeated pages can look identical. |
+
+Use the [direct AFP press route](production-pdf.md#which-separations-survive)
+when the original CMYK separations matter. An RGB proof loses those
+separations along with searchable text and source metadata.
 
 ## Lifecycle and failure
 

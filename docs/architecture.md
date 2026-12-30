@@ -2,6 +2,34 @@
 
 [Documentation](README.md) · [Developer guide](developer-guide.md) · [Rendering contracts](rendering.md)
 
+AFP, PPML and JavaPostScript each interpret their own input. On the JVM
+they meet at [Document Core](../document-core/README.md), where a page
+can replay its marks to a shared output target. For a structural check
+or a list of recipients, stay with the input reader. Page pixels alone
+cannot identify a recipient or recover a structured field.
+
+## From a stream to a page
+
+| Input | What the reader resolves | How the page reaches Document Core |
+| --- | --- | --- |
+| [AFP](user-guide.md) | The MO:DCA grammar emits events from structured fields. The page interpreter applies fonts, images and overlays to produce a `PageModel`. | `AfpPageReader.source` delivers each model through `DocumentPage`. Direct SVG and Java2D renderers also accept the model. |
+| [PPML 3.0](ppml.md) | `PpmlJob.read` checks the XML or ZIP, validates instructions and binds scoped object references to local data. | `PpmlJob.source` uses `PpmlRenderer` to apply the page trim, placements, transforms and clips during replay. |
+| [JavaPostScript](https://github.com/carstenartur/JavaPostScript) | Its interpreter runs the program against a chosen page size and instruction budget. | `PostScriptSource.stream` supplies pages directly or through an [opt-in PPML adapter](ppml.md#use-javapostscript). |
+
+[DocumentJob](document-jobs.md#connecting-inputs-and-outputs) delivers each
+page synchronously. A target can replay it to PDF, SVG or raster bands.
+The target's capabilities and the job's resource limits apply during
+replay. A PPML object containing AFP or PostScript must produce exactly
+one page at the declared size. The surrounding PPML document determines
+where to place it and which recipient receives it.
+
+The browser has two paths. The AFP worker runs the shared Java interpreter
+through TeaVM. The [PPML preview](ppml.md#open-a-local-job) parses local
+XML or ZIP in JavaScript and places JPEG and PNG images in SVG. It runs
+on the main thread and has no PostScript interpreter.
+
+## AFP reader layers
+
 Choose the lowest layer that answers your question. A field reader can
 preserve an unrecognised record. The parser needs enough information to
 validate its place in a document. Rendering also needs the referenced
@@ -13,30 +41,9 @@ fonts, overlays and image data.
 | Document nesting | `AfpParser.parse` | Synchronous structural events |
 | Print-file checks for writers | [AfpValidator.validate](validator.md) | Bounded report with field and parameter offsets, rule references and suggested corrections |
 | Field diagnostics and metadata | [AfpScanner and AfpMetadata](field-inspection.md) | Physical fields, optional validation, bounded recovery and logical attributes |
-| One document at a time | `AfpPageReader.read` | A resolved page for each callback |
+| One page at a time | `AfpPageReader.read` | A resolved page for each callback |
 | External resources | `AfpResourceLibrary.read` | Immutable fields applied in the receiving document's scope |
 | Single image object | `AfpPageReader.readImage` | A decoded image without creating a page |
-
-## From a stream to a page
-
-```mermaid
-flowchart TD
-    A["Input stream"] --> B["Structured fields"]
-    B --> C["MO:DCA grammar"]
-    C --> D["Listener events"]
-    D --> E["Page interpreter"]
-    F["Fonts and resources"] --> E
-    E --> G["PageModel in points"]
-    G --> H["SVG and Java2D"]
-    G --> I["Application callback"]
-    G --> J["DocumentPage"]
-    J --> K["Document Core"]
-    L["JavaPostScript adapter"] --> K
-    K --> M["PDF and PDF/A-2b"]
-    K --> N["SVG and raster bands"]
-```
-
-[Portable document jobs](document-jobs.md) connect both interpreters to PDF and banded raster output with shared limits.
 
 ## Framing and structure
 
@@ -162,12 +169,16 @@ the raster and outline budgets. See [coverage and limitations](user-guide.md#gra
 
 ## Portable page replay
 
-The [PDF design and tests](pdf.md) exercise a second input adapter.
-The portable document-core API owns the Page, Canvas, Pen and Sink contracts.
-DocumentPage replays an AFP PageModel without copying the display list.
-JavaPostScript supplies PostScriptPage. Both consume the
-[standalone core](../document-core/README.md). Neither interpreter depends on the other. The legacy
-render.PageModel types remain public for compatibility. Their existing
-model package exceptions have not been extended. An architecture test
-checks the portable packages for dependencies on either input format, desktop
-graphics and browser bindings. The desktop package holds ImageIO and Java2D code.
+The portable API owns the `Page`, `Canvas`, `Pen` and `Sink` contracts.
+`DocumentPage` replays an AFP `PageModel` without copying the display list.
+AFP and JavaPostScript can each run independently. The optional PPML
+module depends on AFP and uses its copy of Document Core. Keep XML,
+package handling and PDFBox in the adapter. See the
+[extension points and checks](developer-guide.md#verify-the-ppml-module).
+
+The legacy `render.PageModel` types remain public for compatibility.
+[RenderingArchitectureTest](../src/test/java/io/github/carstenartur/afp/render/RenderingArchitectureTest.java)
+lists their allowed connections to the model package.
+[CoreTest](../document-core/src/test/java/io/github/carstenartur/document/CoreTest.java)
+checks portable packages for dependencies on AFP, JavaPostScript, desktop
+graphics and TeaVM. The desktop package holds ImageIO and Java2D code.
