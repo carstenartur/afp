@@ -107,7 +107,16 @@ jobs:
       - name: Check the packed browser module
         env:
           DEBUG: pw:browser
-        run: python3 tools/teavm/test_compat.py ${{ matrix.browser }}
+          BROWSER: ${{ matrix.browser }}
+        run: |
+          # Firefox requires HOME to belong to the process user. GitHub mounts
+          # /github/home with the runner's UID, which can differ in a container.
+          if [ "$BROWSER" = firefox ]; then
+            firefox_home=$(mktemp -d)
+            trap 'rm -rf -- "$firefox_home"' EXIT
+            export HOME="$firefox_home"
+          fi
+          python3 tools/teavm/test_compat.py "$BROWSER"
 
   safari:
     name: compatibility (macos-15, safari)
