@@ -1,10 +1,22 @@
 # AFP documentation
 
-[Project home](../README.md) · [Deutsch](../README.de.md) · [Live gallery](https://carstenartur.github.io/afp/) · [Release notes](releases/0.1.0-alpha.3.md)
+[Project home](../README.md) · [Deutsch](../README.de.md) · [Live gallery](https://carstenartur.github.io/afp/) · [Search the online guides](https://carstenartur.github.io/afp/docs/) · [Release notes](releases/0.1.0-alpha.3.md)
 
 Start with the input you have and the result you need. The guides describe
 the source in this checkout. For a released package, use the documentation
 at the corresponding Git tag.
+
+**First visit** · [Compare versions](compatibility.md#versions) · [Check input support](compatibility.md#input-and-inspection) · [Choose an output](compatibility.md#output-targets) · [Review the limits](compatibility.md#limits)
+
+- **Java developers** can [render a first page](user-guide.md#run-the-sample)
+  and run the [Java recipes](cookbook.md) for field counts, group ranges,
+  PDF splitting, comparisons and original CMYK data.
+- **Web developers** can [install the npm package](npm.md), try the
+  [first-page example](../tools/teavm/npm/README.md#display-the-first-page)
+  or [host the complete viewer](browser-rendering.md#build-the-viewer).
+- **Print operators** can [review page pairs](production-sheets.md#account-for-the-back-of-each-sheet),
+  [rehearse a conversion](production.md#rehearse-pdf-output) and
+  [check the finished press PDF](production-pdf.md#check-the-finished-file).
 
 ## Open or convert a document
 
@@ -21,7 +33,9 @@ at the corresponding Git tag.
 | Prepare physical output | [Inspect sheet sides and barcodes](production-sheets.md) | Verify [PCL margins and tray mappings](production.md#check-sheets-and-produce-pcl) or [IPP capabilities](production-ipp.md). |
 | Exchange a CMYK print job | [Export PDF/X-4 or PDF/VT-1](production-pdf.md) | Supply the production profile and check an independent press preflight and proof. |
 | Diagnose output from a writer | [Validate a print file](validator.md) | Compare the actual value at the reported byte with the permitted range. Save the JSON report for your build. |
-| Find a tag or inspect a damaged stream | [Inspect fields and export metadata](field-inspection.md) | Check scope, code page and diagnostics before using private values. |
+| Inspect a damaged stream | [Choose a reading policy](field-inspection.md#choose-a-reading-policy) | Recovery can skip data. Keep the original file. |
+| Export logical tags or index entries | [Read TLE and IEL fields](metadata-tags.md) | [Export JSON or CSV](field-inspection.md#export-decoded-attributes) and review the scope and code page. |
+| Search private NOPs | [Select a profile](nop-profiles.md#select-a-profile) | Confirm the producer's layout before [searching in the viewer](nop-profiles.md#search-private-nops-in-the-browser). |
 | Generate a searchable PDF | [Run the PDF example](pdf.md#try-afp-to-pdf) | The example verifies one page and its text with Poppler. Glyph outlines have no searchable text. |
 | Produce PDF/A-2b | [Supply fonts and a verified sRGB profile](pdf.md#export-on-the-jvm) | Validate the file with veraPDF and compare the appearance separately. |
 | Extract text, tables and pictures | [Import a local file into Docling](../tools/docling/README.md) | Check estimated text bounds and inferred rows. Image embedding is optional. No OCR runs. |
@@ -29,7 +43,7 @@ at the corresponding Git tag.
 
 ## Diagnose a result
 
-- **An input stops partway through.** Check [processing limits](user-guide.md#limits-and-memory), [troubleshooting](user-guide.md#troubleshooting) and the [supported subset](user-guide.md#compatibility). Discard incomplete output.
+- **An input stops partway through.** Check [processing limits](user-guide.md#limits-and-memory), [troubleshooting](user-guide.md#troubleshooting) and the [supported subset](compatibility.md#input-and-inspection). Discard incomplete output.
 - **A font is missing or text looks wrong.** Identify the [font type and code page](foca-resource-architecture.md), then supply the [resource library](user-guide.md#supply-an-afp-resource-library) or check [mixed EBCDIC text](browser-rendering.md#mixed-foca-text).
 - **Graphics look different.** Check [GOCA support](user-guide.md#graphics-coverage), [CMYK input profiles](user-guide.md#cmyk-image-profiles) and [browser colour comparisons](browser-rendering.md#cmyk-conversion-and-jvm-comparison).
 - **Memory use grows on a large job.** Review [page indexing and shared photos](browser-rendering.md#long-documents-and-shared-photos), [banded raster output](browser-rendering.md#raster-output) and [memory accounting](document-jobs.md#memory-accounting).
@@ -39,7 +53,7 @@ at the corresponding Git tag.
 | Area | Guides |
 | --- | --- |
 | Java library | [Add a Maven dependency](user-guide.md#embed-the-library) · [Build and debug](developer-guide.md) |
-| JavaScript and WebAssembly | [npm module](../tools/teavm/npm/README.md) · [Build the viewer](browser-rendering.md#build-the-viewer) · [Print compatibility](browser-rendering.md#print-compatibility) |
+| JavaScript and WebAssembly | [Install or build the npm module](npm.md) · [Package reference](../tools/teavm/npm/README.md) · [Build the viewer](browser-rendering.md#build-the-viewer) · [Print compatibility](browser-rendering.md#print-compatibility) |
 | Internals | [Architecture](architecture.md) · [Rendering contracts](rendering.md) · [Document jobs](document-jobs.md) |
 | Multiple input formats | [Shared core with JavaPostScript](../document-core/README.md#building-the-consumers) · [PDF input, PCL text and XSL-FO](document-jobs.md#additional-channels) |
 | Project maintenance | [Contributing](../CONTRIBUTING.md) · [Security](../SECURITY.md) · [Release and distribution](publication.md) · [Citation](../CITATION.cff) |
@@ -55,6 +69,8 @@ record, a decoded image and a correctly rendered page are different checks.
 | Which external files were checked? | [Rafptor comparison](rafptor-comparison.md) · [Fixture admission rules and interoperability results](external-afp-corpus.md) |
 | How close are the rendered pages? | [Image samples, page overlap and the stretched image case](visual-fidelity.md) |
 | How closely do browser colours match the JVM? | [Twelve comparisons on macOS](browser-rendering.md#manual-icc-regression-on-macos) |
+| Which CMYK values survived? | [Supported source marks](production-pdf.md#which-separations-survive) · [Decoded samples and Ghostscript plates](../tools/press-check/plates.md) |
+| What do independent PDF checks cover? | [PDF/A-2b](pdf.md#local-evidence-26-december-2026) · [PDF/X-4 and PDF/VT-1 with pdf0](../tools/press-check/pdf0/README.md) · [Separate pypdf checks and limits](../tools/press-check/README.md) |
 | What did the performance tests measure? | [600 dpi raster export](raster-600.md) · [Streaming](streaming-performance.md) · [Rendering](rendering-performance.md) |
 
 ### Historical records

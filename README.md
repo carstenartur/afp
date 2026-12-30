@@ -7,9 +7,9 @@
 [![MIT](https://img.shields.io/badge/license-MIT-147369.svg)](LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25653171.svg)](https://doi.org/10.5281/zenodo.25653171)
 
-Read **Advanced Function Presentation (AFP)** print streams in Java, inspect individual records, or render pages to SVG, Java2D and PDF. The Java reader delivers each page as it is ready. The browser viewer lets you jump to a page without installing Java.
+Read **Advanced Function Presentation (AFP)** print streams in Java, inspect individual records, or render pages to SVG, Java2D and PDF. The Java reader delivers each page as it is ready. Use the viewer to search or compare local jobs without installing Java. For your own web app, [show one page with npm](docs/npm.md#show-one-page).
 
-**[Open the gallery](https://carstenartur.github.io/afp/)** · [Quick start](#render-your-first-page) · [Documentation](docs/README.md) · [Release notes](docs/releases/0.1.0-alpha.3.md) · [Deutsch](README.de.md)
+**[Open the gallery](https://carstenartur.github.io/afp/)** · [Quick start](#render-your-first-page) · [Documentation](https://carstenartur.github.io/afp/docs/) · [Guides in this checkout](docs/README.md) · [npm](docs/npm.md) · [Versions](#select-a-version) · [Deutsch](README.de.md)
 
 | Train ticket · 2 pages | Museum programme · 1 page | Weather log · 1,000 pages |
 | :--- | :--- | :--- |
@@ -18,24 +18,22 @@ Read **Advanced Function Presentation (AFP)** print streams in Java, inspect ind
 
 Open the [gallery](https://carstenartur.github.io/afp/) to try the three generated jobs, or select a thumbnail to download the corresponding AFP file. The [viewer with resource settings](https://carstenartur.github.io/afp/viewer.html) accepts your own document, external resources and a CMYK profile. Files are processed in the browser.
 
-> **Experimental support.** Check [compatibility](docs/user-guide.md#compatibility) before processing a new document family. Fonts, code pages and external resources can change the result. For print and archival work, compare a representative job with a trusted reference.
+> **Experimental support.** Check [supported inputs, outputs and limits](docs/compatibility.md) before processing a new document family. Fonts, code pages and external resources can change the result. For print and archival work, compare a representative job with a trusted reference.
 
 ## Choose a starting point
 
-| Task | Start here |
-| --- | --- |
-| Inspect or preserve raw fields | [StructuredField](src/main/java/io/github/carstenartur/afp/StructuredField.java) reads and writes identifiers, flags and bodies, including unknown fields. |
-| Count pages or validate nesting | [AfpParser](src/main/java/io/github/carstenartur/afp/AfpParser.java) sends events to a listener without rendering. |
-| Navigate a print job | [Try 1,000 pages in ten groups](https://carstenartur.github.io/afp/viewer.html?sample=meer) or choose [Contents](docs/browser-rendering.md#navigate-a-print-job) after opening your file. |
-| Find and export a section | [Search page text](docs/browser-rendering.md#search-page-text), [inspect the source fields](docs/field-inspection.md#follow-the-preview) or [save a group with PDF bookmarks](docs/browser-rendering.md#local-pdf-download). |
-| Check a migration | [Compare two local files](docs/compare-viewer.md) with a difference mask, split view and independent text and field checks. |
-| Prepare a print job | [Rehearse output, split recipients or write PCL](docs/production.md). Review [sheet fronts and backs](docs/production-sheets.md), [PWG Raster and IPP](docs/production-ipp.md) or [experimental PDF/X-4 and PDF/VT-1](docs/production-pdf.md). |
-| Check an AFP writer | [Validate a print file](docs/validator.md) in the viewer or in a build. Jump to the offending byte, follow the specification reference or save a JSON report. |
-| Inspect a print stream or export metadata | [Inspect fields locally](docs/field-inspection.md), read logical tags and decode private NOPs with an explicit profile. |
-| Render pages or inspect text and graphics | [AfpPageReader](src/main/java/io/github/carstenartur/afp/AfpPageReader.java) resolves page geometry, text, paths and images. [Supply resources](docs/user-guide.md#supply-an-afp-resource-library) for jobs that refer to external objects. |
-| Convert a job to PDF | [Run the PDF example](docs/pdf.md#try-afp-to-pdf) and check a searchable page with Poppler. See the [PDF/A-2b requirements](docs/pdf.md#export-on-the-jvm) for archival output. |
-| Extract text, tables and pictures | [Import into Docling](tools/docling/README.md) locally. Choose source, row or column order. Table detection and image embedding are optional. |
-| Embed a viewer or print large pages | [Browser API](docs/browser-rendering.md) for JavaScript and WebAssembly GC, including [raster bands](docs/browser-rendering.md#raster-output). |
+| Task | Java and command line | Browser |
+| --- | --- | --- |
+| Read a stream | [Inspect raw fields](docs/field-inspection.md#choose-a-reading-policy) or [count pages](docs/user-guide.md#count-pages-without-rendering) | [Follow the preview to the original bytes](docs/field-inspection.md#follow-the-preview) |
+| Check an AFP writer | [Run strict checks in a build](docs/validator.md#run-in-a-build) | [Find the byte and specification reference](docs/validator.md#find-the-byte-in-the-browser) |
+| Find a recipient | [Read logical tags](docs/metadata-tags.md) or [decode private NOPs](docs/nop-profiles.md) | [Explore 1,000 pages](https://carstenartur.github.io/afp/viewer.html?sample=meer), [navigate groups](docs/browser-rendering.md#navigate-a-print-job) or [search private fields](docs/nop-profiles.md#search-private-nops-in-the-browser) |
+| Resolve text and images | [Supply fonts and external resources](docs/user-guide.md#supply-an-afp-resource-library) | [Add local resources](docs/browser-rendering.md#external-afp-resources) or [a CMYK profile](docs/browser-rendering.md#cmyk-conversion-and-jvm-comparison) |
+| Extract content | [Import text, tables and pictures into Docling](tools/docling/README.md) | [Search decoded page text](docs/browser-rendering.md#search-page-text) |
+| Compare a migration | [Check pixels, text and fields](docs/production.md#compare-a-migration) | [Compare two local files](docs/compare-viewer.md) |
+| Save PDF or PDF/A-2b | [Convert a job](docs/pdf.md#try-afp-to-pdf) or [split recipients](docs/production.md#separate-recipients) | [Save a page group with bookmarks](docs/browser-rendering.md#local-pdf-download) |
+| Integrate the renderer | [Embed the JAR](docs/user-guide.md#embed-the-library) and [try the Java recipes](docs/cookbook.md) | [Install the npm module](docs/npm.md) or [render large pages in bands](docs/browser-rendering.md#raster-output) |
+
+**Print production on the JVM** · [Rehearse PDF output](docs/production.md#rehearse-pdf-output) · [Inspect sheets and barcodes](docs/production-sheets.md) · [Write PCL 5e](docs/production.md#check-sheets-and-produce-pcl) · [Stage PWG Raster and review IPP delivery](docs/production-ipp.md) · [Export PDF/X-4 or PDF/VT-1](docs/production-pdf.md) · [Check CMYK separations](docs/production-pdf.md#which-separations-survive)
 
 ## Render your first page
 
@@ -55,19 +53,26 @@ For a self-contained print stream, append its path to the Java command. The read
 
 ## Select a version
 
+The quick start builds the current checkout. The gallery and hosted guides
+follow successful deployments from `main`. For a reproducible installation,
+choose a tag or record `git rev-parse HEAD`. [Compare versions and targets](docs/compatibility.md).
+
 | Distribution | How to use it |
 | --- | --- |
 | [Java prerelease 0.1.0-alpha.2](https://github.com/carstenartur/afp/releases/tag/v0.1.0-alpha.2) | Check out the tag in a fresh clone and use [Maven locally](https://github.com/carstenartur/afp/blob/v0.1.0-alpha.2/docs/user-guide.md#embed-the-library). Use the [tagged source](https://github.com/carstenartur/afp/tree/v0.1.0-alpha.2) for reproducible builds. |
-| [npm browser package](https://www.npmjs.com/package/@carstenhammer/afp) | `npm install @carstenhammer/afp@0.1.0-alpha.2` · [API for that version](https://github.com/carstenartur/afp/blob/v0.1.0-alpha.2/tools/teavm/npm/README.md) |
-| [Source build 0.1.0-alpha.3](docs/releases/0.1.0-alpha.3.md) | Build this checkout for browser ICC conversion, standalone image decoding, named font mappings in the PDF example and Docling. Record the Git revision alongside the Maven version. |
+| [npm browser package](https://www.npmjs.com/package/@carstenhammer/afp) | `npm install --save-exact --ignore-scripts @carstenhammer/afp@0.1.0-alpha.2` · [API for that version](https://github.com/carstenartur/afp/blob/v0.1.0-alpha.2/tools/teavm/npm/README.md) |
+| [Source build 0.1.0-alpha.3](docs/releases/0.1.0-alpha.3.md) | Build locally for browser ICC conversion, text and page ranges, validation, metadata, Docling and the JVM print tools. [Build and test the npm archive](docs/npm.md#build-the-npm-archive). |
 
-The browser gallery follows successful deployments from `main`. Its features can differ from the npm package. For AFP and [JavaPostScript](https://github.com/carstenartur/JavaPostScript) in one application, build the [shared Document Core](document-core/README.md#building-the-consumers) once. A standalone AFP build already includes it.
+The **npm module** provides a browser API and worker. The [complete viewer](docs/browser-rendering.md#build-the-viewer) adds the user interface for navigation, field inspection and comparison. The npm registry's `latest` and `alpha` tags both pointed to `0.1.0-alpha.2` on 30 December 2026.
+
+For AFP and [JavaPostScript](https://github.com/carstenartur/JavaPostScript) in one application, build the [shared Document Core](document-core/README.md#building-the-consumers) once. A standalone AFP build already includes it.
 
 ## What we verify
 
 - [External AFP comparison](docs/rafptor-comparison.md) covers 20 verified inputs, 404 structured fields and three source pages. It distinguishes field preservation, resource checks and rendering.
 - [Visual comparisons](docs/visual-fidelity.md) check 528,832 pixels in six external resources and compare generated AFP pages with independently rasterized PDFs.
 - [Browser colour tests](docs/browser-rendering.md#manual-icc-regression-on-macos) compare two CMYK profiles against Java in Chromium, Firefox and Safari. They measure digital output before device calibration.
+- [CMYK plate checks](tools/press-check/plates.md) found zero changed samples in each of four exports of `bim.afp`. The [pdf0 and pypdf checks](docs/production-pdf.md#check-the-finished-file) cover part of PDF/X-4 and PDF/VT-1. Ask the printer for a production preflight and proof.
 - [600 dpi measurements](docs/raster-600.md) report memory use and pixel comparisons for specific jobs. [Architecture](docs/architecture.md) explains what remains in memory between pages.
 
 ## Origin, license and citation
