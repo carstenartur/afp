@@ -18,6 +18,7 @@
   .bar summary { cursor:pointer; font-weight:600; color:#075950 }
   .bar details[open] { flex-basis:100% }
   header .brand { justify-content:space-between }
+  a.help { font-size:.91rem; color:#075950; text-underline-offset:.2em }
   header .brand a { color:#075950 }
   header > p { margin:.3rem 0 .65rem; font-size:.94rem }
   .actions { margin-top:.75rem; padding:.7rem 0; border-top:1px solid #d5e0e5; border-bottom:1px solid #d5e0e5 }
@@ -164,25 +165,26 @@
 <header>
   <div class="bar brand">
   <h1>AFP · Local preview</h1>
+  <a class="help" href="https://carstenartur.github.io/afp/docs/browser-rendering.html" target="_blank" rel="noopener noreferrer">Viewer guide ↗</a>
   <a href="./demo.html" lang="de">AFP-Galerie mit Beispieldateien öffnen</a>
   </div>
   <p>Local preview · OpenType, FOCA raster fonts and IOCA images. Unmapped legacy text uses IBM500 monospace. Files stay in this browser.</p>
   <div class="bar">
   <details>
     <summary>Mixed EBCDIC text</summary>
-    <p>Set both local font IDs before opening a file that uses shift-out and shift-in. Leave both blank for fixed-width codes.</p>
+    <p>Set both local font IDs before opening a file that uses shift-out and shift-in. Leave both blank for fixed-width codes. <a class="help" href="https://carstenartur.github.io/afp/docs/browser-rendering.html#mixed-foca-text" target="_blank" rel="noopener noreferrer">Set up mixed EBCDIC ↗</a></p>
     <label>Single-byte ID <input id="single" inputmode="numeric" size="3" maxlength="3"></label>
     <label>Double-byte ID <input id="double" inputmode="numeric" size="3" maxlength="3"></label>
   </details>
   <details>
     <summary>External AFP resources</summary>
-    <p>Select resource files before opening the document. They apply to the next file only.</p>
+    <p>Select resource files before opening the document. They apply to the next file only. <a class="help" href="https://carstenartur.github.io/afp/docs/browser-rendering.html#external-afp-resources" target="_blank" rel="noopener noreferrer">Resolve resources ↗</a> <a class="help" href="https://carstenartur.github.io/afp/docs/browser-rendering.html#cmyk-conversion-and-jvm-comparison" target="_blank" rel="noopener noreferrer">Choose an ICC profile ↗</a></p>
     <label>Resource groups, overlays or page segments <input type="file" multiple id="resources"></label>
     <label>Trusted CMYK input profile (optional, up to 16 MiB) <input type="file" id="cmyk" accept=".icc,.icm"></label>
   </details>
   <details>
     <summary>GOCA line width</summary>
-    <label>Normal width in points (blank for one graphics unit, 0.4 for Apache FOP) <input id="gocaWidth" inputmode="decimal"></label>
+    <label>Normal width in points (blank for one graphics unit, 0.4 for Apache FOP) <input id="gocaWidth" inputmode="decimal"></label> <a class="help" href="https://carstenartur.github.io/afp/docs/browser-rendering.html#goca-line-width" target="_blank" rel="noopener noreferrer">Choose a width ↗</a>
   </details>
   </div>
   <div class="bar actions">
@@ -195,7 +197,7 @@
   <div class="bar">
   <details id="text-search" hidden>
     <summary>Search page text</summary>
-    <p>Find a word or phrase in decoded page text. Scanned images require OCR. Closing this panel clears the search.</p>
+    <p>Find a word or phrase in decoded page text. Scanned images require OCR. Closing this panel clears the search. <a class="help" href="https://carstenartur.github.io/afp/docs/browser-rendering.html#search-page-text" target="_blank" rel="noopener noreferrer">Search limits ↗</a></p>
     <form id="text-form" class="field-tools" role="search" aria-label="Page text" autocomplete="off">
       <input id="text-query" type="search" aria-label="Word or phrase" placeholder="Word or phrase" maxlength="160"
              autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" required>
@@ -213,7 +215,7 @@
   <details id="compare" hidden>
     <summary>Compare AFP files</summary>
     <p>Choose another local job to compare the same page number. Select any external resources again before opening it.
-      Close this panel to release the second job.</p>
+      Close this panel to release the second job. <a class="help" href="https://carstenartur.github.io/afp/docs/compare-viewer.html#interpret-the-result" target="_blank" rel="noopener noreferrer">Interpret differences ↗</a></p>
     <div class="field-tools">
       <label class="choose">Choose second AFP<input type="file" id="compare-file" accept=".afp"></label>
       <span id="compare-count" role="status"></span>
@@ -259,7 +261,7 @@
     <p>Choose <strong>PDF</strong> beside a document or group in Contents to export that range.
       Bookmarks use numbers only. Private names and tags stay out of the outline.</p>
     <p>For live text choose an embeddable static TrueType font. Outlined letters stay graphics.
-      Add a trusted sRGB display profile for PDF/A-2b and validate the result before archiving.</p>
+      Add a trusted sRGB display profile for PDF/A-2b and validate the result before archiving. <a class="help" href="https://carstenartur.github.io/afp/docs/browser-rendering.html#local-pdf-download" target="_blank" rel="noopener noreferrer">PDF options and limits ↗</a></p>
     <p><label>Fallback font <input type="file" id="pdf-font" accept=".ttf"></label></p>
     <p><label>Optional sRGB profile <input type="file" id="pdf-icc" accept=".icc,.icm"></label></p>
     <button type="button" id="pdf">Download PDF</button>
@@ -268,7 +270,7 @@
   <details id="validation" hidden>
     <summary>Validate document</summary>
     <p>Check structure, field values and references against the supported AFP profile.
-      Checks run locally, even if preview fails. A clean report covers only the rules in this profile.</p>
+      Checks run locally, even if preview fails. A clean report covers only the rules in this profile. <a class="help" href="https://carstenartur.github.io/afp/docs/validator.html#find-the-byte-in-the-browser" target="_blank" rel="noopener noreferrer">Trace a finding ↗</a></p>
     <div class="field-tools">
       <button id="check-run" type="button">Run checks</button>
       <button id="check-stop" type="button" hidden>Stop</button>
@@ -289,7 +291,7 @@
   </details>
   <details id="inspect" hidden>
     <summary>Inspect structured fields and metadata</summary>
-    <p>Use this local view even when a page cannot be rendered. Select a record to reveal its contents. It may contain personal data.</p>
+    <p>Use this local view even when a page cannot be rendered. Select a record to reveal its contents. It may contain personal data. <a class="help" href="https://carstenartur.github.io/afp/docs/field-inspection.html#find-a-field-locally" target="_blank" rel="noopener noreferrer">Recognise field IDs ↗</a></p>
     <div class="field-tools">
       <label>Show <select id="field-kind"><option value="tags">Metadata and index</option><option value="all">All fields</option><option value="NOP">NOP</option><option value="TLE">TLE</option><option value="IEL">IEL</option></select></label>
       <label>Field ID <input id="field-id" size="7" maxlength="6" placeholder="D3EEEE" autocomplete="off"></label>
@@ -318,10 +320,10 @@
     <input id="contents-search" type="search" aria-label="Search contents" placeholder="Page number, group or label"
            maxlength="160" autocomplete="off" spellcheck="false" disabled>
     <label><input id="contents-labels" type="checkbox" autocomplete="off"> Show names and tags (may be private)</label>
-    <label><input id="contents-problems" type="checkbox" disabled> Only entries with validation findings</label>
+    <label><input id="contents-problems" type="checkbox" disabled> Only entries with validation findings</label> <a class="help" href="https://carstenartur.github.io/afp/docs/browser-rendering.html#navigate-a-print-job" target="_blank" rel="noopener noreferrer">Navigate groups ↗</a>
     <details id="nop-options">
       <summary id="nop-heading">Private NOP profile</summary>
-      <p>Choose a trusted properties file (UTF-8, up to 64 KiB). Matching private fields become visible and searchable until you close Contents or remove the profile.</p>
+      <p>Choose a trusted properties file (UTF-8, up to 64 KiB). Matching private fields become visible and searchable until you close Contents or remove the profile. <a class="help" href="https://carstenartur.github.io/afp/docs/nop-profiles.html#search-private-nops-in-the-browser" target="_blank" rel="noopener noreferrer">Create a profile ↗</a></p>
       <input id="nop-profile" type="file" aria-label="Private NOP profile" accept=".properties,.txt">
       <button id="nop-clear" hidden>Remove profile</button>
     </details>

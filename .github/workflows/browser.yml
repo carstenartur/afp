@@ -61,6 +61,7 @@ jobs:
           npm install --ignore-scripts --no-audit --no-fund ../carstenhammer-afp-*.tgz typescript@5.9.3
           cp ../../tools/teavm/consumer.mts .
           node_modules/.bin/tsc --strict --module nodenext --target es2022 --noEmit consumer.mts
+          python3 ../../tools/teavm/test_npm.py .
       - uses: actions/upload-artifact@v7
         with:
           name: afp-demo
@@ -170,12 +171,15 @@ jobs:
         with:
           name: afp-demo
           path: target/viewer
+      - run: python3 -m pip install --require-hashes -r tools/docs/requirements.txt
       - run: python3 tools/teavm/pages.py
+      - run: python3 tools/docs/check_site.py target/site/afp/docs
       - *playwright_client
       - run: |
           python3 -m http.server 8836 --bind 127.0.0.1 --directory target/site &
           trap 'kill "$!"' EXIT
           python3 tools/teavm/test_tablet.py http://127.0.0.1:8836/afp/
+          python3 tools/docs/test_portal.py http://127.0.0.1:8836/afp/
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
         with:

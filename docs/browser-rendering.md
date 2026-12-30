@@ -5,14 +5,18 @@ selected output. The browser reads the selected document and resources
 locally. A worker checks the field sequence, builds a page index and renders
 one page at a time. Individual pages can still fail after indexing.
 
-[Open the gallery](https://carstenartur.github.io/afp/) · [Open the viewer](https://carstenartur.github.io/afp/viewer.html) · [Use the npm module](../tools/teavm/npm/README.md) · [Java user guide](user-guide.md)
+[Open the gallery](https://carstenartur.github.io/afp/) · [Open the viewer](https://carstenartur.github.io/afp/viewer.html) · [Use the npm module](npm.md) · [Compare runtimes](compatibility.md#input-and-inspection) · [Java user guide](user-guide.md)
 
 | Goal | Start here |
 | --- | --- |
 | Test a document in the browser | [Gallery and viewer](#afp-gallery) |
 | Jump to a document or page group | [Use the optional contents panel](#navigate-a-print-job) |
 | Find words on a page | [Search decoded page text](#search-page-text) |
+| Inspect the source of a page | [Follow the preview](field-inspection.md#follow-the-preview), [read tags](metadata-tags.md) or [search private NOPs](nop-profiles.md#search-private-nops-in-the-browser) |
+| Diagnose an AFP writer | [Run checks and inspect a byte](validator.md#find-the-byte-in-the-browser) |
+| Compare revisions | [View pixel, text and field changes](compare-viewer.md) |
 | Save one group as a PDF | [Select a branch in Contents](#local-pdf-download) |
+| Embed the renderer in an application | [Install the package](npm.md#install-from-npm), [show one page](npm.md#show-one-page) or [use TypeScript](npm.md#use-typescript) |
 | Host the viewer yourself | [Build the viewer](#build-the-viewer) |
 | Resolve missing resources or wrong characters | [Resource files](#external-afp-resources) and [mixed EBCDIC](#mixed-foca-text) |
 | Display many pages without retaining every result | [Long documents and shared photos](#long-documents-and-shared-photos) |
@@ -23,7 +27,9 @@ one page at a time. Individual pages can still fail after indexing.
 > **Version scope.** This guide describes the repository build. The
 > [0.1.0-alpha.2 release](releases/0.1.0-alpha.2.md) supports local preview
 > and PDF export. Its npm archive predates the `cmykProfile` input option
-> and Little CMS modules. The [0.1.0-alpha.3 source build](releases/0.1.0-alpha.3.md) includes both.
+> and Little CMS modules. The [0.1.0-alpha.3 source build](releases/0.1.0-alpha.3.md) includes both,
+> plus `text()`, `pageRange()` and PDF bookmarks. The [npm comparison](npm.md#choose-a-version)
+> distinguishes the module from the full viewer and its inspection tools.
 
 ## AFP gallery
 
@@ -47,6 +53,13 @@ use the [full viewer](https://carstenartur.github.io/afp/viewer.html).
 Select resource files and options **before** choosing the document.
 **Previous**, **Next** and **Go** read one page from the index. **Close**
 releases the worker, fonts and temporary image URLs.
+
+The **Viewer guide** link and the help links inside individual panels
+open a separate tab. Your document stays open. For example, open **Validate
+document** and choose **Trace a finding** to look up offsets and references.
+The help links contain only fixed documentation locations. The downloaded
+viewer opens the hosted guide when you follow a help link. Its rendering
+and inspection tools still work offline.
 
 ### Run a downloaded viewer
 
@@ -196,11 +209,13 @@ positive normal line width in the graphics descriptor takes precedence.
 
 GOCA supports rotated areas, fit, fill and trim mappings, device-font
 IBM500 text, markers, bilevel images, standard hatch and dot patterns,
-single-image bilevel tiles and selected RGB gradients. The worker scopes
+single-image bilevel tiles and [selected RGB and CMYK gradients](user-guide.md#graphics-coverage).
+The display uses approximate RGB for GOCA device CMYK. The optional
+[ICC input profile](#cmyk-conversion-and-jvm-comparison) applies only to
+supported tiled CMYK JPEG data. The worker scopes
 SVG clip, pattern and gradient identifiers separately for every displayed
 page. Other GOCA font mappings and full-color custom patterns are not
 supported in this preview.
-
 
 ### Repeated outlines
 
@@ -273,6 +288,9 @@ structural scan. Disable them to export without that extra scan.
 Choose a trusted static TrueType fallback for live text. A local
 sRGB ICC profile enables experimental PDF/A-2b. See [PDF output](pdf.md)
 for API examples, restrictions, independent validation and performance.
+A preview profile does not preserve the source plates in a downloaded PDF.
+For [CMYK print exchange](production-pdf.md#which-separations-survive), use
+the JVM exporter on the original AFP.
 
 ## Print compatibility
 
@@ -305,7 +323,8 @@ async function renderLetter(file, consume) {
 back to print SVG unless strict mode is set. `rasterBands()` uses the
 shared renderer without that fallback. The page limit is 64 million pixels,
 each dimension is at most 16,384, and a strip must fit four million pixels.
-Discard partial output if a strip fails. `rasterFile(1, 5100, 6600, "png")`
+Use the browser limits even when the [JVM band renderer](../document-core/README.md#high-resolution-replay)
+accepts a larger page. Discard partial output if a strip fails. `rasterFile(1, 5100, 6600, "png")`
 returns a Blob. Selecting `"pdf"` embeds the raster as an image. Use
 [doc.pdf](pdf.md) for native PDF and optional PDF/A-2b.
 
@@ -317,6 +336,7 @@ returns a Blob. Selecting `"pdf"` embeds the raster as an image. Use
 | Unicode | UTF-16BE TRN for mapped fonts and horizontal and vertical UCT with automatic, LTR or RTL direction. Compatible UCT controls are joined across PTX fields. Runs retain combining marks and contextual shaping. Paragraph continuation, NFC selection, alternate RTL positions, suppressed advances and orthogonal MDR rotations are supported. |
 | Legacy text | Single-byte, double-byte and explicitly paired mixed FOCA raster and Type 1 PFB fonts use embedded code pages, coded font aliases, original masks and advances. Unmapped text uses IBM500, 10 pt monospace and a six-point advance. |
 | Images | Inline and print-file IOCA resources with row-aligned bilevel, gray or RGB samples, JPEG and MSB-first CCITT Group 3 (1D or mixed) and Group 4 strips. Tiled CMYK JPEG bands accept an optional [input profile](#cmyk-conversion-and-jvm-comparison). IOB placement uses the same geometry as the JVM. |
+| Graphics and barcodes | [GOCA display](#goca-line-width) with selected fills, paths and gradients. [Data Matrix, Code 128, QR and PDF417](production-sheets.md#barcode-profile) use the shared page interpreter. |
 | Navigation | Structural validation at open, semantic rendering on demand. A selected page can still fail after indexing. |
 
 ### Font selection and outlines
@@ -393,6 +413,7 @@ python3 tools/teavm/test_print.py inkscape rsvg-convert
 | Check | Coverage |
 | --- | --- |
 | [Package contents](../tools/teavm/check_pack.py) | Runs `npm pack` locally. Verifies the complete archive against the allowlist and build inputs, then unpacks it into `target/consumer`. |
+| [Check the npm examples](npm.md#build-the-npm-archive) | Install the archive in a clean client, compile the TypeScript example and open both example pages in Chromium. |
 | [Browser integration](../tools/teavm/test_browser.py) | Compares JVM and browser SVG, validates field errors, direct page selection, compressed pixels and FOCA masks. Generates fixtures used by later tests. |
 | Text and glyphs | Checks Arabic shaping across PTX fields, vertical advances, variable fonts, actual palette pixels, split GLC chains and incorrect identifiers. |
 | [Cross-browser checks](../tools/teavm/test_compat.py) | Exercises screen and print colors, nested XOR alpha, solid paths and rejection of live embedded text. |
@@ -417,7 +438,7 @@ and `tools/teavm/test_browser.py` before `tools/teavm/test_compat.py` when
 testing locally. The latter needs the fixtures in `target/consumer`.
 Safari and the iPad simulator still run on macOS.
 
-The Linux checks use Playwright 1.66.1. On a Linux host with the required
+The container checks use Playwright 1.66.1. On a Linux host with the required
 browser libraries, run the following in a separate Python environment
 after generating the fixtures.
 
