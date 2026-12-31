@@ -4,6 +4,10 @@ package io.github.carstenartur.afp.imagej;
 import ij.IJ;
 import ij.ImagePlus;
 import ij.ImageStack;
+import ij.VirtualStack;
+import ij.process.ImageProcessor;
+import io.github.carstenartur.afp.imageio.AfpImageReader.IndexedFile;
+import java.io.UncheckedIOException;
 import ij.gui.GenericDialog;
 import ij.io.OpenDialog;
 import ij.plugin.PlugIn;
@@ -19,17 +23,22 @@ import javax.imageio.stream.FileImageInputStream;
 /** Optional ImageJ 1.x / Fiji importer. Only the AFP provider is used. */
 public final class AfpImporter implements PlugIn {
     @Override public void run(String arg) {
-        String path = new OpenDialog("Open AFP print job", arg).getPath();
-        if (path == null) return;
+        var chooser = new OpenDialog("Open AFP print job", arg);
+        // Read the name once so ImageJ records one open option.
+        String name = chooser.getFileName();
+        if (name == null) return;
+        Path path = Path.of(chooser.getDirectory(), name);
         try {
             var dialog = new GenericDialog("AFP print job");
             dialog.addNumericField("Resolution (dpi)", 72, 0);
             dialog.addNumericField("Page (0 for all)", 0, 0);
-            dialog.addMessage("All pages must have the same size. Maximum 40 million pixels per import.");
+            dialog.addCheckbox("Virtual stack", false);
+            dialog.addMessage("Equal page sizes required. Virtual mode reads pages on demand. Duplicate before editing.");
             dialog.showDialog();
             if (dialog.wasCanceled()) return;
-            open(Path.of(path), integer(dialog.getNextNumber()), integer(dialog.getNextNumber())).show();
-        } catch (IOException | IllegalArgumentException ex) {
+            open(path, integer(dialog.getNextNumber()), integer(dialog.getNextNumber()),
+                    dialog.getNextBoolean()).show();
+        } catch (IOException | UncheckedIOException | IllegalArgumentException ex) {
             IJ.handleException(ex);
         }
     }
@@ -52,6 +61,11 @@ public final class AfpImporter implements PlugIn {
 
     /** Choose one page by one-based ordinal, or zero for all pages. */
     public static ImagePlus open(Path path, int dpi, int page) throws IOException {
+        return open(path, dpi, page, false);
+    }
+
+    public static ImagePlus open(Path path, int dpi, int page, boolean virtual) throws IOException {
+        if (virtual && page == 0) return virtualJob(path, dpi);
         var reader = new AfpImageReaderSpi().createReaderInstance(null);
         try (var stream = new FileImageInputStream(path.toFile())) {
             var param = reader.getDefaultReadParam();
@@ -79,13 +93,58 @@ public final class AfpImporter implements PlugIn {
                 int[] rgb = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
                 stack.addSlice("Page " + (i + 1), new ColorProcessor(w, h, rgb));
             }
-            var result = new ImagePlus(path.getFileName().toString(), stack);
-            var calibration = result.getCalibration();
-            calibration.setUnit("inch");
-            calibration.pixelWidth = calibration.pixelHeight = 1.0 / dpi;
-            return result;
+            return calibrated(path, stack, dpi, first, total, bounds.widthPt(), bounds.heightPt(),
+                    bounds.document(), bounds.groupDepth());
         } finally {
             reader.dispose();
+        }
+    }
+
+    private static ImagePlus calibrated(Path path, ImageStack stack, int dpi, int first, int total,
+            double width, double height, int document, int depth) {
+        var result = new ImagePlus(path.getFileName().toString(), stack);
+        var calibration = result.getCalibration();
+        calibration.setUnit("inch");
+        calibration.pixelWidth = calibration.pixelHeight = 1.0 / dpi;
+        result.setProperty("Info", "AFP pages: " + (first + 1) + "-" + (first + stack.getSize()) + " of " + total
+                + "\nFirst document: " + document + "\nFirst group depth: " + depth
+                + "\nPage size (pt): " + width + " x " + height + "\nResolution (dpi): " + dpi
+                + "\nVirtual: " + stack.isVirtual());
+        return result;
+    }
+
+    private static ImagePlus virtualJob(Path path, int dpi) throws IOException {
+        var source = new IndexedFile(path);
+        var pages = source.pages();
+        if (pages.size() == 0) throw new IIOException("Empty AFP job");
+        var bounds = pages.get(0);
+        int w = PrintRaster.pixels(bounds.widthPt(), dpi);
+        int h = PrintRaster.pixels(bounds.heightPt(), dpi);
+        checkSize(w, h, 1);
+        for (int i = 1; i < pages.size(); i++) {
+            var next = pages.get(i);
+            if (next.widthPt() != bounds.widthPt() || next.heightPt() != bounds.heightPt())
+                throw new IIOException("Mixed AFP page sizes. Select a single page.");
+        }
+        var stack = new VirtualStack(w, h, pages.size(), "rgb") {
+            @Override public void deleteSlice(int n) {
+                throw new UnsupportedOperationException("Duplicate the AFP stack before editing");
+            }
+            @Override public String getSliceLabel(int n) { return "Page " + n; }
+            @Override public ImageProcessor getProcessor(int n) {
+                try {
+                    var raster = source.read(n - 1, dpi).getRaster();
+                    return new ColorProcessor(w, h, ((DataBufferInt) raster.getDataBuffer()).getData());
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }
+        };
+        try {
+            return calibrated(path, stack, dpi, 0, pages.size(), bounds.widthPt(), bounds.heightPt(),
+                    bounds.document(), bounds.groupDepth());
+        } catch (UncheckedIOException ex) {
+            throw ex.getCause();
         }
     }
 }

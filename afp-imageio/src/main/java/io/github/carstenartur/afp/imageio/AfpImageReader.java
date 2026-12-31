@@ -10,6 +10,10 @@ import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.io.*;
 import java.util.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import javax.imageio.stream.FileImageInputStream;
 import javax.imageio.*;
 import javax.imageio.metadata.IIOMetadata;
 import javax.imageio.spi.ImageReaderSpi;
@@ -139,6 +143,57 @@ public final class AfpImageReader extends DocumentImageReader {
         add(parts, entry.page());
         parts.add(new ByteArrayInputStream(new byte[]{0x5a,0,8,(byte)0xd3,(byte)0xa9,(byte)0xa8,0,0,0}));
         return new BufferedInputStream(new SequenceInputStream(Collections.enumeration(parts)));
+    }
+
+    /** Decode one raster placement without rendering or resampling the page. */
+    public PageModel.Image embeddedImage(int page, int ordinal) throws IOException {
+        if (ioca || ordinal < 1) throw new IIOException("Expected AFP and a positive image number");
+        check(page);
+        var images = new ArrayList<PageModel.Image>();
+        try (var in = pageStream(page)) {
+            getDefaultReadParam().getPageReader().read(in, model -> {
+                for (var mark : model.marks()) {
+                    while (mark instanceof PageModel.Positioned placed) mark = placed.mark();
+                    if (mark instanceof PageModel.Image raster && raster.vector() == null) images.add(raster);
+                }
+            });
+        }
+        if (ordinal > images.size()) throw new IIOException("Raster images on page: " + images.size());
+        return images.get(ordinal - 1);
+    }
+
+    /** Reuse one physical index without keeping a file descriptor open between reads. */
+    public static final class IndexedFile {
+        private final Path path;
+        private final BasicFileAttributes original;
+        private final AfpPageIndex index;
+
+        public IndexedFile(Path path) throws IOException {
+            this.path = path.toAbsolutePath();
+            original = Files.readAttributes(this.path, BasicFileAttributes.class);
+            try (var in = new BufferedInputStream(Files.newInputStream(this.path))) {
+                index = AfpPageIndex.read(in);
+            }
+        }
+
+        public AfpPageIndex pages() { return index; }
+
+        public BufferedImage read(int page, int dpi) throws IOException {
+            var now = Files.readAttributes(path, BasicFileAttributes.class);
+            if (now.size() != original.size() || !now.lastModifiedTime().equals(original.lastModifiedTime())
+                    || !Objects.equals(now.fileKey(), original.fileKey()))
+                throw new IIOException("AFP source changed. Reopen the job.");
+            var reader = new AfpImageReaderSpi().createReaderInstance(null);
+            try (var in = new FileImageInputStream(path.toFile())) {
+                reader.setInput(in);
+                reader.pages = index;
+                var options = reader.getDefaultReadParam();
+                options.setDpi(dpi);
+                return reader.read(page, options);
+            } finally {
+                reader.dispose();
+            }
+        }
     }
 
     @Override public BufferedImage read(int i, ImageReadParam param) throws IOException {

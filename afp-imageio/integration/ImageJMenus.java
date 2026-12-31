@@ -41,7 +41,7 @@ public final class ImageJMenus {
             if (Menus.getCommands().get(read) == null || Menus.getCommands().get(write) == null)
                 throw new AssertionError("Missing AFP commands");
             var directory = Files.createTempDirectory("afp-menu-");
-            var path = directory.resolve("stack.afp");
+            var path = directory.resolve("stack with spaces.afp");
             try {
                 var stack = new ImageStack(144, 72);
                 stack.addSlice("Red", plane(0xff0000));
@@ -59,6 +59,16 @@ public final class ImageJMenus {
                 var page = awaitImage();
                 check(page, 1, 72, 0x0000ff);
                 page.close();
+                IJ.run(read, "open=[" + path + "] resolution=144 page=0 virtual");
+                var lazy = awaitImage();
+                check(lazy, 2, 144, 0xff0000);
+                if (!lazy.getStack().isVirtual()) throw new AssertionError("Expected virtual stack");
+                lazy.close();
+                IJ.run("AFP embedded raster...", "open=[" + path + "] page=2 image=1");
+                var raster = awaitImage();
+                if (raster == null || raster.getWidth() != 144 || (raster.getProcessor().getPixel(10, 10) & 0xffffff) != 255)
+                    throw new AssertionError("Native IOCA macro failed");
+                raster.close();
                 System.out.println("ImageJ " + IJ.getVersion() + " AFP stack export and page import passed");
             } finally {
                 Files.deleteIfExists(path);

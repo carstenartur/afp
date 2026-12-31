@@ -95,4 +95,41 @@ class AfpStackTest {
             assertEquals(1, files.count());
         }
     }
+
+    @Test void virtualStackSeeksWithoutHoldingTheSourceOpen() throws IOException {
+        var job = temp.resolve("stack with spaces.afp");
+        AfpExporter.write(sample(), job, 144);
+        var virtual = AfpImporter.open(job, 144, 0, true);
+        assertTrue(virtual.getStack().isVirtual());
+        assertEquals(2, virtual.getStackSize());
+        assertEquals(24, virtual.getBitDepth());
+        assertEquals(0x0000ff, pixel(virtual, 2));
+        assertEquals(0xff0000, pixel(virtual, 1));
+        assertEquals(1.0 / 144, virtual.getCalibration().pixelWidth);
+        assertTrue(virtual.getInfoProperty().contains("Virtual: true"));
+        assertTrue(AfpImporter.open(job, 72, 2).getInfoProperty().contains("2-2 of 2"));
+        Files.writeString(job, "changed");
+        assertThrows(java.io.UncheckedIOException.class, () -> pixel(virtual, 2));
+    }
+
+    @Test void nativeRasterIgnoresPageRenderResolution() throws IOException {
+        var job = temp.resolve("native.afp");
+        AfpExporter.write(sample(), job, 144);
+        var image = AfpRasterImporter.open(job, 2, 1);
+        assertEquals(144, image.getWidth());
+        assertEquals(72, image.getHeight());
+        assertEquals(0x0000ff, image.getBufferedImage().getRGB(10, 10) & 0xffffff);
+        assertTrue(image.getInfoProperty().contains("Native pixels: 144 x 72"));
+        assertThrows(IIOException.class, () -> AfpRasterImporter.open(job, 0, 1));
+        assertThrows(IIOException.class, () -> AfpRasterImporter.open(job, 1, 2));
+    }
+
+    @Test void virtualStackExceedsEagerPixelBudget() throws IOException {
+        var job = temp.resolve("large.afp");
+        AfpComposer.create(job, "TEST", doc -> {
+            for (int i = 0; i < 41; i++) doc.page(720, 720).endPage();
+        });
+        assertThrows(IIOException.class, () -> AfpImporter.open(job, 100));
+        assertEquals(41, AfpImporter.open(job, 100, 0, true).getStackSize());
+    }
 }
