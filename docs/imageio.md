@@ -140,28 +140,86 @@ and move it into place only after successful completion.
 
 ## ImageJ and Fiji
 
-Use an ImageJ 1.x host or Fiji with ImageJ 1.x compatibility on JDK 25.
-Place the plugin in `plugins/AFP_ImageIO.jar` and make the matching AFP JAR
-and its runtime dependencies available on the host class path (in Fiji,
-use `jars/`). Avoid duplicate versions. The host supplies ImageJ. Restart
-the host to register both commands.
+### Install the Fiji plugin
 
-1. Choose **File → Import → AFP print job...** and select a resolution and
-   page. Use zero for all pages. The result is a calibrated RGB stack in inches.
-2. Choose **File → Save As → AFP raster job...** to write the selected slice
-   or all slices to a new file. Existing files are protected.
+Use Fiji with Java 21 or later and ImageJ 1.x compatibility. Choose
+**Help → Update… → Manage update sites** and enable **AFP Importer and Exporter**.
+If the name is missing, add an unlisted site with that name and this URL.
 
-Page and slice selections start at one. All pages in a stack must have the
-same physical size. The stack limit is 4,096 slices and 40 million pixels
-in total. Select one page at a time for mixed paper sizes. Batch applications
-can call the same adapters without opening a window.
-
-```java
-var stack = AfpImporter.open(sourcePath, 300, 0);
-AfpExporter.write(stack, outputPath, 300, 0);
+```text
+https://carstenartur.github.io/afp/fiji/afp/
 ```
 
-Both classes are in `io.github.carstenartur.afp.imagej`. The
+Apply changes, restart Fiji and look under **File → Import**. Remove older
+manual copies of the AFP plugin and its private libraries first. The update
+site supplies a single plugin JAR with its own dependencies and notices.
+It uses the ImageJ API from the host. The regular Maven artifacts target Java 25.
+
+### Choose the image to measure
+
+| Command | Result |
+| --- | --- |
+| **File → Import → AFP print job...** | Render one page or a calibrated RGB stack at 1–1,200 dpi. Page 0 selects all pages. |
+| **File → Import → AFP embedded raster...** | Select a page and a raster placement, both starting at 1. Read decoded pixels at their original dimensions, including supported IOCA images. |
+| **File → Save As → AFP raster job...** | Write the displayed RGB values of one slice or all slices (0) to a new file. Text, vectors and other AFP structure are lost. |
+
+**Image → Show Info…** shows the selected range, page size, first document
+number, first group depth, resolution and virtual mode for rendered pages.
+Embedded raster positions follow page drawing order. Repeated placements
+count separately. The result uses RGB display values, without applying the
+page transform or retaining native CMYK channels. Vector marks are skipped.
+
+Choose **Virtual stack** with page 0 for large jobs. The plugin indexes the
+file once and renders slices on demand. Keep the file unchanged and duplicate
+a slice before editing it. The 40 million pixel limit applies per virtual
+page. Ordinary imports and exports allow 4,096 slices and 40 million pixels
+in total. Each dimension is limited to 16,384 pixels. For mixed media sizes,
+import one page at a time. Page calibration is in inches. Embedded rasters
+use pixel coordinates.
+
+### Reproduce a measurement
+
+Download [sheets.afp](https://carstenartur.github.io/afp/fiji/afp/sheets.afp)
+and [measure.ijm](https://carstenartur.github.io/afp/fiji/afp/measure.ijm).
+Choose **Plugins → Macros → Run…**, run the macro and select the AFP file.
+At 300 dpi the two 2 × 1 inch pages each occupy 600 × 300 pixels. The macro
+counts black pixels in row 25, starting at row 0. Expect 80 pixels (6.77 mm)
+on the first page and 160 (13.55 mm) on the second.
+Compare the [second page](https://carstenartur.github.io/afp/fiji/afp/page-2.png)
+with the embedded raster. At 150 dpi the rendered page measures 300 × 150,
+while the source raster still measures 600 × 300.
+
+### Automate import and export
+
+Use **Plugins → Macros → Record…** in Macro mode to capture dialog options.
+Replace the paths below. The destination must be new.
+
+```text
+run("AFP print job...", "open=[/data/sheets.afp] resolution=300 page=0 virtual");
+run("AFP embedded raster...", "open=[/data/sheets.afp] page=2 image=1");
+run("AFP raster job...", "resolution=300 slice=1 save=[/data/copy.afp]");
+```
+
+Batch applications can use the Java API without opening a window.
+
+```java
+var stack = AfpImporter.open(sourcePath, 300, 0, true);
+var raster = AfpRasterImporter.open(sourcePath, 2, 1);
+AfpExporter.write(stack, outputPath, 300, 1);
+```
+
+Build the Fiji bundle with JDK 25 from a clean checkout. The regular Java CI
+runs the full tests separately. The Fiji workflow tests the installed JAR
+on Java 21 with the real updater and a disposable Fiji desktop.
+
+```sh
+mvn -B -f afp-imageio/reactor.xml -pl :afp-imageio -am -Pfiji \
+  -Dmaven.compiler.release=21 -Dmaven.test.skip=true package
+# Switch to JDK 21 for this step. Use a disposable Fiji installation.
+xvfb-run -a bash afp-imageio/fiji/check.sh /path/to/Fiji target/fiji
+```
+
+The three adapters are in `io.github.carstenartur.afp.imagej`. The
 [menu check](../afp-imageio/integration/ImageJMenus.java) exercises the commands,
 calibration, slice order and single-page selection on a display.
 With the plugin installed in a trusted Linux Fiji distribution, run
