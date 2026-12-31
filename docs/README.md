@@ -27,6 +27,7 @@ at the corresponding Git tag.
 | Find a section in a long print job | [Navigate by document and page group](browser-rendering.md#navigate-a-print-job) | [Try the 1,000-page example](https://carstenartur.github.io/afp/viewer.html?sample=meer) or opt in to search named fields and logical tags. |
 | Find a phrase and inspect its source | [Search page text](browser-rendering.md#search-page-text) | [Follow the preview](field-inspection.md#follow-the-preview) to see the fields on the matching page. |
 | Deliver native AFP | [Reprint a recipient](native-afp.md) or [compose letters](native-afp.md#create-a-job-in-java) | Check resource dependencies, pixels and sheet assignments. [Mask sensitive pixels](native-afp.md#edit-one-field-or-mask-a-proof) separately. |
+| Work with raster pages | [Use Java ImageIO](imageio.md) or [ImageJ and Fiji](imageio.md#imagej-and-fiji) | Select individual pages, preserve physical size or export a stack. |
 | Export only one group | [Select a PDF range](browser-rendering.md#local-pdf-download) | Check numbered [bookmark destinations](pdf.md#bookmark-destinations) against the exported pages. |
 | Count pages without painting them | [Listen for page events](user-guide.md#count-pages-without-rendering) | A resource file can legitimately have no pages. |
 | Inspect a PPML job | [Try the two-recipient sample](https://carstenartur.github.io/afp/?sample=muster) | Check each page range and the shared graphic. [PPML in the development build](ppml.md) covers ZIP files and local resources. |

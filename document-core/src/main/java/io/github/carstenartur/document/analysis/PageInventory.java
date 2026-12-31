@@ -28,6 +28,14 @@ final class PageInventory implements Page.Canvas {
     private boolean color;
     private int clipDepth;
     private int glyphs;
+    private double smallestText=Double.POSITIVE_INFINITY, thinnest=Double.POSITIVE_INFINITY,
+            lowestResolution=Double.POSITIVE_INFINITY;
+    private final Set<String> spots=new LinkedHashSet<>();
+    private boolean overflow,substitution;
+
+    PageMetrics metrics() {
+        return new PageMetrics(smallestText,thinnest,lowestResolution,List.copyOf(spots),overflow,substitution);
+    }
 
     int bandRows(int width,int height,int bytes,boolean preview) {
         // A change of local origin can change rounding for native text, images
@@ -56,6 +64,7 @@ final class PageInventory implements Page.Canvas {
     @Override public void path(Page.Shape shape,boolean evenOdd,Integer fill,Integer ink,Page.Stroke stroke) {
         swatch(fill);
         swatch(ink);
+        if (ink!=null && stroke!=null) thinnest=Math.min(thinnest,stroke.width()*Math.min(m.sx(),m.sy()));
         if (ink != null && stroke != null && stroke.width()*Math.min(m.sx(),m.sy()) < .25)
             flag(Severity.WARNING,"HAIRLINE","Stroke below 0.25 pt on a transformed axis");
         paths++;
@@ -63,10 +72,25 @@ final class PageInventory implements Page.Canvas {
     @Override public void text(String family,String value,double size,double x,double y,int paint) {
         resource("font",family);
         swatch(paint);
+        if (!value.isEmpty()) smallestText=Math.min(smallestText,size*m.sy());
         if (!value.isEmpty() && size*m.sy() < 5) flag(Severity.WARNING,"SMALL_TEXT","Text below 5 pt");
         text++;
     }
     @Override public void resource(String type,String value) {
+        if (type.equals("font-size-pt")) {
+            double size=Double.parseDouble(value);
+            if (size>=0) smallestText=Math.min(smallestText,size);
+            return;
+        }
+        if (type.equals("has-substitution")) {
+            substitution=true;
+            return;
+        }
+        if (type.equals("substitution")) substitution=true;
+        if (type.equals("spot") && !spots.contains(value)) {
+            if (spots.size()<64 && value.length()<=128) spots.add(value);
+            else overflow=true;
+        }
         if (settings.size()<256 && !type.equals("font"))
             settings.add(type+"="+value.substring(0,Math.min(value.length(),192)));
         switch (type) {
@@ -104,6 +128,8 @@ final class PageInventory implements Page.Canvas {
         }
     }
     private void image(int w,int h,double width,double height) {
+        if (width>0) lowestResolution=Math.min(lowestResolution,w*72.0/width);
+        if (height>0) lowestResolution=Math.min(lowestResolution,h*72.0/height);
         imagePixels = Math.addExact(imagePixels,(long)w*h);
         if (w*72.0 < width*150 || h*72.0 < height*150)
             flag(Severity.WARNING,"LOW_DPI","Image below 150 ppi on a transformed axis");

@@ -115,7 +115,7 @@ final class CmykTiles {
                     covered.set(k);
                 }
             }
-            tile=new CmykTile(width,height,budget);
+            tile=new CmykTile(width,height,budget,!indexed && scale==1);
         }
     }
 
