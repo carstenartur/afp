@@ -34,7 +34,7 @@ Select a title to try a sample or its image to download the file. In the PPML sa
 | Resolve text and images | [Supply fonts and external resources](docs/user-guide.md#supply-an-afp-resource-library) | [Add local resources](docs/browser-rendering.md#external-afp-resources) or [a CMYK profile](docs/browser-rendering.md#cmyk-conversion-and-jvm-comparison) |
 | Extract content | [Import text, tables and pictures into Docling](tools/docling/README.md) | [Search decoded page text](docs/browser-rendering.md#search-page-text) |
 | Write AFP (development build) | [Reprint, merge, mask or create a job](docs/native-afp.md) | [Extract a page or group](docs/native-afp.md#download-in-the-viewer) or [trace an object](docs/field-inspection.md#trace-a-visible-object) |
-| Use Java ImageIO | [Read AFP and IOCA or write raster jobs](docs/imageio.md) | [Open or export an ImageJ stack](docs/imageio.md#imagej-and-fiji) |
+| Use Java ImageIO | [Read AFP and IOCA or write raster jobs](docs/imageio.md) | [Install the Fiji plugin and measure a sample](docs/imageio.md#imagej-and-fiji) |
 | Compare a migration | [Check pixels, text and fields](docs/production.md#compare-a-migration) | [Compare two local files](docs/compare-viewer.md) |
 | Compose a variable job | [Write reusable PPML objects](docs/ppml.md#write-a-reusable-object) and [carry recipients into PDF/VT](docs/ppml.md#convert-a-job) | [Preview PNG and JPEG artwork](docs/ppml.md#open-a-local-job) and jump between documents |
 | Align pages after conversion | [Compare AFP, PPML and PDF](docs/ppml.md#align-pages-across-formats) | [Overlay AFP page pairs](docs/compare-viewer.md) |

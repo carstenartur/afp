@@ -1,0 +1,6 @@
+AFP ImageIO for Fiji includes AFP and Document Core (MIT, Carsten Hammer).
+The following runtime libraries are repackaged with private package names.
+ZXing Core (ZXing authors), Apache FontBox, PDFBox IO and Commons Logging
+are under Apache License 2.0. See META-INF/LICENSE and META-INF/NOTICE.
+ANTLR 4 runtime is under BSD 3-Clause. See META-INF/ANTLR-LICENSE.txt.
+ImageJ and Fiji are provided by the host and are not redistributed.

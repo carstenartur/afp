@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths: &browser_paths
       - 'src/main/**'
+      - 'afp-imageio/**'
+      - 'examples/ImageIOPages.java'
       - 'tools/teavm/**'
       - 'tools/make-test-font.py'
       - 'pom.xml'
@@ -160,8 +162,43 @@ jobs:
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.body, '<!-- afp-icc-regression -->')
         uses: ./.github/actions/icc-regression
 
+  fiji:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - *checkout_tests
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      # Java CI tests the normal reactor on 25. This distribution targets Fiji's 21 runtime.
+      - run: >-
+          mvn -B -ntp -f afp-imageio/reactor.xml -pl :afp-imageio -am -Pfiji
+          -Dmaven.compiler.release=21 -Dmaven.test.skip=true package
+      - name: Fetch the pinned Fiji reference installation
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL -o fiji.zip https://downloads.imagej.net/fiji/archive/latest/20261112-1517/fiji-latest-linux64-jdk.zip
+          echo 'fb3a5206ee94434907dea34b88b84f174de08ce25b3038c7a999bc554edcda15  fiji.zip' | sha256sum --check
+          unzip -q fiji.zip 'Fiji/jars/*' 'Fiji/db.xml.gz'
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Publish locally, reinstall with Fiji and exercise menus and measurements
+        run: |
+          python3 afp-imageio/fiji/previous.py target/fiji
+          xvfb-run -a bash afp-imageio/fiji/check.sh "$RUNNER_TEMP/Fiji" target/fiji
+      - uses: actions/upload-artifact@v7
+        with:
+          name: afp-fiji
+          path: target/fiji/
+          retention-days: 7
+          if-no-files-found: error
+
   site:
-    needs: [compatibility, safari]
+    needs: [compatibility, safari, fiji]
     runs-on: ubuntu-24.04
     container: *playwright_image
     timeout-minutes: 12
@@ -173,6 +210,10 @@ jobs:
           path: target/viewer
       - run: python3 -m pip install --require-hashes -r tools/docs/requirements.txt
       - run: python3 tools/teavm/pages.py
+      - uses: actions/download-artifact@v8
+        with:
+          name: afp-fiji
+          path: target/site/afp/fiji/afp
       - run: python3 tools/docs/check_site.py target/site/afp/docs
       - *playwright_client
       - run: |
