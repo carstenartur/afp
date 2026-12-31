@@ -17,6 +17,9 @@ public final class PrintTool {
     private PrintTool() {}
     private static final String USAGE="""
             analyze FORMAT FILE [options] | compare FORMAT FILE FORMAT FILE [options]
+            manifest FORMAT FILE [--width PX --height PX --ignore X,Y,W,H]
+            inspect FORMAT FILE [--width PT --height PT]
+            review FORMAT FILE [--profile FILE --dpi N --width PT --height PT]
             FORMAT: ps or afp. Options: --format json|csv|html --dpi N --width PT --height PT
             Analyze: --plates --sets N --mono RATE --color RATE --fail-on-warning
             Compare: --ignore X,Y,W,H (pixels, repeatable) --text --resources --serial
@@ -39,6 +42,8 @@ public final class PrintTool {
     }
 
     public static int run(String[] args,OutputStream output) throws IOException {
+        if (args.length>0 && (args[0].equals("manifest") || args[0].equals("review") || args[0].equals("inspect")))
+            return ReviewTool.run(args,output);
         boolean compare=args.length>0 && args[0].equals("compare");
         int first=compare ? 5 : 3;
         if (args.length<first || !compare && !args[0].equals("analyze"))

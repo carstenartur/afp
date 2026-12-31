@@ -30,6 +30,7 @@ GROUPS = {
         'validator': 'Validate a writer', 'field-inspection': 'Structured fields',
         'metadata-tags': 'Logical tags & indexes', 'nop-profiles': 'Private NOP data',
         'docling': 'Docling import', 'ppml': 'PPML print jobs',
+        'recurring-forms': 'Recurring forms', 'resource-audit': 'Resource inventory',
     },
     'Convert & print': {
         'pdf': 'PDF & PDF/A', 'production': 'Production jobs',

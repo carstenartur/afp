@@ -9,6 +9,7 @@ import io.github.carstenartur.document.print.SheetPlan.Sheet;
 import java.io.*;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class SheetPlanTest {
@@ -51,6 +52,36 @@ class SheetPlanTest {
         assertThrows(IllegalArgumentException.class, () -> new Media(DUPLEX, 1, 0));
     }
 
+    @Test void previewAndCsvAgreeAcrossStockChangesAndCopies() throws IOException {
+        var builder = new SheetPlan.Builder();
+        var media = new Media(DUPLEX, 4, 2);
+        assertEquals(new SheetPlan.Position(1, false), builder.place(media, 595, 842));
+        assertThrows(IllegalArgumentException.class, () -> builder.place(media, Double.NaN, 842));
+        assertEquals(new SheetPlan.Position(2, false), builder.place(media, 612, 792));
+        assertEquals(new SheetPlan.Position(2, true), builder.place(media, 612, 792));
+        assertEquals(new SheetPlan.Position(3, false), builder.place(Media.DEFAULT, 612, 792));
+        var plan = builder.build();
+        var output = new StringBuilder();
+        assertThrows(IllegalArgumentException.class, () -> plan.writeCsv(output, Set.of(5)));
+        assertTrue(output.isEmpty());
+        plan.writeCsv(output, Set.of(1, 3));
+        assertEquals("""
+                firstPhysicalSheet,front,back,sides,tray,copies,reverse,warning
+                1,1,0,DUPLEX,4,2,BLANK,
+                3,2,3,DUPLEX,4,2,PAGE,RECIPIENT_ON_BACK
+                5,4,0,SIMPLEX,0,1,UNUSED,
+                """, output.toString());
+    }
+
+    @Test void unknownAndKnownStockCannotShareASheet() {
+        var builder = new SheetPlan.Builder();
+        var media = new Media(TUMBLE, 2, 1);
+        builder.place(media, 612, 792);
+        builder.page(media);
+        assertEquals(new SheetPlan.Position(3, false), builder.place(media, 612, 792));
+        assertEquals(3, builder.build().physicalSheets());
+    }
+
     @Test void mappedDuplexCopiesAndReinvocationForceFreshSheet() throws IOException {
         field(0xd3a8cd, NAME);
         map(PAIR, "01ffe002e109f402fc01");
@@ -79,8 +110,11 @@ class SheetPlanTest {
         assertEquals(List.of(new Sheet(1, 0, SIMPLEX, 0, 1),
                 new Sheet(2, 0, TUMBLE, 2, 2), new Sheet(3, 0, TUMBLE, 2, 2)),
                 AfpSheetPlanner.plan(job()).sheets());
-        assertEquals(List.of(new Sheet(1, 0, SIMPLEX, 0, 1), new Sheet(2, 3, TUMBLE, 2, 2)),
-                AfpSheetPlanner.plan(job(), Media.DEFAULT, AfpSheetPlanner.Breaks.DOCUMENTS).sheets());
+        var shared = AfpSheetPlanner.plan(job(), Media.DEFAULT, AfpSheetPlanner.Breaks.DOCUMENTS);
+        assertEquals(List.of(new Sheet(1, 0, SIMPLEX, 0, 1), new Sheet(2, 3, TUMBLE, 2, 2)), shared.sheets());
+        var output = new StringBuilder();
+        shared.writeCsv(output, Set.of(2, 3));
+        assertTrue(output.toString().contains("2,2,3,TUMBLE,2,2,PAGE,RECIPIENT_ON_BACK"));
     }
 
     @Test void rejectUnpairedDuplexMissingReferencesAndUnsupportedControls() throws IOException {

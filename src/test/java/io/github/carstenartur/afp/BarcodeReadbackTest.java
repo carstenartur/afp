@@ -6,14 +6,21 @@ import com.google.zxing.*;
 import com.google.zxing.common.HybridBinarizer;
 import io.github.carstenartur.afp.render.Java2DRenderer;
 import io.github.carstenartur.afp.render.PageModel;
+import io.github.carstenartur.document.DocumentJob;
+import io.github.carstenartur.document.analysis.JobAnalyzer;
+import io.github.carstenartur.document.desktop.PrintRaster;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Read the painted output, not the encoder's matrix or the AFP data bytes. */
 class BarcodeReadbackTest {
@@ -107,6 +114,55 @@ class BarcodeReadbackTest {
             assertEquals("2", result.getResultMetadata().get(ResultMetadataType.ERROR_CORRECTION_LEVEL));
             assertTrue(result.getResultPoints()[0].getY() < result.getResultPoints()[1].getY());
         }
+    }
+
+    @Test void readbackCliChecksRecipientValuesWithoutPrintingThem(@TempDir Path temp) throws Exception {
+        var job = temp.resolve("sample.afp");
+        var expected = temp.resolve("checks.tsv");
+        var out = new ByteArrayOutputStream();
+        String[] args = {"afp", job.toString(), "--expect", expected.toString()};
+        for (String[] sample : new String[][] {
+                {"2002", "000002020000000000"+TEXT, "QR_CODE"},
+                {"1c00", "00001200120000000000"+TEXT, "DATA_MATRIX"},
+                {"1102", "c1c6d760f1f2f3f4", "CODE_128"},
+                {"1e00", "0004ff020000"+TEXT, "PDF_417"}}) {
+            Files.write(job, input(sample[0], sample[1], 0));
+            Files.writeString(expected, "1\t1\t" + sample[2] + "\tAFP-1234\n");
+            out.reset();
+            assertEquals(0, BarcodeTool.run(args, out), sample[2]);
+            String csv = out.toString(StandardCharsets.UTF_8);
+            assertTrue(csv.contains("1,1,1," + sample[2] + ","));
+            assertTrue(csv.endsWith(",true,0,0,MATCH,PASS\n"));
+            assertFalse(csv.contains("AFP-1234"));
+        }
+        Files.writeString(expected, "1\t1\tPDF_417\tOther recipient\n");
+        out.reset();
+        assertEquals(1, BarcodeTool.run(args, out));
+        assertTrue(out.toString(StandardCharsets.UTF_8).endsWith(",MISMATCH,FAIL\n"));
+        assertFalse(out.toString(StandardCharsets.UTF_8).contains("Other recipient"));
+        out.reset();
+        assertEquals(1, BarcodeTool.run(new String[]{"afp", job.toString(), "--quiet-px", "180"}, out));
+        assertTrue(out.toString(StandardCharsets.UTF_8).contains(",false,0,0,UNCHECKED,FAIL"));
+    }
+
+    @Test void barcodeStudyUsesDisjointWindowsAcrossStripsAndFindsRepeatedValues() throws Exception {
+        var regions = List.of(new BarcodeStudy.Region(120, 120, 500, 500), new BarcodeStudy.Region(0, 0, 80, 80));
+        var study = new BarcodeStudy(regions);
+        var bytes = input("2002", "000002020000000000"+TEXT, 0);
+        JobAnalyzer.scan(sink -> {
+            for (int i = 0; i < 2; i++)
+                new AfpPrintInput().source(new ByteArrayInputStream(bytes), 0, 0).emit(sink);
+        }, DocumentJob.Limits.DEFAULT, 0, 0, 300, new PrintRaster.Session(), study);
+        var checks = study.results();
+        assertEquals(4, checks.size());
+        assertEquals(BarcodeFormat.QR_CODE, checks.get(0).format());
+        assertEquals(0, checks.get(0).duplicatePage());
+        assertNull(checks.get(1).format());
+        assertEquals(1, checks.get(2).duplicatePage());
+        assertEquals(1, checks.get(2).duplicateRegion());
+        assertThrows(IllegalArgumentException.class, () -> new BarcodeStudy(List.of(regions.get(0), regions.get(0))));
+        assertThrows(IllegalArgumentException.class, () -> new BarcodeStudy(regions).beginSide(619, 619));
+        assertThrows(IllegalArgumentException.class, () -> new BarcodeStudy(List.of()).beginSide(4096, 4096));
     }
 
     @Test void rejectUnsupportedOptionsBeforePainting() {
