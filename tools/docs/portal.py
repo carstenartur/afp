@@ -33,6 +33,7 @@ GROUPS = {
     },
     'Convert & print': {
         'native-afp': 'Write & reprint AFP',
+        'imageio': 'ImageIO & ImageJ',
         'pdf': 'PDF & PDF/A', 'production': 'Production jobs',
         'production-sheets': 'Sheets & barcodes', 'production-ipp': 'IPP printing',
         'production-pdf': 'PDF/X & PDF/VT', 'press-check': 'Press preflight',

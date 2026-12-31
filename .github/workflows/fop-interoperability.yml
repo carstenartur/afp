@@ -6,6 +6,7 @@ on:
       - 'tools/fop-runtime/pom.xml'
       - 'tools/StockCheck.java'
       - 'tools/check-stock.sh'
+      - 'afp-imageio/**'
       - 'tools/compatibility/VisualCheck.java'
       - 'tools/compatibility/check-visual.sh'
       - 'tools/compatibility/*.fo'
@@ -43,7 +44,8 @@ jobs:
       - name: Compare label and card frames with an independent PDF raster
         run: |
           mvn -B org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
-          bash tools/check-stock.sh "$(cat "$RUNNER_TEMP/fop-runtime/classpath")" "target/classes:$(cat target/classpath.txt)"
+          mvn -B -ntp -f afp-imageio/reactor.xml -pl :afp-imageio -am compile
+          bash tools/check-stock.sh "$(cat "$RUNNER_TEMP/fop-runtime/classpath")" "target/classes:$(cat target/classpath.txt)" afp-imageio/target/classes
       - name: Compare AFP and PDF rasters on original card and chart layouts
         run: |
           bash tools/compatibility/check-visual.sh "$(cat "$RUNNER_TEMP/fop-runtime/classpath")" "target/classes:$(cat target/classpath.txt)"

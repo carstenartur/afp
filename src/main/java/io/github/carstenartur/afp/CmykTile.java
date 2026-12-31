@@ -5,7 +5,7 @@ import io.github.carstenartur.document.raster.PortableJpegDecoder;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 
-/** One IOCA tile, with four ordered grayscale JPEG bands. */
+/** One IOCA tile, with four ordered uncompressed or grayscale JPEG bands. */
 final class CmykTile {
     private static final int[] ORDER = {0x95,0x96,0x98,0x9b};
     private final int width,height;
@@ -13,9 +13,11 @@ final class CmykTile {
     private final ByteArrayOutputStream encoded = new ByteArrayOutputStream();
     private final byte[][] planes = new byte[4][];
     private int step, band;
-    private boolean closed;
+    private boolean closed,raw;
+    private final boolean allowRaw;
 
-    CmykTile(int width,int height,DocumentBudget budget) {
+    CmykTile(int width,int height,DocumentBudget budget,boolean allowRaw) {
+        this.allowRaw=allowRaw;
         this.width=width;
         this.height=height;
         this.budget = budget;
@@ -26,7 +28,10 @@ final class CmykTile {
         if (step < ORDER.length) {
             if (id != ORDER[step]) throw new IOException("Missing or misplaced tile descriptor");
             switch (id) {
-                case 0x95 -> require(body,0x83,1);
+                case 0x95 -> {
+                    raw=allowRaw && body.length==2 && body[0]==3;
+                    require(body,raw ? 3 : 0x83,1);
+                }
                 case 0x96 -> require(body,32);
                 case 0x98 -> require(body,4,8,8,8,8);
                 case 0x9b -> require(body,0,4,0,0,0,8,8,8,8);
@@ -43,7 +48,7 @@ final class CmykTile {
                 throw new IOException("Invalid CMYK band sequence");
             }
             int n=body.length-3;
-            if (encoded.size()+n>1_000_000) throw new IOException("JPEG band too large");
+            if (encoded.size()+n>(raw ? width*height : 1_000_000)) throw new IOException("CMYK band too large");
             budget.reserveEncodedBytes(n);
             encoded.write(body,3,n);
         } else if (id==0x8d && band==4 && body.length==0) {
@@ -61,6 +66,11 @@ final class CmykTile {
     private void finishBand() throws IOException {
         byte[] data=encoded.toByteArray();
         encoded.reset();
+        if (raw && data.length!=0) {
+            if (data.length!=width*height) throw new IOException("Incomplete uncompressed CMYK band");
+            planes[band-1]=data;
+            return;
+        }
         try {
             // An empty band denotes an all-zero plane (IOCA Band Image Data).
             planes[band-1]=data.length==0 ? new byte[width*height]

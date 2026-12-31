@@ -8,3 +8,6 @@ for format in afp pdf; do
 done
 pdftoppm -r 72 -png "$work/test.pdf" "$work/ref"
 java -cp "$2" tools/StockCheck.java "$work"
+if [[ -n ${3:-} ]]; then
+  java -cp "$3:$2" afp-imageio/integration/FopCheck.java "$work/test.afp"
+fi

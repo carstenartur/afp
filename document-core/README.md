@@ -5,6 +5,8 @@ library with no runtime Maven dependencies. It can be built from this directory
 alone with `mvn verify` or installed locally with `mvn install`. The sources
 originate in AFP and JavaPostScript (including revision ec052966 of the latter).
 Each interpreter owns its input, resource scopes and print policy.
+The [ImageIO providers](../docs/imageio.md) share `DocumentReadParam` for resolution
+and `DocumentImageReader` for region, sampling and destination bounds.
 The [optional PPML module](../docs/ppml.md) also uses this core through
 AFP. It adds a page source, reusable object placement and proof conversion
 without introducing an XML or PDFBox dependency into Document Core.

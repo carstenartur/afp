@@ -17,6 +17,8 @@ final class AfpRgb {
     static final int MAX_PIXELS=20_000_000;
     private static final HexFormat HEX=HexFormat.of();
 
+    static final String RGB="9601189b080001000000080808";
+
     static byte[] geometry(int width,int height,int dpi) {
         if (width<1 || height<1 || width>16384 || height>16384 || dpi<1 || dpi>1200)
             throw new IllegalArgumentException("Invalid raster page");
@@ -39,7 +41,7 @@ final class AfpRgb {
         byte[] line=new byte[3*w];
         var block=ByteBuffer.allocate(24004);
         raster.read(page,w,h,Math.min(h,128),(top,rows,pixels)->{
-            begin(writer,w,rows,dpi,top);
+            begin(writer,w,rows,dpi,top,"95020301"+RGB);
             block.clear().position(4);
             for (int y=0;y<rows;y++) {
                 for (int x=0, p=0;x<w;x++) {
@@ -62,8 +64,7 @@ final class AfpRgb {
                 }
             }
             if (block.position()>4) flush(writer,block);
-            field(writer,0xd3eefb,HEX.parseHex("93007100"));
-            field(writer,0xd3a9fb);
+            end(writer);
         });
     }
 
@@ -76,7 +77,7 @@ final class AfpRgb {
     }
 
     // MO:DCA AFPC-0004-10, Fig. 45. Explicit OBD, OBP and IDD, 24-bit RGB as in the gallery.
-    private static void begin(AfpWriter writer,int width,int height,int dpi,int top) throws IOException {
+    static byte[] environment(AfpWriter writer,int width,int height,int dpi,int top) throws IOException {
         short units=(short)(10*dpi), w=(short)width, h=(short)height;
         byte[] size=ByteBuffer.allocate(9).put((byte)0).putShort(units).putShort(units).putShort(w).putShort(h).array();
         byte[] area=ByteBuffer.allocate(20).put(HEX.parseHex("034301084b0000")).putShort(units).putShort(units)
@@ -89,10 +90,20 @@ final class AfpRgb {
         field(writer,0xd3ac6b,position);
         field(writer,0xd3a6fb,size);
         field(writer,0xd3a9c7);
+        return size;
+    }
+
+    static void begin(AfpWriter writer,int width,int height,int dpi,int top,String hex) throws IOException {
+        byte[] size=environment(writer,width,height,dpi,top);
         byte[] start=HEX.parseHex("70009101ff9409");
-        byte[] rgb=HEX.parseHex("950203019601189b080001000000080808");
-        field(writer,0xd3eefb,ByteBuffer.allocate(start.length+size.length+rgb.length)
-                .put(start).put(size).put(rgb).array());
+        byte[] descriptor=HEX.parseHex(hex);
+        field(writer,0xd3eefb,ByteBuffer.allocate(start.length+size.length+descriptor.length)
+                .put(start).put(size).put(descriptor).array());
+    }
+
+    static void end(AfpWriter writer) throws IOException {
+        field(writer,0xd3eefb,HEX.parseHex("93007100"));
+        field(writer,0xd3a9fb);
     }
 
     static void field(AfpWriter writer,int id,byte... body) throws IOException {
