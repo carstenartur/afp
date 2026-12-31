@@ -2,14 +2,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 mvn -B generate-sources
+python3 tools/teavm/core_classpath.py
 mvn -B -f tools/teavm/pom.xml org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -Dmdep.outputFile="$PWD/target/preview.cp"
-cp=$(cat target/preview.cp)
+cp="$(cat target/preview.cp):$(cat target/portable.cp)"
 classes=target/preview-classes
 out=target/viewer
 mkdir -p "$classes" "$out"
 # Compile only reachable Java sources. Neither java.desktop nor native font bindings are available.
 javac --release 21 --limit-modules java.base -proc:none -d "$classes" -cp "$cp" \
-    -sourcepath src/main/java:document-core/src/main/java:target/generated-sources/antlr4 tools/teavm/Preview.java tools/teavm/Png.java tools/teavm/Reference.java tools/teavm/BarcodeCharsets.java \
+    -sourcepath src/main/java:target/generated-sources/antlr4 tools/teavm/Preview.java tools/teavm/Png.java tools/teavm/Reference.java tools/teavm/BarcodeCharsets.java \
     $(find target/generated-sources/antlr4 -name '*.java')
 mkdir -p "$classes/META-INF/services"
 printf '%s\n' BarcodeCharsets > "$classes/META-INF/services/org.teavm.vm.spi.TeaVMPlugin"

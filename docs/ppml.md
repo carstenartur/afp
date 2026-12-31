@@ -35,9 +35,9 @@ conversion or output.
 ## Read the XML on the JVM
 
 Run these commands from the repository root with JDK 25 and Maven. The
-reactor builds AFP and the optional PPML module together. The original
-AFP JAR still contains the shared Document Core. The PPML module uses
-that copy and adds PDFBox for embedded PDF preview.
+reactor builds AFP and the optional PPML module together. The modules
+use the same [Document Core libraries](document-core.md). PPML adds
+PDFBox for embedded PDF preview.
 
 ```sh
 mvn -B -f ppml/reactor.xml -pl :ppml -am verify \
@@ -63,6 +63,38 @@ DocumentJob.run(job.source(), new PdfDocument(output, fontBytes), DocumentJob.Li
 `io.github.carstenartur.document.pdf.PdfDocument`. The caller closes
 the streams and discards any partial output on failure. Labels can contain
 personal information. Avoid logging them.
+
+## Select embedded decoders
+
+Use `job.source(renderer, decoders)` to control processing of embedded
+print data. These adapter types are in `io.github.carstenartur.ppml`.
+For bitmap artwork alone, disable the print decoders and leave
+the separate PostScript adapter unset.
+
+```java
+var renderer = new PpmlRenderer(144, null);
+var bitmaps = job.source(renderer, PpmlDecoders.NONE);
+```
+
+To allow AFP while disabling PDF and PostScript, supply only the
+AFP adapter and cap decoded input per emission.
+
+```java
+var afp = PpmlDecoders.standard().afp();
+var selected = new PpmlDecoders(afp, null, 64L << 20);
+var source = job.source(new PpmlRenderer(144, null), selected);
+```
+
+Each emission uses its own cache and byte budget. The default budget
+is 512 MiB. It charges the input bytes for actual decodes across pages
+and replays, including bitmaps and enabled PostScript objects. Cache
+hits incur no second charge. This limit is separate from the ZIP input
+limit and the size of the decoded pixel surface.
+
+`PpmlDecoders.standard()` supplies the usual AFP and PDF adapters.
+Use it for the same decoder choices as `job.source()`. A null adapter
+declines that format. Host decoders must bound parser work and resource
+use and reject external URLs. PostScript remains a [separate opt-in](#use-javapostscript).
 
 ## Supported print profile
 
@@ -102,7 +134,7 @@ match the declared dimensions. Decoded images use RGB for display.
 PostScript execution requires explicit application approval. The optional
 [adapter and executable example](../ppml/examples/PpmlPostScript.java)
 runs a fresh interpreter per replay. Use JavaPostScript classes built
-[against one shared core](../document-core/README.md#building-the-consumers).
+[against one shared core](document-core.md#building-the-consumers).
 Keep untrusted programs in a restricted process with time and memory limits.
 
 ```sh

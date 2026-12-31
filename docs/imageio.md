@@ -6,6 +6,9 @@ workflow. The writer creates a new raster job. For searchable text, original
 fields, fonts, recipient tags and finishing instructions, use the
 [native AFP tools](native-afp.md).
 
+The plugin uses [Document Core](document-core.md) through Maven.
+Keep a single version of each shared module on the host class path.
+
 ## Build and run the example
 
 Use JDK 25 and Maven from the repository root. This is a development build.
@@ -183,3 +186,44 @@ Run the first two checks with the corresponding project's compiled classes
 and dependencies added to the example class path. For example, set
 `pscp` to the JavaPostScript ImageIO and interpreter class path and run
 `java -cp "$cp:$pscp" afp-imageio/integration/PostScriptCheck.java`.
+
+## Verify a shared installation
+
+Use one thin plugin and one interpreter JAR per format, plus a single copy
+of each shared dependency. A JavaPostScript standalone JAR bundles its
+own dependencies for isolated installations. Keep it out of this combined
+class path.
+
+From an AFP checkout next to JavaPostScript and document-core, build the
+adapters and run the [joint check](../afp-imageio/integration/check-pair.sh)
+with JDK 25. The external writer is an independent example.
+
+```sh
+mvn -B -f integration/ci.xml verify org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath \
+    -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+python3 integration/check-packaging.py
+(cd ../JavaPostScript && mvn -B install && bash scripts/build-plugins.sh)
+mvn -B -f ../document-core/pom.xml -pl :document-core -am install
+mvn -B -f ../document-core/examples/external-writer/pom.xml package
+bash afp-imageio/integration/check-pair.sh ../JavaPostScript ../document-core/examples/external-writer
+```
+
+The check inspects class ownership and service descriptors, compares pixels
+and page alignment in both loading orders, and verifies that the sample
+cannot execute a PostScript input without permission. The independent
+writer uses the installed core from the matching Document Core checkout.
+Choose the same version as the [release repository](document-core.md#building-the-consumers).
+
+To exercise the adapters together in a host, run the
+[ImageJ and Fiji pair check](../afp-imageio/integration/check-fiji-pair.sh)
+with a trusted installation that does not already contain these plugins.
+It builds a temporary installation. The headless check imports a two-page
+PostScript fixture, exports the stack to AFP, and verifies pixel data,
+dimensions and calibration after reading the AFP result.
+
+```sh
+bash afp-imageio/integration/check-fiji-pair.sh ../JavaPostScript /path/to/Fiji.app --headless
+```
+
+For ImageJ 1.x pass a path to `ij.jar` in place of the Fiji directory.
+With a display, omit `--headless` to test the menu commands.

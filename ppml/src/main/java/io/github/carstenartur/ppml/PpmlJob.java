@@ -30,7 +30,14 @@ public final class PpmlJob {
     public static PpmlJob read(InputStream input) throws IOException { return read(input,Map.of()); }
 
     public io.github.carstenartur.document.DocumentJob.Source source(PpmlRenderer renderer) {
-        return sink -> renderer.emit(this,sink);
+        return source(renderer,PpmlDecoders.standard());
+    }
+
+    /** Each emission owns its resource budget and decoded images. */
+    public io.github.carstenartur.document.DocumentJob.Source source(PpmlRenderer renderer,PpmlDecoders decoders) {
+        Objects.requireNonNull(renderer);
+        Objects.requireNonNull(decoders);
+        return sink -> renderer.emit(this,sink,decoders);
     }
 
     public io.github.carstenartur.document.DocumentJob.Source source() {

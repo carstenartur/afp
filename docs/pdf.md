@@ -174,7 +174,7 @@ your application as visible to every recipient.
 
 ## Reuse decisions
 
-For the optional PostScript comparison, use [matching core sources](../document-core/README.md#building-the-consumers).
+For the optional PostScript comparison, use [compatible Document Core artifacts](document-core.md#building-the-consumers).
 The [integration example](../tools/PostScriptPage.java) uses the PostScriptPage bridge.
 The AFP examples do not require JavaPostScript.
 

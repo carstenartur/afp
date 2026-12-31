@@ -29,7 +29,9 @@ jobs:
           test -s /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
           test -s /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf
       - run: /usr/bin/python3 tools/make-test-font.py
-      - run: mvn --batch-mode -f integration/ci.xml -pl :ppml,:afp-imageio -am -Dafp.test.harfBuzz=true verify org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+      - run: mvn --batch-mode -f integration/ci.xml -pl :ppml,:afp-imageio,:pdf-input,:pcl-input -am -Dafp.test.harfBuzz=true verify org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+      - name: Check class ownership, MIT notices and minimal PPML runtime
+        run: python3 integration/check-packaging.py
       - name: Check the ImageIO JAR without ImageJ on the class path
         run: bash afp-imageio/integration/check.sh
       - uses: actions/upload-artifact@v7

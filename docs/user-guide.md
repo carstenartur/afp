@@ -87,7 +87,7 @@ For faithful placement, obtain the source fonts and code pages.
 
 ## Embed the library
 
-Run `mvn -B install` in the checkout to install the standalone JAR in
+Run `mvn -B install` in the checkout to install the thin AFP JAR in
 your local Maven repository. Add this dependency to the application POM.
 
 ```xml
@@ -100,7 +100,11 @@ your local Maven repository. Add this dependency to the application POM.
 
 The source tree and a published release can share the same Maven
 version. Record `git rev-parse HEAD` with the build. When combining AFP
-with JavaPostScript, [build the shared core once](developer-guide.md#build-with-javapostscript).
+with JavaPostScript, [use compatible modular builds](developer-guide.md#build-with-javapostscript).
+The development JAR needs its Maven dependencies at runtime. Configure
+the [Document Core repository](document-core.md#building-the-consumers)
+when importing the shared BOM directly. Keep the older tagged release
+with embedded core classes in a separate installation.
 The [cookbook](cookbook.md#prepare-the-sample) uses one generated job to
 walk through field inspection, recipient checks, splitting and comparison.
 
@@ -454,7 +458,7 @@ for the scope of each comparison.
 | One AFP resource library | 64 streams, 100,000 fields and 32 million encoded bytes including synthesized group envelopes |
 | One Java2D photo cache | 256 decoded JPEGs and 16 million pixels in total |
 
-These budgets apply to input processing. Check the [separate raster surface limits](../document-core/README.md#high-resolution-replay)
+These budgets apply to input processing. Check the [separate raster surface limits](document-core.md#high-resolution-replay)
 before selecting a resolution and strip height.
 
 For trusted jobs with many outlines,

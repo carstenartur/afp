@@ -80,7 +80,7 @@ npm install --save-exact --ignore-scripts @carstenhammer/afp@0.1.0-alpha.3
 
 Das **npm-Modul** enthält die Browser-API und den Worker. Der [vollständige Viewer](docs/browser-rendering.md#build-the-viewer) ergänzt die Bedienoberfläche für Navigation, Feldanzeige und Dateivergleich. Die [Installationsanleitung](docs/npm.md#install-from-npm) zeigt, wie du die aktuellen Tags `latest` und `alpha` prüfst und das Paket offline installierst.
 
-Wenn du AFP und [JavaPostScript](https://github.com/carstenartur/JavaPostScript) zusammen nutzt, baue den [gemeinsamen Dokumentenkern](document-core/README.md#building-the-consumers) einmal für beide Bibliotheken. Das eigenständige AFP-Paket enthält ihn bereits.
+Die Entwicklungsstände von AFP und [JavaPostScript](https://github.com/carstenartur/JavaPostScript) beziehen [Document Core](docs/document-core.md#building-the-consumers) über eine gemeinsame Maven-BOM. Verwende ältere JARs mit eingebetteten Klassen in getrennten Installationen.
 
 ## Was ist geprüft?
 

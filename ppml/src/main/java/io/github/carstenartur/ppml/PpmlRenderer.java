@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 package io.github.carstenartur.ppml;
 
-import io.github.carstenartur.afp.AfpPageReader;
 import io.github.carstenartur.document.DocumentJob;
 import io.github.carstenartur.document.Page;
 import io.github.carstenartur.ppml.PpmlInput.Node;
@@ -9,10 +8,9 @@ import java.awt.image.BufferedImage;
 import java.io.*;
 import java.util.*;
 import javax.imageio.ImageIO;
+import javax.imageio.spi.IIORegistry;
+import javax.imageio.spi.ImageReaderSpi;
 import javax.imageio.stream.MemoryCacheImageInputStream;
-import org.apache.pdfbox.Loader;
-import org.apache.pdfbox.rendering.ImageType;
-import org.apache.pdfbox.rendering.PDFRenderer;
 import static io.github.carstenartur.ppml.PpmlProfile.numbers;
 
 /** PPML 3.0 §§6.1–6.4. The geometry is in points, with the origin at lower left. */
@@ -25,8 +23,8 @@ public record PpmlRenderer(int pdfDpi, PostScript postScript) {
         if (pdfDpi<1 || pdfDpi>600) throw new IllegalArgumentException("Expected 1–600 dpi");
     }
 
-    void emit(PpmlJob job, Page.Sink sink) throws IOException {
-        var images=new Cache();
+    void emit(PpmlJob job, Page.Sink sink,PpmlDecoders decoders) throws IOException {
+        var images=new Cache(decoders);
         for (var sheet:job.sheets) {
             sink.accept(new Page() {
                 public double width() { return sheet.info().width(); }
@@ -98,12 +96,15 @@ public record PpmlRenderer(int pdfDpi, PostScript postScript) {
         if (format.equals("application/postscript") || format.equals("application/vnd.ibm.modcap")) {
             if (format.equals("application/postscript") && postScript==null)
                 throw n.error("7.14","PostScript requires an explicit interpreter");
+            if (format.equals("application/vnd.ibm.modcap") && cache.decoders.afp()==null)
+                throw n.error("7.14","AFP decoder disabled");
+            cache.charge(n,data);
             DocumentJob.Source source=format.equals("application/postscript")
                     ? postScript.decode(data.clone(),w,h)
-                    : new AfpPageReader().source(new ByteArrayInputStream(data));
+                    : cache.decoders.afp().decode(new ByteArrayInputStream(data),w,h);
             int[] pages={0};
             source.emit(p -> {
-                if (++pages[0]!=1 || !matches(p.width(),p.height(),w,h))
+                if (++pages[0]!=1 || !PpmlProfile.sameDimensions(p.width(),p.height(),w,h))
                     throw n.error("7.14","expected one page matching Dimensions");
                 p.replay(canvas);
             });
@@ -123,49 +124,65 @@ public record PpmlRenderer(int pdfDpi, PostScript postScript) {
         }
     }
 
-    private static boolean matches(double x,double y,double w,double h) {
-        return Math.abs(x-w)<0.001 && Math.abs(y-h)<0.001;
-    }
-
     private final class Cache {
         final LinkedHashMap<Node,BufferedImage> decoded=new LinkedHashMap<>();
+        final PpmlDecoders decoders;
+        long remaining;
         long pixels;
+        Cache(PpmlDecoders decoders) {
+            this.decoders=decoders;
+            remaining=decoders.byteBudget();
+        }
+        void charge(Node n,byte[] data) throws IOException {
+            if (data.length>remaining) throw n.error("7.14","resource decode budget exceeded");
+            remaining-=data.length;
+        }
         BufferedImage get(Node n,byte[] bytes,String format,double w,double h) throws IOException {
             var existing=decoded.get(n);
             if (existing!=null) return existing;
+            charge(n,bytes);
             BufferedImage image;
             if (format.equals("application/pdf")) {
-                try (var pdf=Loader.loadPDF(bytes)) {
-                    if (pdf.isEncrypted() || pdf.getNumberOfPages()!=1)
-                        throw n.error("7.14","expected a single unencrypted PDF page");
-                    var page=pdf.getPage(0);
-                    var box=page.getMediaBox();
-                    if (page.getRotation()!=0 || page.getUserUnit()!=1 ||
-                            !matches(box.getWidth(),box.getHeight(),w,h) ||
-                            !page.getCropBox().toString().equals(box.toString()))
-                        throw n.error("7.14","PDF requires matching media, crop and Dimensions without rotation");
-                    reserve(n,(int)Math.ceil(w*pdfDpi/72),(int)Math.ceil(h*pdfDpi/72));
-                    image=new PDFRenderer(pdf).renderImageWithDPI(0,pdfDpi,ImageType.ARGB);
+                if (decoders.pdf()==null) throw n.error("7.14","PDF decoder disabled");
+                reserve(n,(int)Math.ceil(w*pdfDpi/72),(int)Math.ceil(h*pdfDpi/72));
+                try {
+                    image=decoders.pdf().decode(bytes.clone(),w,h,pdfDpi);
+                } catch (IOException e) {
+                    var error=n.error("7.14",e.getMessage());
+                    error.initCause(e);
+                    throw error;
                 }
             } else {
+                image=bitmap(n,bytes,format);
+            }
+            if (image==null) throw n.error("7.14","resource decoder returned no image");
+            reserve(n,image.getWidth(),image.getHeight());
+            decoded.put(n,image);
+            pixels+=(long)image.getWidth()*image.getHeight();
+            return image;
+        }
+        private BufferedImage bitmap(Node n,byte[] bytes,String format) throws IOException {
+            // Filter before probing bytes. A mislabeled bitmap must never invoke
+            // an installed document interpreter, even through canDecodeInput.
+            var providers=IIORegistry.getDefaultInstance().getServiceProviders(ImageReaderSpi.class,true);
+            while (providers.hasNext()) {
+                var provider=providers.next();
+                if (provider.getClass().getModule()!=ImageIO.class.getModule()
+                        || !Arrays.asList(provider.getMIMETypes()).contains(format)) continue;
                 try (var in=new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
-                    var codecs=ImageIO.getImageReaders(in);
-                    if (!codecs.hasNext()) throw n.error("7.14","unrecognized image");
-                    var codec=codecs.next();
+                    if (!provider.canDecodeInput(in)) continue;
+                    in.seek(0);
+                    var codec=provider.createReaderInstance();
                     try {
-                        if (!Arrays.asList(codec.getOriginatingProvider().getMIMETypes()).contains(format))
-                            throw n.error("7.14","image format mismatch");
                         codec.setInput(in,false,true);
                         reserve(n,codec.getWidth(0),codec.getHeight(0));
                         if (format.equals("image/tiff") && codec.getNumImages(true)!=1)
                             throw n.error("7.14","expected single-image TIFF");
-                        image=codec.read(0);
+                        return codec.read(0);
                     } finally { codec.dispose(); }
                 }
             }
-            decoded.put(n,image);
-            pixels+=(long)image.getWidth()*image.getHeight();
-            return image;
+            throw n.error("7.14","unrecognized image or image format mismatch");
         }
         private void reserve(Node n,int w,int h) throws IOException {
             long cost=(long)w*h;

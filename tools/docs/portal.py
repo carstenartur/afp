@@ -59,7 +59,7 @@ GROUPS = {
 }
 EXTRA = {
     'index': 'docs/README.md', 'docling': 'tools/docling/README.md',
-    'npm-api': 'tools/teavm/npm/README.md', 'document-core': 'document-core/README.md',
+    'npm-api': 'tools/teavm/npm/README.md',
     'press-check': 'tools/press-check/README.md', 'plates': 'tools/press-check/plates.md',
     'pdf0': 'tools/press-check/pdf0/README.md', 'contributing': 'CONTRIBUTING.md',
     'security': 'SECURITY.md', 'conduct': 'CODE_OF_CONDUCT.md',

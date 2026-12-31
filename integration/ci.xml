@@ -6,6 +6,8 @@
   <packaging>pom</packaging>
   <modules>
     <module>..</module>
+    <module>../pcl-input</module>
+    <module>../pdf-input</module>
     <module>../ppml</module>
     <module>../afp-imageio</module>
   </modules>

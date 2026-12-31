@@ -347,7 +347,7 @@ async function renderLetter(file, consume) {
 back to print SVG unless strict mode is set. `rasterBands()` uses the
 shared renderer without that fallback. The page limit is 64 million pixels,
 each dimension is at most 16,384, and a strip must fit four million pixels.
-Use the browser limits even when the [JVM band renderer](../document-core/README.md#high-resolution-replay)
+Use the browser limits even when the [JVM band renderer](document-core.md#high-resolution-replay)
 accepts a larger page. Discard partial output if a strip fails. `rasterFile(1, 5100, 6600, "png")`
 returns a Blob. Selecting `"pdf"` embeds the raster as an image. Use
 [doc.pdf](pdf.md) for native PDF and optional PDF/A-2b.
@@ -524,9 +524,11 @@ directory are raw Begin Image through End Image streams in the same order
 for both commands. Set CHROME_BIN for a local Chromium executable.
 
 ```sh
-mvn -B compile
-javac -cp target/classes -d target/preview-classes tools/teavm/IccGrid.java tools/teavm/IccReference.java
-java -cp target/classes:target/preview-classes io.github.carstenartur.afp.IccReference "$ICC" target/compare "$BIM"
+mvn -B compile org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath \
+  -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+cp="target/classes:$(cat target/classpath.txt)"
+javac -cp "$cp" -d target/preview-classes tools/teavm/IccGrid.java tools/teavm/IccReference.java
+java -cp "$cp:target/preview-classes" io.github.carstenartur.afp.IccReference "$ICC" target/compare "$BIM"
 python3 tools/teavm/test_icc.py "$ICC" target/compare "$BIM"
 ```
 
@@ -616,9 +618,12 @@ any complete SVG requested by the caller still require memory.
 Run the allocation check on Java 25 with a local CMYK profile after compilation.
 
 ```sh
-javac -cp target/classes -d target/measure tools/MeasureCmyk.java
+mvn -B compile org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath \
+  -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+cp="target/classes:$(cat target/classpath.txt)"
+javac -cp "$cp" -d target/measure tools/MeasureCmyk.java
 java -XX:+UseSerialGC -XX:ActiveProcessorCount=1 -XX:TieredStopAtLevel=1 -Xmx190m \
-  -cp target/measure:target/classes io.github.carstenartur.afp.MeasureCmyk "$ICC"
+  -cp "target/measure:$cp" io.github.carstenartur.afp.MeasureCmyk "$ICC"
 ```
 
 Local results on 27 December 2026 with default_cmyk.icc and the same

@@ -64,7 +64,7 @@ Insertion shifts subsequent pairs. Equal renderings can share a decoding
 error. Barcode fields are compared as bytes, not decoded business values.
 
 For other Document Core inputs call
-[PageComparison.compare](../document-core/src/main/java/io/github/carstenartur/document/desktop/PageComparison.java)
+[PageComparison.compare](https://github.com/carstenartur/document-core/blob/main/document-desktop/src/main/java/io/github/carstenartur/document/desktop/PageComparison.java)
 with two repeatable pages. Options accept up to 32 pixel masks and an
 explicit resolution. The result uses top-left coordinates. A size change
 skips pixel comparison. Both the comparator and the printer adapters use
@@ -147,7 +147,7 @@ Omit the mapping if the job uses the device default. Unknown tray mappings
 stop conversion. Confirm duplex capability, binding, margins and stock on
 that printer. A zero back on a duplex sheet produces an extra form feed.
 
-[Pcl5e](../document-core/src/main/java/io/github/carstenartur/document/print/Pcl5e.java)
+[Pcl5e](https://github.com/carstenartur/document-core/blob/main/document-pcl/src/main/java/io/github/carstenartur/document/pcl5e/Pcl5e.java)
 outputs portrait A4, Letter or Legal at actual size, at 300 or 600 dpi.
 The encoder thresholds sRGB luminance to one bit, with no dithering. It
 rejects black pixels outside the supported logical or printable area.

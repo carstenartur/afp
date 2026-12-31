@@ -3,24 +3,56 @@
   <groupId>io.github.carstenartur</groupId>
   <artifactId>pdf-input</artifactId>
   <version>0.1.0-alpha.2-SNAPSHOT</version>
+  <licenses><license><name>MIT</name><url>https://opensource.org/license/mit</url></license></licenses>
   <properties>
+    <document.version>0.1.0-alpha.3</document.version>
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
   </properties>
+  <repositories>
+    <repository>
+      <id>document-core-releases</id>
+      <url>https://raw.githubusercontent.com/carstenartur/document-core/maven/</url>
+      <releases><checksumPolicy>fail</checksumPolicy></releases>
+      <snapshots><enabled>false</enabled></snapshots>
+    </repository>
+  </repositories>
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>io.github.carstenartur</groupId>
+        <artifactId>document-bom</artifactId>
+        <version>${document.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
   <dependencies>
+    <dependency><groupId>io.github.carstenartur</groupId><artifactId>document-core</artifactId></dependency>
+    <dependency><groupId>io.github.carstenartur</groupId><artifactId>document-render</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>io.github.carstenartur</groupId><artifactId>document-svg</artifactId><scope>test</scope></dependency>
     <dependency><groupId>org.apache.pdfbox</groupId><artifactId>pdfbox</artifactId><version>3.0.8</version></dependency>
-    <dependency><groupId>io.github.carstenartur</groupId><artifactId>document-core</artifactId><version>${project.version}</version></dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.13.4</version><scope>test</scope>
     </dependency>
   </dependencies>
-  <build><plugins>
-    <plugin><artifactId>maven-compiler-plugin</artifactId><version>3.14.1</version>
-      <configuration><compilerArgs><arg>-Xlint:all</arg><arg>-Werror</arg></compilerArgs></configuration>
-    </plugin>
-    <plugin><artifactId>maven-surefire-plugin</artifactId><version>3.5.4</version></plugin>
-    <plugin><artifactId>maven-resources-plugin</artifactId><version>3.3.1</version></plugin>
-    <plugin><artifactId>maven-jar-plugin</artifactId><version>3.4.1</version></plugin>
-    <plugin><artifactId>maven-install-plugin</artifactId><version>3.1.2</version></plugin>
-  </plugins></build>
+  <build>
+    <resources>
+      <resource><directory>src/main/resources</directory></resource>
+      <resource>
+        <directory>${project.basedir}/..</directory>
+        <includes><include>LICENSE</include></includes><targetPath>META-INF</targetPath>
+      </resource>
+    </resources>
+    <plugins>
+      <plugin><artifactId>maven-compiler-plugin</artifactId><version>3.14.1</version>
+        <configuration><compilerArgs><arg>-Xlint:all</arg><arg>-Werror</arg></compilerArgs></configuration>
+      </plugin>
+      <plugin><artifactId>maven-surefire-plugin</artifactId><version>3.5.4</version></plugin>
+      <plugin><artifactId>maven-resources-plugin</artifactId><version>3.3.1</version></plugin>
+      <plugin><artifactId>maven-jar-plugin</artifactId><version>3.4.1</version></plugin>
+      <plugin><artifactId>maven-install-plugin</artifactId><version>3.1.2</version></plugin>
+    </plugins>
+  </build>
 </project>

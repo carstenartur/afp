@@ -38,7 +38,7 @@ routes in this checkout. PPML features require a build after alpha.3.
 | [PostScript](document-jobs.md#connecting-inputs-and-outputs) | Use JavaPostScript for shared page targets or [explicitly enable it for PPML](ppml.md#use-javapostscript). | No PostScript interpreter in the AFP viewer. |
 | [PCL text](document-jobs.md#additional-channels) | Optional ASCII text reader with a fixed Letter layout. [XSL-FO](document-jobs.md#additional-channels) reflows structured text. The reader cannot parse raster PCL 5e output. | No PCL reader. |
 
-The [shared core](../document-core/README.md#building-the-consumers) also
+The [shared core](document-core.md#building-the-consumers) also
 supports custom source and target combinations. Copying physical AFP
 fields preserves existing bytes. See the [writing profiles and limits](native-afp.md#choose-a-writing-policy) before transforming jobs.
 
@@ -113,8 +113,8 @@ document, a particular page or its output fits the others.
 | [PPML XML and ZIP](ppml.md#supported-print-profile) | Up to 8 MiB XML, 2,048 entries, 32 MiB per file and 64 MiB total expanded input. The [browser](../tools/teavm/npm/README.md#ppml-image-preview-in-a-development-checkout) caps decoded images at 16 million pixels per page. |
 | [JVM page reader](user-guide.md#limits-and-memory) | Default per read of 100 million raster pixels, 64 million encoded bytes and one million outline segments. Repeated placements count. |
 | [Browser index and page](browser-rendering.md#limits) | File below 2 GiB, four million fields, 100,000 pages and 64 nested groups. One page can use 16 MiB of input including up to 256 KiB of PTX. |
-| [Single surface](../document-core/README.md#high-resolution-replay) | `RasterPage.render` and browser `raster` allow four million pixels, up to 16,384 per axis. |
-| [Banded output](../document-core/README.md#high-resolution-replay) | Four million pixels per strip. `RasterPage.renderBands` and `RasterTarget` allow 100 million pixels up to 16,384 × 32,768. `RasterExport` and browser bands and files allow 64 million up to 16,384 per axis. |
+| [Single surface](document-core.md#high-resolution-replay) | `RasterPage.render` and browser `raster` allow four million pixels, up to 16,384 per axis. |
+| [Banded output](document-core.md#high-resolution-replay) | Four million pixels per strip. `RasterPage.renderBands` and `RasterTarget` allow 100 million pixels up to 16,384 × 32,768. `RasterExport` and browser bands and files allow 64 million up to 16,384 per axis. |
 | [Native PDF](pdf.md#reuse-decisions) | 500,000 objects, 1–14,400 pt per page dimension and about 16 MiB of page content. Separate byte and resource budgets apply. |
 
 Discard partial output after an error. For large jobs consume results as
