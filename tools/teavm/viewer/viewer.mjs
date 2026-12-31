@@ -1,10 +1,12 @@
+import {nativeExport} from './extract.mjs'
 import {contents} from './outline.mjs'
-import {inspect, inspectPage, attachPreview} from './inspector.mjs'
+import {inspect, inspectPage, attachPreview, traceObjects} from './inspector.mjs'
 import {comparison} from './compare.mjs'
 import {textSearch} from './text-search.mjs'
 import {validationSource} from './validator.mjs'
 import {openAfp, openPpml} from './index.mjs'
 
+const extract = nativeExport()
 const ppmlFile = document.querySelector('#ppml-file')
 const ppmlIndex = document.querySelector('#ppml-index')
 const ppmlDocument = document.querySelector('#ppml-document')
@@ -91,6 +93,7 @@ function stop(message, keepFile = false) {
   ppmlIndex.hidden = true
   ppmlDocument.replaceChildren()
   ppmlPage.textContent = ''
+  extract(null)
   compare.source(null)
   search.source(null)
   attachPreview(null,null)
@@ -139,7 +142,7 @@ async function show(n) {
   number.value = n
   status.textContent = 'Rendering…'
   try {
-    const page = await doc.page(n)
+    const page = doc.pageInfo ? await doc.page(n) : await doc.page(n,{trace:traceObjects()})
     if (handle !== doc || turn !== ticket) return
     page.setAttribute('aria-label', 'Page ' + n)
     pages.append(page)
@@ -226,12 +229,14 @@ async function openFile(file, example = false) {
   const active = controller = new AbortController()
   cancel.disabled = false
   try {
-    const doc = await openAfp(file, {...takeOptions(),signal:active.signal})
+    const options = takeOptions()
+    const doc = await openAfp(file, {...options,signal:active.signal})
     if (active.signal.aborted) return
     handle = doc
     attachPreview(doc,show)
     search.source(doc)
     compare.source(doc,file)
+    extract(file,doc,active.signal,()=>current,options.resources.length || options.mixedFonts.length || options.cmykProfile)
     number.max = doc.pageCount
     outline.ready(doc.pageCount)
     panel.hidden = nav.hidden = false

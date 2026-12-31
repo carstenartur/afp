@@ -39,6 +39,8 @@ export function inspect(source) {
   kind.value = 'tags'
   preview = show = null
   current = 0
+  trace.checked = false
+  trace.disabled = true
   follow.checked = false
   follow.disabled = true
   $('field-scan').textContent='Scan from start'
@@ -47,7 +49,7 @@ export function inspect(source) {
 export function attachPreview(doc, navigate) {
   preview = doc
   show = navigate
-  follow.disabled = !doc
+  trace.disabled = follow.disabled = !doc
 }
 
 export function inspectPage(number) {
@@ -79,7 +81,7 @@ function summary(name, data) {
   return lines.join('\n')
 }
 
-async function reveal(button, entry) {
+async function reveal(button, entry, target=null) {
   const token=++selection
   jump.hidden = true
   for (const other of list.children) other.setAttribute('aria-pressed',String(other===button))
@@ -99,6 +101,18 @@ async function reveal(button, entry) {
       const row=data.subarray(i,i+8)
       lines.push(hex(i).padStart(6,'0')+'  '+Array.from(row,hex).join(' ').padEnd(23)+'   '+
         Array.from(row,ascii).join('').padEnd(8)+'   '+Array.from(row,ebcdic).join(''))
+    }
+    if (target) {
+      // Only a complete, one-byte TRN whose *entire* decoded run agrees can
+      // map a browser character back to an individual byte.
+      const pos=target.command, len=data[pos]-2, run=data.subarray(pos+2,pos+2+len)
+      if (entry.name==='PTX' && target.fn===218 && target.encoding==='fallback' &&
+          target.index>=0 && target.index<len && run.length===len &&
+          Array.from(run,b=>cp500[b]).join('')===target.text) {
+        const at=pos+2+target.index
+        status.textContent+=' · Byte '+(entry.at+9+at)+' = 0x'+hex(data[at])+
+          ' → U+'+hex(cp500[data[at]].codePointAt(0)).padStart(4,'0')
+      }
     }
     if (!data.length) lines.push('Empty payload')
     bytes.textContent=lines.join('\n')
@@ -120,10 +134,10 @@ async function* pageFields(source, doc, number, running) {
   if (!Number.isInteger(start) || !Number.isInteger(length) || start<0 || length<18 || start+length>source.size)
     throw Error('Invalid preview range')
   for await (const entry of fields(source.slice(start,start+length), running, false))
-    yield {...entry, at:start+entry.at, page:number, scope:'Page '+number}
+    yield {...entry, relative:entry.at, at:start+entry.at, page:number, scope:'Page '+number}
 }
 
-async function scan(restart) {
+async function scan(restart,target=null) {
   if (restart) reset()
   if (!file || !panel.open) return
   const token=revision
@@ -156,6 +170,8 @@ async function scan(restart) {
         await new Promise(resolve=>setTimeout(resolve,0))
         if (revision!==token) return
       }
+      if (target && e.relative!==target.offset &&
+          !(e.relative===target.mapping && ['MCF','MDR'].includes(e.name))) continue
       if (!e.id.startsWith(prefix) || !(match==='all' || match===e.name ||
           match==='tags' && ['NOP','TLE','IEL','BDI','EDI','LLE'].includes(e.name))) continue
       const button=document.createElement('button')
@@ -167,6 +183,12 @@ async function scan(restart) {
       button.append(sub)
       button.onclick=()=>reveal(button,e)
       list.append(button)
+      if (target && e.relative===target.offset) {
+        status.textContent=describe(e,target)
+        reveal(button,e,target)
+        status.scrollIntoView({block:'center'})
+        return
+      }
       count++
     }
     if (revision===token) {
@@ -178,8 +200,12 @@ async function scan(restart) {
   }
 }
 
-panel.ontoggle=()=>panel.open ? scan(true) : reset()
+panel.ontoggle=()=>{
+  if (!panel.open) trace.checked=false
+  panel.open ? scan(true) : reset()
+}
 follow.onchange=()=>{
+  if (!follow.checked) trace.checked=false
   if (follow.checked) { kind.value='all'; filter.value='' }
   $('field-scan').textContent = follow.checked ? 'Scan page' : 'Scan from start'
   scan(true)
@@ -189,3 +215,56 @@ more.onclick=()=>scan(false)
 kind.onchange=()=>scan(true)
 filter.oninput=()=>{ reset(); kind.value='all' }
 filter.onkeydown=event=>{ if (event.key==='Enter') scan(true) }
+
+// A trace is opt-in. The SVG carries page-relative offsets and decoder labels,
+// never the original bytes. Verify the offsets against the indexed file first.
+const trace = $('field-trace')
+export function traceObjects() { return trace.checked && panel.open }
+trace.onchange=()=>{
+  if (!preview || !current) return
+  if (trace.checked) {
+    follow.checked=true
+    follow.onchange()
+  }
+  show(current)
+}
+document.querySelector('main').addEventListener('click',event=>{
+  if (!traceObjects() || !preview || !current) return
+  const group=event.target.closest('[data-afp-source]')
+  if (!group || !group.closest('main > svg')) return
+  const [offset,command,fn,font,mapping,encoding]=group.dataset.afpSource.split('|')
+  const target={offset:Number(offset), command:Number(command), fn:Number(fn),
+    font:Number(font), mapping:Number(mapping), encoding}
+  if (!Number.isInteger(target.offset) || target.offset<0) return
+  const label=event.target.closest('text,[aria-label]')
+  if (label && label!==group.ownerSVGElement) {
+    const text=label.localName==='text' ? label.textContent : label.getAttribute('aria-label')
+    target.characters=Array.from(text.slice(0,66),c=>'U+'+hex(c.codePointAt(0)).padStart(4,'0')).slice(0,32).join(' ')
+    if (label.localName==='text' && encoding==='fallback') {
+      target.text=text
+      const matrix=label.getScreenCTM()
+      if (matrix) {
+        const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse())
+        target.index=label.getCharNumAtPosition(point)
+      }
+    }
+  }
+  filter.value=''
+  kind.value='all'
+  scan(true,target)
+})
+
+function describe(entry,target) {
+  const commands={218:'TRN',106:'UCT',108:'GLC',228:'DIR',230:'DBR'}
+  const label={BGR:'GOCA graphics object', BIM:'IOCA image object', BDA:'BCOCA barcode data',
+    IPO:'Overlay inclusion', IPS:'Page segment inclusion', IOB:'Object inclusion'}
+  const info=['Page '+entry.page, label[entry.name] || entry.name]
+  if (entry.name==='PTX' && target.command>=0 && target.command<entry.length-9) {
+    info.push((commands[target.fn] || 'PTOCA')+' at byte '+(entry.at+9+target.command))
+    if (target.font>=0) info.push('Local font '+target.font)
+    if (target.encoding) info.push(target.encoding==='fallback'
+      ? 'Monospace · IBM500 preview fallback (source code page unknown)' : target.encoding)
+  }
+  if (target.characters && !(target.index>=0)) info.push(target.characters)
+  return info.join(' · ')
+}

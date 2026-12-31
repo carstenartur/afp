@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-EXAMPLES = ("MakeCookbookJob", "CountFields", "ScanGroups", "SplitRecipients",
+EXAMPLES = ("CreateLetters", "MakeCookbookJob", "CountFields", "ScanGroups", "SplitRecipients",
             "CompareJobs", "InspectCmyk")
 
 
@@ -45,7 +45,7 @@ def run(work):
     cp = os.pathsep.join((str(classes), dependencies.read_text(encoding="utf-8").strip()))
     sources = [ROOT / "examples" / f"{name}.java" for name in EXAMPLES]
     subprocess.run(["javac", "-Xlint:all", "-Werror", "-cp", cp, "-d", work,
-                    *sources, ROOT / "tools/AfpValidate.java"], check=True, cwd=ROOT)
+                    *sources, ROOT / "tools/AfpNative.java", ROOT / "tools/AfpValidate.java"], check=True, cwd=ROOT)
 
     def java(name, *args, failure=None):
         result = subprocess.run(
@@ -71,6 +71,26 @@ def run(work):
     check(java("ScanGroups", job).splitlines() == [
         "document=1 group=1 pages=1-2 route=true",
         "document=1 group=2 pages=3-3 route=true"], "Unexpected recipients or missing route")
+
+    native = work / "second.afp"
+    java("AfpNative", "groups", job, native, "2")
+    check(java("ScanGroups", native) == "document=1 group=1 pages=1-1 route=true",
+          "Expected only the second recipient")
+    check("D3EEEE" not in java("CountFields", native), "Another recipient's private note survived")
+    check("pixels=9216" in java("AfpNative", "verify-groups", job, native, "2"),
+          "Expected one square inch at 96 dpi")
+    java("AfpNative", "verify-groups", data / "darker.afp", native, "2", failure="IOException")
+    mixed = work / "mixed.afp"
+    java("AfpNative", "merge", mixed, native, job)
+    check("D3A8AF 4" in java("CountFields", mixed), "Lost pages while combining jobs")
+
+    letters = work / "letters"
+    check(java("CreateLetters", letters) == "Verified one visible change", "Targeted edit was invisible")
+    single = letters / "letter-2.afp"
+    masked = work / "masked.afp"
+    java("AfpNative", "redact", single, masked, "96", "1,0,0,480,120")
+    check("D3EE9B" not in java("CountFields", masked) and "D3A090" not in java("CountFields", masked),
+          "Unexpected text or tags in a redacted proof")
 
     parts = work / "parts"
     java("SplitRecipients", job, parts)

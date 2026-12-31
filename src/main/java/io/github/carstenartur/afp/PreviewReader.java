@@ -28,18 +28,35 @@ public record PreviewReader(String codePage, double size, double advance) implem
         read(input,receiver,index,new Options() {});
     }
 
+    /** Physical field offset from the beginning of the input, plus an optional control and font mapping. */
+    public record Source(long field, int command, int function, int font, long mapping, String encoding) {
+        Source(long field) { this(field,-1,-1,-1,-1,""); }
+    }
+
     /** Explicit document profile. Unpaired fonts retain their native fixed width. */
     public interface Options {
         default double gocaNormalWidthPt() { return 0; }
         default int doubleBytePartner(int localId) { return 0; }
         default void relocated(PageModel.Positioned original, PageModel.Positioned placed) {}
         default void label(PageModel.Positioned mark,String unicode) {}
+        /** Called with the first zero-based mark of each source range. Disabled by default. */
+        default java.util.function.BiConsumer<Integer,Source> sources() { return null; }
     }
 
     public void read(InputStream input,PageRenderer receiver,PreviewIndex index,Options options) throws IOException {
         double normalWidth=options.gocaNormalWidthPt();
         GocaReader.checkWidth(normalWidth);
+        var sources=options.sources();
         var listener=new AfpListener() {
+            private long offset, object;
+            private boolean replaying;
+            private void replay(StructuredField resource) {
+                boolean previous=replaying;
+                replaying=true;
+                try { field(resource); }
+                finally { replaying=previous; }
+            }
+
             private PageInterpreter<Bindings> page;
             private PreviewText text;
             private DocumentBudget budget;
@@ -63,21 +80,28 @@ public record PreviewReader(String codePage, double size, double advance) implem
                         options::relocated);
             }
             @Override public void field(StructuredField field) {
+                // Count physical fields only. An overlay or segment points to its inclusion on this page.
+                long at=offset;
+                if (!replaying) offset+=field.encodedLength();
+                int before=page==null?0:page.marks.size();
+                if (field.identifier()==0xd3a8fb || field.identifier()==0xd3a8bb) object=at;
                 try {
                     if (++fields>250000) throw new IOException("Preview field limit");
                     if (field.isNonPrinting()) return;
                     if (field.flags()!=0) throw new IOException("Unsupported field flags in preview");
-                    if (page != null && page.accept(field, this::field)) return;
+                    if (page != null && page.accept(field, this::replay)) return;
                     switch (field.identifier()) {
                         case 0xd3a89b -> {
                             if (!page.environment.ready()) throw new IOException("Missing preview page geometry");
-                            text=new PreviewText(page.environment.textGeometry(),index,page.fonts.selected,page.fonts.raster,budget,options);
+                            text=new PreviewText(page.environment.textGeometry(),index,page.fonts,budget,options,
+                                    before,replaying?null:sources);
                             stream=new PtxStream(text);
                         }
                         case 0xd3ee9b -> {
                             byte[] data=field.body();
                             controls+=data.length;
                             if (controls>262144) throw new IOException("Preview page text limit");
+                            text.payload(at,data.length);
                             stream.accept(data);
                         }
                         case 0xd3a99b -> {
@@ -89,10 +113,12 @@ public record PreviewReader(String codePage, double size, double advance) implem
                         }
                         case 0xd3ab8a -> {
                             if (index!=null) index.mapRaster(field.body(),page.fonts.raster,page.fonts.selected);
+                            if (sources!=null) page.fonts.remember(page.fonts.raster,at);
                         }
                         case 0xd3abc3 -> {
                             if (index==null) throw new IOException("Missing resource index");
                             index.map(field.body(),page.fonts.selected);
+                            if (sources!=null) page.fonts.remember(page.fonts.selected,at);
                             for (int id:page.fonts.raster.keySet()) if (page.fonts.selected.containsKey(id)) throw new IOException("Duplicate font ID");
                         }
                         case 0xd3afc3 -> {
@@ -103,6 +129,16 @@ public record PreviewReader(String codePage, double size, double advance) implem
                         default -> throw new IOException("Unsupported preview field "+Integer.toHexString(field.identifier()));
                     }
                 } catch (IOException e) { throw new UncheckedIOException(e); }
+                finally {
+                    if (sources!=null && !replaying && page!=null && before<page.marks.size()
+                            && field.identifier()!=0xd3a99b) {
+                        long origin=switch(field.identifier()) {
+                            case 0xd3a9fb,0xd3a9bb -> object;
+                            default -> at;
+                        };
+                        sources.accept(before,new Source(origin));
+                    }
+                }
             }
             @Override public void endPage() {
                 try { receiver.render(page.finish()); }
@@ -118,9 +154,38 @@ public record PreviewReader(String codePage, double size, double advance) implem
     private static final class Bindings {
         final HashMap<Integer,PreviewIndex.Font> selected = new HashMap<>();
         final HashMap<Integer,FocaFace> raster = new HashMap<>();
+        final HashMap<Integer,Long> mappings = new HashMap<>();
+        void remember(java.util.Map<Integer,?> fonts,long at) {
+            for (int id:fonts.keySet()) mappings.putIfAbsent(id,at);
+        }
     }
 
-    private final class PreviewText extends TextPlacement {
+    private final class PreviewText extends TextPlacement implements PtocaReader.Trace {
+        private record Span(long field,int start) {}
+        private final java.util.ArrayList<Span> spans=new java.util.ArrayList<>();
+        private final java.util.function.BiConsumer<Integer,Source> sources;
+        private final Bindings bindings;
+        private final int first;
+        private int emitted,bytes,span,localId=-1;
+        private String encoding="";
+
+        void payload(long at,int length) {
+            if (sources==null || length==0) return;
+            spans.add(new Span(at,bytes));
+            bytes+=length;
+        }
+
+        @Override public void painted(int at,int function) {
+            if (sources==null || emitted==resolved.size()) return;
+            while (span+1<spans.size() && spans.get(span+1).start()<=at) span++;
+            var input=spans.get(span);
+            boolean rule=function==0xe4 || function==0xe6;
+            sources.accept(first+emitted,new Source(input.field(),at-input.start(),function,
+                    rule?-1:localId,rule?-1:bindings.mappings.getOrDefault(localId,-1L),
+                    rule?"":function==0x6c?"Glyph IDs":encoding));
+            emitted=resolved.size();
+        }
+
         private final PreviewIndex index;
         private final java.util.Map<Integer,PreviewIndex.Font> selected;
         private PreviewIndex.Font active;
@@ -130,12 +195,15 @@ public record PreviewReader(String codePage, double size, double advance) implem
         private boolean shifted;
         private int lead=-1;
         private final DocumentBudget budget;
-        PreviewText(PageGeometry geometry,PreviewIndex index,java.util.Map<Integer,PreviewIndex.Font> selected,
-                java.util.Map<Integer,FocaFace> raster,DocumentBudget budget,Options options) {
+        PreviewText(PageGeometry geometry,PreviewIndex index,Bindings bindings,DocumentBudget budget,Options options,
+                    int first,java.util.function.BiConsumer<Integer,Source> sources) {
             super(geometry.inlineScale(),geometry.baselineScale());
             this.index=index;
-            this.selected=selected;
-            this.raster=raster;
+            this.bindings=bindings;
+            this.sources=sources;
+            this.first=first;
+            this.selected=bindings.selected;
+            this.raster=bindings.raster;
             this.budget=budget;
             this.options=options;
             dimensions(geometry.width(),geometry.height());
@@ -143,6 +211,7 @@ public record PreviewReader(String codePage, double size, double advance) implem
 
         @Override public void selectFont(int id) throws IOException {
             checkShift();
+            localId=id;
             active=selected.get(id);
             strike=raster.get(id);
             int other=options.doubleBytePartner(id);
@@ -188,6 +257,7 @@ public record PreviewReader(String codePage, double size, double advance) implem
 
         private void unicode(byte[] data,int flags,int bidi,int alternate,boolean transparent) throws IOException {
             if (inline==null || baseline==null) throw new IOException("Missing Unicode position");
+            encoding="UTF-16BE";
             String run=StandardCharsets.UTF_16BE.newDecoder().decode(ByteBuffer.wrap(data)).toString();
             if ((flags&128)==0) run=index.normalize(run);
             boolean rtl=switch (bidi) {
@@ -266,6 +336,7 @@ public record PreviewReader(String codePage, double size, double advance) implem
         @Override public void transparentData(byte[] data) throws IOException {
             if (inline==null || baseline==null) throw new IOException("Missing preview text position");
             if (strike!=null) {
+                encoding="FOCA (code page unknown)";
                 if (partner==null) {
                     for (int code:strike.codes(data)) place(strike,code);
                 } else {
@@ -274,6 +345,7 @@ public record PreviewReader(String codePage, double size, double advance) implem
                 return;
             }
             if (active!=null) { unicode(data,0,2,0,true); return; }
+            encoding="fallback";
             var value=new StringBuilder(data.length);
             for (byte b:data) value.append(codePage.charAt(b&255));
             logicalText(value.toString(),"monospace",size,run->OptionalDouble.of(run.length()*advance));

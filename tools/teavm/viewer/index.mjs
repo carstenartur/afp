@@ -319,8 +319,8 @@ export function openAfp(file, {runtime="auto",signal, cmykProfile, resources = [
               return rasterFromSvg(await render(number,true,true),width,height)
             }
           },
-          async page(number) {
-            return render(number, await (portableMode ??= probe()))
+          async page(number, {trace=false}={}) {
+            return render(number, await (portableMode ??= probe()),false,null,null,{trace})
           },
           async text(number) {
             return render(number,true,false,null,null,{textOnly:true})

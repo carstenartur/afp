@@ -94,6 +94,21 @@ class BarcodeReadbackTest {
         }
     }
 
+    @Test void previewTracesBarcodeDataWithoutExposingThePayload() throws IOException {
+        var afp=input("1102","c1c6d760f1f2f3f4",0);
+        var origins=new ArrayList<PreviewReader.Source>();
+        new PreviewReader(" ".repeat(256),10,6).read(new ByteArrayInputStream(afp),page->{},null,
+                new PreviewReader.Options() {
+                    @Override public java.util.function.BiConsumer<Integer,PreviewReader.Source> sources() {
+                        return (index,source)->origins.add(source);
+                    }
+                });
+        assertEquals(1,origins.size());
+        var in=new ByteArrayInputStream(afp);
+        in.skipNBytes(origins.getFirst().field());
+        assertEquals(0xd3eeeb,StructuredField.read(in).identifier());
+    }
+
     @Test void code128UsesCodePage1303() throws Exception {
         var page = page(input("1102", "c1c6d760f1f2f3f4", 0));
         assertEquals("AFP-1234", read(page, BarcodeFormat.CODE_128).getText());

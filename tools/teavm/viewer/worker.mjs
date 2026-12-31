@@ -255,7 +255,7 @@ async function request(data) {
         self.postMessage({id:data.id,pdf:new Blob(parts,{type:'application/pdf'})})
         return
       }
-      self.postMessage({id: data.id, svg: await call(renderPage, data.number, cp500, data.partners, data.gocaNormalWidthPt, data.print, data.wholePointJpegs)})
+      self.postMessage({id: data.id, svg: await call(renderPage, data.number, cp500, data.partners, data.gocaNormalWidthPt, data.print, data.wholePointJpegs, data.trace===true)})
     } else throw new Error('Missing font engine')
   } catch (error) {
     self.postMessage({id: data.id, error: renderer?.failure || error.message || 'Invalid AFP document'})

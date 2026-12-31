@@ -7,7 +7,7 @@ import java.util.Arrays;
 final class PtxStream {
     private static final int LIMIT=1<<20;
     private byte[] pending=new byte[256];
-    private int size,control=2;
+    private int size,control=2,consumed;
     private final PtocaReader.Runs runs=new PtocaReader.Runs();
     private final PtocaReader.Listener listener;
 
@@ -33,7 +33,8 @@ final class PtxStream {
             }
             if ((type&1)!=0) control=end;
             else {
-                PtocaReader.read(Arrays.copyOf(pending,size),listener,runs);
+                PtocaReader.read(Arrays.copyOf(pending,size),listener,runs,consumed);
+                consumed+=size;
                 size=0;
                 control=2;
             }

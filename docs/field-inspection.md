@@ -38,6 +38,24 @@ offering a jump. Fields between pages, such as a group-level NOP, have
 no unique target. Page links need a working preview index. The ordinary
 file scan remains independent.
 
+## Trace a visible object
+
+Open **Inspect structured fields and metadata** and enable **Trace objects on
+the page**. Click or tap the painted text, rule, graphic, image or barcode.
+The inspector verifies the offset against the current page and opens the
+corresponding field. It shows the page inclusion for a shared resource
+(IPO, IPS or IOB), the object start for a graphic or inline image and the
+barcode data field for a symbol. Close the panel to stop tracing.
+
+For presentation text, the reported byte identifies the length byte of the
+PTOCA control, even when its chain crosses PTX fields. A combined Unicode
+run points to its first control. Select the MCF or MDR row, when present,
+to examine the local font mapping. IBM500 is a preview fallback. The source
+code page can be unknown. A click on a character also reports its byte if a
+complete single-byte TRN in one field matches the displayed run exactly.
+Other runs can show up to 32 Unicode code points. A shaped glyph can represent
+several characters. The trace never assigns a byte to such a glyph.
+
 ## Choose a reading policy
 
 The existing `AfpParser` and page readers accept NOPs between fields in
