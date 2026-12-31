@@ -13,3 +13,5 @@ java -Djava.awt.headless=true -cp "$jar" examples/ImageIOPages.java "$temp/demo"
 cp "$temp/demo/sheets.afp" "$temp/demo/page-2.png" afp-imageio/fiji/measure.ijm "$site/"
 ij=("$app"/jars/ij-[0-9]*.jar)
 java -Dplugins.dir="$app" -cp "${ij[0]}:$jar" afp-imageio/fiji/CheckMeasurement.java "$site/measure.ijm" "$site/sheets.afp"
+python3 afp-imageio/fiji/landing.py "$site"
+python3 afp-imageio/fiji/check_page.py "$site"

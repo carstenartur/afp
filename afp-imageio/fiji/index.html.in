@@ -1,0 +1,81 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AFP Importer and Exporter · Fiji update site</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6f7;color:#152f40;font:1rem/1.6 system-ui,sans-serif}
+main{overflow-wrap:anywhere;max-width:60rem;margin:auto;padding:3rem 5%}
+nav,footer,.url{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+nav strong{margin-right:auto;letter-spacing:.1em;font-size:.8rem}
+a{color:#00665d;text-underline-offset:.2em}
+h1,h2{line-height:1.15;letter-spacing:-.035em}
+h1{font-size:clamp(2rem,6vw,3.3rem);margin:2.5rem 0 0}
+section{margin:1.5rem 0;background:white;border-top:4px solid #00665d;padding:1.5rem}
+h2{margin:0}
+li+li{margin-top:.45rem}
+.url{gap:.5rem}
+input{min-width:0;flex:1;padding:.8rem;font:1rem monospace;border:1px solid #879ba6}
+button,.download{font:inherit;background:#00665d;color:white;border:0;padding:.6rem 1rem;cursor:pointer;text-decoration:none}
+figure{margin:0}
+img{display:block;width:100%;border:1px solid #c5d0d5}
+figcaption,footer{font-size:.9rem;color:#425969}
+.example{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;align-items:center}
+@media(max-width:42rem){.example{grid-template-columns:1fr}main{padding-top:1rem}.url input{flex-basis:100%}}
+</style>
+</head>
+<body>
+<main>
+<nav><strong>FIJI / UPDATE SITE</strong><a href="https://carstenartur.github.io/afp/docs/imageio.html">Documentation</a><a href="https://github.com/carstenartur/afp">Source code</a></nav>
+<h1>AFP Importer and Exporter</h1>
+<p>Measure calibrated print pages, inspect embedded images and export stacks as raster AFP.</p>
+<section>
+<h2>Install in Fiji</h2>
+<ol>
+<li>Use Java 21 or later. Remove earlier manual copies of the plugin.</li>
+<li>Open <b>Help › Update… › Manage update sites</b> and enable <b>AFP Importer and Exporter</b>.</li>
+<li>If missing, choose <b>Add Unlisted Site</b> and enter the name above and this URL.</li>
+</ol>
+<div class="url">
+<input aria-label="Update site URL" id="url" readonly value="$url">
+<button type="button" id="copy" aria-live="polite">Copy URL</button>
+</div>
+<p>Apply changes and restart Fiji.</p>
+</section>
+<section class="example">
+<div>
+<h2>Try a measurement</h2>
+<p>Download <a download href="sheets.afp">sheets.afp</a> and <a download href="measure.ijm">measure.ijm</a>.
+Choose <b>Plugins › Macros › Run…</b>, open the macro and select the sample.</p>
+<p>The black bar doubles from 80 to 160 pixels. The Log reports 6.77 mm and 13.55 mm.</p>
+
+</div>
+<figure><a href="page-2.png"><img src="page-2.png" alt="Second AFP page with a black measurement bar"></a>
+<figcaption>Page 2 · 600 × 300 pixels at 300 dpi</figcaption></figure>
+</section>
+<footer>
+<a class="download" href="$jar" download>Download JAR</a>
+<span>Plugin $version · Published $date UTC</span>
+<a href="db.xml.gz">Updater database</a>
+</footer>
+<p>For manual installation only, place <code>$jar</code> in Fiji’s plugins folder and restart. Use just one installation method.</p>
+</main>
+<script>
+const field = document.getElementById('url');
+const button = document.getElementById('copy');
+button.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(field.value);
+    button.textContent = 'Copied';
+  } catch {
+    field.focus();
+    field.select();
+    button.textContent = 'Copy selected text';
+  }
+};
+</script>
+</body>
+</html>
