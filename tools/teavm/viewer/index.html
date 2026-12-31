@@ -40,7 +40,7 @@
   #ppml label { display:block; min-width:0 }
   #ppml p { margin:.5rem 0 }
   @media print { #ppml { display:none } }
-  #validation, #inspect, #export { padding:.6rem 0 0 }
+  #validation, #inspect, #afp-export, #export { padding:.6rem 0 0 }
   #validation summary, #inspect summary { color:#08564e; font-weight:650; cursor:pointer }
   .field-tools { display:flex; flex-wrap:wrap; gap:.65rem; align-items:center }
   .field-tools select, .field-tools input { border:1px solid #9aafb9; color:inherit; border-radius:.3rem; padding:.45rem; font:inherit; max-width:100% }
@@ -113,11 +113,15 @@
     border:1px solid #bed8d3; padding:.26rem .4rem; margin:.2rem }
   #contents .choose-pdf:hover { background:#deefeb }
   #pdf-range { max-width:100% }
-  #inspect, #export { min-width:0 }
+  #inspect, #afp-export, #export { min-width:0 }
+  @media screen {
+    body:has(#field-trace:checked):has(#inspect[open]) main [data-afp-source] { cursor:crosshair }
+    body:has(#field-trace:checked):has(#inspect[open]) main [data-afp-source]:hover { outline:2px solid #08786d }
+  }
   #field-jump { margin:.25rem 0 }
   #inspect:has(#field-follow:checked) .field-grid > * { max-height:15rem; overflow:auto }
   #inspect:has(#field-follow:checked) #field-bytes { max-height:11rem }
-  @media print { #inspect, #export, #validation { display:none } }
+  @media print { #inspect, #afp-export, #export, #validation { display:none } }
   #contents-toggle[aria-expanded=true] { background:#183448; color:white }
   #reading.split { display:grid; grid-template-columns:minmax(18rem,22rem) minmax(0,1fr);
     gap:clamp(.75rem,2vw,2rem); align-items:start; width:min(94%,81rem); margin:1.2rem auto }
@@ -263,6 +267,17 @@
       </div>
     </div>
   </details>
+  <details id="afp-export" hidden>
+    <summary>Extract AFP</summary>
+    <p>Save the current page or its entire outer group, including nested groups.
+      Use group export only when the outer group identifies one recipient. Selected fields can contain private data.
+      Jobs with indexes, media controls or separate resources need the Java tools.</p>
+    <div class="field-tools">
+      <button type="button" id="afp-page">Download page as AFP</button>
+      <button type="button" id="afp-group">Download outer group as AFP</button>
+      <span id="afp-status" role="status"></span>
+    </div>
+  </details>
   <details id="export" hidden>
     <summary>Export PDF</summary>
     <div class="field-tools">
@@ -311,6 +326,7 @@
       <label>Show <select id="field-kind"><option value="tags">Metadata and index</option><option value="all">All fields</option><option value="NOP">NOP</option><option value="TLE">TLE</option><option value="IEL">IEL</option></select></label>
       <label>Field ID <input id="field-id" size="7" maxlength="6" placeholder="D3EEEE" autocomplete="off"></label>
       <label><input type="checkbox" id="field-follow" autocomplete="off" disabled> Follow preview page</label>
+      <label><input type="checkbox" id="field-trace" autocomplete="off" disabled> Trace objects on the page</label>
       <button id="field-scan" type="button">Scan from start</button>
       <button id="field-more" type="button" disabled>Next fields</button>
     </div>

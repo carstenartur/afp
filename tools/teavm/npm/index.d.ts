@@ -7,7 +7,7 @@ export interface AfpPreview {
   /** Shared rasterizer with print SVG fallback unless strict is set. */
   raster(number: number, width: number, height: number, options?: {strict?: boolean}): Promise<ImageData>
   /** One-based. Keep the handle open while displaying this SVG. */
-  page(number: number): Promise<SVGSVGElement>
+  page(number: number, options?: {trace?: boolean}): Promise<SVGSVGElement>
   /** Resolved text runs and mapped glyph labels in paint order. No OCR. */
   text(number: number): Promise<string>
   /** One-based page, zero-based file byte range from BPG through EPG. */

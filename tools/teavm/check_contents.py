@@ -137,6 +137,23 @@ def check_document_tools(tab, load, field, page):
     expect(rows.first).to_contain_text('BPG')
     expect(rows.first).to_contain_text('Page 2 · Byte '+str(job.index(second)))
     expect(tab.locator('#field-bytes')).to_be_empty()
+    expect(tab.locator('main [data-afp-source]')).to_have_count(0)
+    tab.locator('#field-trace').check()
+    text=tab.locator('main [data-afp-source] text')
+    text.scroll_into_view_if_needed()
+    x,y=text.evaluate('''node=>{
+      const r=node.getExtentOfChar(0)
+      const point=new DOMPoint(r.x+r.width/2,r.y+r.height/2).matrixTransform(node.getScreenCTM())
+      return [point.x,point.y]
+    }''')
+    tab.mouse.click(x,y)
+    start = job.index(second) + second.index(bytes.fromhex('d3012c07e50064000500')) - 9
+    expect(tab.locator('#field-location')).to_contain_text('PTX · Byte '+str(start))
+    expect(tab.locator('#field-summary')).to_contain_text('TRN at byte '+str(start+19))
+    expect(tab.locator('#field-summary')).to_contain_text('IBM500 preview fallback')
+    expect(tab.locator('#field-summary')).to_contain_text('Byte '+str(start+21)+' = 0xE3 → U+0054')
+    expect(tab.locator('#field-bytes')).to_contain_text('D3 01 2C')
+    expect(tab.locator('#field-summary')).not_to_contain_text('7123')
     tab.locator('#next').click()
     expect(rows.first).to_contain_text('Page 3 · Byte '+str(job.index(page('Three'))))
     expect(rows.last).to_contain_text('EPG')
@@ -178,6 +195,25 @@ def check_document_tools(tab, load, field, page):
     expect(tab.locator('#pdf-bookmarks')).not_to_be_checked()
     expect(tab.locator('#pdf-font')).to_have_value('')
     print('Local search, NOP opt-in, page fields and PDF ranges passed', flush=True)
+
+    # Export an interior page of the second group from the shipped viewer example.
+    load(Path('target/consumer/samples/meer.afp').read_bytes(), 'Page 1 of 1000')
+    tab.locator('[type=number]').fill('137')
+    tab.locator('[type=number]').press('Enter')
+    expect(tab.locator('output')).to_have_text('Page 137 of 1000')
+    tab.locator('#afp-export summary').click()
+    for button in ['afp-page', 'afp-group']:
+        with tab.expect_download(timeout=30000) as downloaded:
+            tab.locator('#' + button).click()
+        saved = downloaded.value.path().read_bytes()
+        assert ('0137 / 1000'.encode('cp500') in saved and '0100 / 1000'.encode('cp500') not in saved
+                and '0201 / 1000'.encode('cp500') not in saved)
+        if button == 'afp-page':
+            assert '0136 / 1000'.encode('cp500') not in saved
+    load(saved, 'Page 1 of 100')
+    expect(tab.locator('main')).to_contain_text('0101 / 1000')
+    tab.locator('#cancel').click()
+    print('Native AFP page and group extraction passed', flush=True)
 
 
 def check_comparison(tab, load, field, page):

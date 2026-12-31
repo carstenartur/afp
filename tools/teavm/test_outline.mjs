@@ -120,3 +120,37 @@ const invalidNop = await buildOutline(data(doc,page,nop1,tag,nop2,epg,edt),opts)
 assert.ok(invalidNop.notices.length)
 assert.deepEqual(invalidNop.nodes[1].tags,[])
 console.log('Private profile selection and local PDF destinations passed')
+
+// Native extraction takes a contiguous source slice plus its document boundaries.
+// Page 2 sits inside a nested group. The adjacent recipient's NOP must not follow.
+const {extractAfp} = await import('../../target/viewer/extract.mjs')
+const firstPage = data(page,epg), secondPage = data(page,note,epg)
+const envelope = data(group,tag,firstPage,group,secondPage,eng,eng)
+const batch = data(doc,group,note,firstPage,eng,envelope,edt)
+const bytes = async blob => Buffer.from(await blob.arrayBuffer())
+const extracted = await extractAfp(batch,3,true)
+assert.deepEqual([extracted.first,extracted.last],[2,3])
+assert.deepEqual(await bytes(extracted.blob), await bytes(data(doc,envelope,edt)))
+assert.deepEqual(await bytes((await extractAfp(batch,3,false)).blob),await bytes(data(doc,secondPage,edt)))
+// A page-local tag inherits the BNG's coded character set even through a nested group.
+// Only the intact outer group can retain that context. The next sibling is independent.
+const ccpGroup = sf('d3a8ad','c7d9d6e4d7f0f0f1 060100000025')
+const aeg = data(sf('d3a8c9'),sf('d3a6af','000009600960000100000100000000'),sf('d3a9c9'))
+const inherited = data(ccpGroup,group,page,aeg,tag,epg,eng,page,aeg,epg,eng)
+const sibling = data(page,aeg,note,epg)
+const withCcp = data(doc,inherited,group,sibling,eng,edt)
+for (const n of [1,2]) await assert.rejects(extractAfp(withCcp,n,false),/inherited.*group/)
+assert.deepEqual(await bytes((await extractAfp(withCcp,1,true)).blob),await bytes(data(doc,inherited,edt)))
+assert.deepEqual(await bytes((await extractAfp(withCcp,3,false)).blob),await bytes(data(doc,sibling,edt)))
+const otherGroup = sf('d3a8ad','c7d9d6e4d7f0f0f1 038101')
+await assert.rejects(extractAfp(data(doc,otherGroup,firstPage,eng,edt),1,true),/BNG at byte/)
+await assert.rejects(extractAfp(data(doc,page,epg,edt),1,true),/outer group/)
+await assert.rejects(extractAfp(batch,4,false),/page/)
+await assert.rejects(extractAfp(batch,3,true,()=>false),{name:'AbortError'})
+for (const part of [bdi,sf('d3a8c6'),sf('d3abcc'),sf('d3af5f'),sf('d3ab8a'),sf('d3eeee','',32),
+                    sf('d3a090','05028700c1'),sf('d3ffff')]) {
+  await assert.rejects(extractAfp(data(doc,part,firstPage,edt),1,false),/byte/)
+}
+await assert.rejects(extractAfp(data(doc,group,page,epg,edt),1,false),/byte/)
+await assert.rejects(extractAfp(data(doc,firstPage,edt,doc,page),1,false),/Incomplete/)
+console.log('Native AFP extraction preserved the outer group and rejected unsupported dependencies')

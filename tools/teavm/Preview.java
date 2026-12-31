@@ -218,9 +218,9 @@ public class Preview {
         }).start();
     }
 
-    @JSExport public static void renderPage(int number,String codePage,Uint8Array partners,double normalWidth,boolean print,boolean wholePointJpegs,Reply callback) {
+    @JSExport public static void renderPage(int number,String codePage,Uint8Array partners,double normalWidth,boolean print,boolean wholePointJpegs,boolean trace,Reply callback) {
         new Thread(()->{
-            try { callback.done(null,render(number,codePage,partners,normalWidth,print,wholePointJpegs,null)); }
+            try { callback.done(null,render(number,codePage,partners,normalWidth,print,wholePointJpegs,null,false,trace)); }
             catch (Exception e) { callback.done(message(e),null); }
         }).start();
     }
@@ -228,7 +228,7 @@ public class Preview {
     /** Read one page in paint order. Never serialize images, private fields or fonts as text. */
     @JSExport public static void pageText(int number,String codePage,Uint8Array partners,double normalWidth,Reply callback) {
         new Thread(()->{
-            try { callback.done(null,render(number,codePage,partners,normalWidth,false,false,null,true)); }
+            try { callback.done(null,render(number,codePage,partners,normalWidth,false,false,null,true,false)); }
             catch (Exception e) { callback.done(message(e),null); }
         }).start();
     }
@@ -466,17 +466,23 @@ public class Preview {
     private static final int FALLBACK_ADVANCE=6;
 
     private static String render(int number,String codePage,Uint8Array partners,double normalWidth,boolean print,boolean wholePointJpegs,io.github.carstenartur.document.Page.Sink pdf) throws IOException {
-        return render(number,codePage,partners,normalWidth,print,wholePointJpegs,pdf,false);
+        return render(number,codePage,partners,normalWidth,print,wholePointJpegs,pdf,false,false);
     }
 
     private static String render(int number,String codePage,Uint8Array partners,double normalWidth,boolean print,
-                                 boolean wholePointJpegs,io.github.carstenartur.document.Page.Sink pdf,boolean textOnly) throws IOException {
+                                 boolean wholePointJpegs,io.github.carstenartur.document.Page.Sink pdf,boolean textOnly,boolean trace) throws IOException {
         if (index==null || number<1 || number>index.count()) throw new IOException("Unknown page");
         var range=index.page(number-1);
         var input=new Window((start,length)->file.read(range.start()+start,Math.min(length,range.length()-start)));
         var writer=new StringWriter();
         var labels=new java.util.IdentityHashMap<PageModel.Positioned,String>();
+        var origins=new java.util.HashMap<Integer,String>();
         var options=new PreviewReader.Options() {
+            @Override public java.util.function.BiConsumer<Integer,PreviewReader.Source> sources() {
+                if (!trace) return null;
+                return (mark,source)->origins.put(mark,source.field()+"|"+source.command()+"|"+source.function()
+                        +"|"+source.font()+"|"+source.mapping()+"|"+source.encoding());
+            }
             @Override public double gocaNormalWidthPt() { return normalWidth; }
             @Override public int doubleBytePartner(int id) { return partners.get(id); }
             @Override public void relocated(PageModel.Positioned original, PageModel.Positioned placed) {
@@ -494,7 +500,7 @@ public class Preview {
             if(textOnly) collectText(view,labels,writer);
             else if(pdf!=null) pdf.accept(new io.github.carstenartur.afp.render.DocumentPage(view));
             else new SvgWriter(writer,Png::encode,labels::get,print ? new SvgWriter.JpegCache() : photos,outlines)
-                .render(view);
+                .render(view,origins);
         },index,options);
         return writer.toString();
     }

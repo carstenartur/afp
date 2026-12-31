@@ -158,13 +158,29 @@ public final class SvgWriter implements PageRenderer {
     }
 
     @Override public void render(PageModel page) throws IOException {
+        render(page,java.util.Map.of());
+    }
+
+    /** Optional source labels keyed by the first mark of each contiguous range. */
+    public void render(PageModel page,java.util.Map<Integer,String> sources) throws IOException {
         if (written) throw new IOException("SVG backend accepts one page per writer");
         written = true;
         output.write("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + page.width()
                 + "pt\" height=\"" + page.height() + "pt\" viewBox=\"0 0 "
                 + page.width() + " " + page.height() + "\">\n");
         definePaths(page);
-        for (var mark : page.marks()) writeMark(mark);
+        boolean group=false;
+        int index=0;
+        for (var mark : page.marks()) {
+            String source=sources.isEmpty()?null:sources.get(index++);
+            if (source!=null) {
+                if (group) output.write("</g>");
+                output.write("<g data-afp-source=\""+escape(source)+"\">");
+                group=true;
+            }
+            writeMark(mark);
+        }
+        if (group) output.write("</g>");
         reusable.clear();
         output.write("</svg>\n");
     }

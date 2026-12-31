@@ -55,25 +55,32 @@ public final class PtocaReader {
 
     /** Decodes a self-contained PTX payload, including chained control sequences. */
     public static void read(byte[] payload, Listener listener) throws IOException {
-        read(payload,listener,null);
+        read(payload,listener,null,0);
+    }
+
+    /** Logical offset of the control that just emitted ink, across physical PTX fields. */
+    interface Trace {
+        void painted(int offset, int function);
     }
 
     /** One pending horizontal run per presentation text object, including across PTX fields. */
     static final class Runs {
         private final java.io.ByteArrayOutputStream text=new java.io.ByteArrayOutputStream();
-        private int flags,bidi;
+        private int flags,bidi,start;
 
-        void accept(Listener listener,int control,int direction,int glyphs,int alternate,byte[] data)
+        void accept(Listener listener,int offset,int control,int direction,int glyphs,int alternate,byte[] data)
                 throws IOException {
             if (data.length==0 || glyphs!=1 || (control&0x78)!=0 || direction!=4 && direction!=5 && direction!=2 && direction!=0x12) {
                 flush(listener);
                 listener.complexText(control,direction,glyphs,alternate,data);
+                if (listener instanceof Trace trace) trace.painted(offset,0x6a);
                 return;
             }
             if (flags!=control || bidi!=direction) flush(listener);
             // Do not repair malformed UTF-16 by combining bytes from unrelated sequences.
             java.nio.charset.StandardCharsets.UTF_16BE.newDecoder().decode(java.nio.ByteBuffer.wrap(data));
             if (data.length>65536-text.size()) throw new IOException("Complex text run exceeds 64 KiB");
+            if (text.size()==0) start=offset;
             flags=control;
             bidi=direction;
             text.write(data,0,data.length);
@@ -82,12 +89,17 @@ public final class PtocaReader {
         void flush(Listener listener) throws IOException {
             if (text.size()!=0) {
                 listener.complexText(flags,bidi,1,0,text.toByteArray());
+                if (listener instanceof Trace trace) trace.painted(start,0x6a);
                 text.reset();
             }
         }
     }
 
     static void read(byte[] payload,Listener listener,Runs runs) throws IOException {
+        read(payload,listener,runs,0);
+    }
+
+    static void read(byte[] payload,Listener listener,Runs runs,int origin) throws IOException {
         Objects.requireNonNull(payload);
         Objects.requireNonNull(listener);
         int offset = 0;
@@ -106,6 +118,7 @@ public final class PtocaReader {
             if (length < 2 || length > payload.length - offset) {
                 throw new IOException("Invalid PTOCA control sequence length at " + offset);
             }
+            int at=origin+offset;
             int parameterOffset = offset + 2;
             int parameterLength = length - 2;
             if (runs!=null && function!=0x6a) runs.flush(listener);
@@ -154,6 +167,7 @@ public final class PtocaReader {
                 }
                 case 0x6c -> {
                     offset=GlyphChain.read(payload,offset,listener);
+                    if (listener instanceof Trace trace) trace.painted(at,0x6c);
                     chained=false;
                     continue;
                 }
@@ -171,12 +185,13 @@ public final class PtocaReader {
                     int alternate=(short)coordinate(payload,parameterOffset+12,2);
                     var data=Arrays.copyOfRange(payload,start,start+size);
                     if (runs==null) listener.complexText(flags,bidi,glyphs,alternate,data);
-                    else runs.accept(listener,flags,bidi,glyphs,alternate,data);
+                    else runs.accept(listener,at,flags,bidi,glyphs,alternate,data);
                     offset+=size;
                 }
                 case 0xda -> listener.transparentData(Arrays.copyOfRange(payload, parameterOffset, offset + length));
                 default -> listener.unknown(function, Arrays.copyOfRange(payload, parameterOffset, offset + length));
             }
+            if (listener instanceof Trace trace && function!=0x6a) trace.painted(at,function&0xfe);
             offset += length;
             chained = (function & 1) != 0;
         }

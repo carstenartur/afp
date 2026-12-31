@@ -31,7 +31,7 @@ class ResourceLibraryTest {
                 "d3eebb"+data.substring(0,32),"d3eebb"+data.substring(32),"d3a9bb");
     }
 
-    private static byte[] segment(String orders) throws IOException {
+    static byte[] segment(String orders) throws IOException {
         var out=new ByteArrayOutputStream();
         out.write(stream("d3a85f"+NAME));
         out.write(graphic(orders,0));

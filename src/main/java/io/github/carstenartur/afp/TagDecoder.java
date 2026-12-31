@@ -143,6 +143,59 @@ public final class TagDecoder {
         return new Tag(name, value, reference, process, qualifier, valueCharset);
     }
 
+    /**
+     * Track declared code pages without decoding unrelated metadata. Strict field
+     * readers can compare the original context with one omitting file or group
+     * wrappers. Retain the unspecified fallback until an actual edit needs it.
+     */
+    static final class Encodings {
+        private record Declaration(int wrapper,int codePage) {}
+        private final ArrayDeque<Declaration> stack=new ArrayDeque<>();
+
+        void field(StructuredField field) throws IOException {
+            int id=field.identifier();
+            switch (id) {
+                case 0xd3a8a5,0xd3a8a8,0xd3a8ad,0xd3a8af -> {
+                    if ((field.flags()&32)!=0) throw new IOException("Segmented encoding envelope");
+                    byte[] data=field.payload();
+                    int codePage=-1;
+                    for (int p=id==0xd3a8a8 ? 10 : 8;p<data.length;) {
+                        int n=data[p]&255;
+                        if (n<2 || n>data.length-p) throw new IOException("Invalid envelope triplet");
+                        if (data[p+1]==1) {
+                            if (n!=6) throw new IOException("Invalid envelope character set");
+                            codePage=FontTriplets.u16(data,p+4);
+                        }
+                        p+=n;
+                    }
+                    stack.push(new Declaration(id,codePage));
+                }
+                case 0xd3a9a5,0xd3a9a8,0xd3a9ad,0xd3a9af -> {
+                    if (stack.isEmpty() || stack.pop().wrapper()!=id-0x100)
+                        throw new IOException("Mismatched encoding envelope");
+                }
+                default -> { }
+            }
+        }
+
+        private int effective(boolean file,boolean groups) {
+            for (var item:stack) {
+                if (!file && item.wrapper()==0xd3a8a5 || !groups && item.wrapper()==0xd3a8ad) continue;
+                if (item.codePage()>=0) return item.codePage();
+            }
+            return -1;
+        }
+
+        Charset current(Charset fallback) throws IOException {
+            int cp=effective(true,true);
+            return cp<0 ? fallback : Triplets.codePage(cp);
+        }
+
+        boolean changes(boolean singlePage) {
+            return effective(true,true)!=effective(false,!singlePage);
+        }
+    }
+
     /** Shared bounded cursor. The most recent CGCSGID applies to subsequent CHAR data. */
     static final class Triplets {
         final ByteBuffer data;

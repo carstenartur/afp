@@ -56,6 +56,38 @@ class PreviewReaderTest {
         assertEquals(read(new AfpPageReader(font),out.toByteArray()),actual);
     }
 
+    @Test void tracesPhysicalControlStartsAcrossSplitFieldsAndNonPrintingNotes() throws IOException {
+        var out=new ByteArrayOutputStream();
+        field(out,0xd3a8a8,"");
+        field(out,0xd3a8af,"");
+        field(out,0xd3a8c9,"");
+        field(out,0xd3a6af,"00000bb80bb80009f6000ce4000000");
+        field(out,0xd3a9c9,"");
+        field(out,0xd3a89b,"");
+        int first=out.size();
+        field(out,0xd3ee9b,"2bd304c7009604d3012c03f10503");
+        field(out,0xd3eeee,"abcd");
+        int second=out.size();
+        field(out,0xd3ee9b,"dbc103dac2");
+        field(out,0xd3a99b,"");
+        int image=out.size();
+        field(out,0xd3a8fb,"");
+        field(out,0xd3eefb,"70009101ff94090002d002d000020001950203019601189b080001000000080808fe920006ff00000000ff93007100");
+        field(out,0xd3a9fb,"");
+        field(out,0xd3a9af,"");
+        field(out,0xd3a9a8,"");
+        var origins=new java.util.HashMap<Integer,PreviewReader.Source>();
+        preview().read(new ByteArrayInputStream(out.toByteArray()),page->assertEquals(3,page.marks().size()),
+                null,new PreviewReader.Options() {
+                    @Override public java.util.function.BiConsumer<Integer,PreviewReader.Source> sources() {
+                        return origins::put;
+                    }
+                });
+        assertEquals(Map.of(0,new PreviewReader.Source(first,13,0xda,5,-1,"fallback"),
+                1,new PreviewReader.Source(second,2,0xda,5,-1,"fallback"),
+                2,new PreviewReader.Source(image)),origins);
+    }
+
     @Test void indexesGroupedPagesWithoutCountingParserLookahead() throws IOException {
         var out=new ByteArrayOutputStream();
         field(out,0xd3a8a8,"");

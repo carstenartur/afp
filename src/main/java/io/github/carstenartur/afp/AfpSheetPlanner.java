@@ -5,8 +5,10 @@ import io.github.carstenartur.document.print.SheetPlan.Media;
 import io.github.carstenartur.document.print.SheetPlan.Sides;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -41,24 +43,43 @@ public final class AfpSheetPlanner {
     }
 
     public static SheetPlan plan(InputStream input, Media defaults, Breaks breaks) throws IOException {
-        var reader = new AfpSheetPlanner(defaults, breaks);
+        return new AfpSheetPlanner(defaults, breaks).scan(input);
+    }
+
+    /** Apply only form-map controls from the caller's validated resource streams. */
+    static SheetPlan plan(InputStream input, AfpResourceLibrary library) throws IOException {
+        var reader = new AfpSheetPlanner(Media.DEFAULT, Breaks.OUTER_GROUPS);
+        library.apply(new AfpListener() {
+            private final AfpScanner.Scope externalForm = new AfpScanner.Scope(0,List.of(),0,0,List.of(0xd3a8cd));
+            private boolean inside;
+
+            @Override public void field(StructuredField field) {
+                if (field.identifier()==0xd3a8cd) inside=true;
+                if (!inside) return;
+                try { reader.accept(externalForm,field); }
+                catch (IOException e) { throw new UncheckedIOException(e); }
+                if (field.identifier()==0xd3a9cd) inside=false;
+            }
+        });
+        return reader.scan(input);
+    }
+
+    private SheetPlan scan(InputStream input) throws IOException {
         AfpScanner.Diagnostic[] firstIssue = {null};
         AfpScanner.scan(input, AfpScanner.Mode.COMPATIBLE, entry -> {
             try {
-                reader.accept(entry);
+                accept(entry.scope(),entry.field());
             } catch (IOException e) {
                 throw new IOException("AFP sheet plan at byte " + entry.offset() + ": " + e.getMessage(), e);
             }
         }, issue -> { if (firstIssue[0] == null) firstIssue[0] = issue; });
         if (firstIssue[0] != null)
             throw new IOException("AFP structure at byte " + firstIssue[0].offset() + ": " + firstIssue[0].message());
-        return reader.plan.build();
+        return plan.build();
     }
 
     // AFPC-0004-10, pp. 93–95. A new invocation ejects even when it selects the same map.
-    private void accept(AfpScanner.Entry entry) throws IOException {
-        var scope = entry.scope();
-        var field = entry.field();
+    private void accept(AfpScanner.Scope scope, StructuredField field) throws IOException {
         int id = field.identifier();
         switch (id) {
             case 0xd3a8cd -> {
