@@ -15,7 +15,7 @@
 *.otf
 *.ttc
 *.pfb
-/document-core/target/
+__pycache__/
 /pdf-input/target/
 /pcl-input/target/
 /ppml/target/

@@ -25,10 +25,41 @@
     <url>https://github.com/carstenartur/afp</url>
   </scm>
   <properties>
+    <document.version>0.1.0-alpha.3</document.version>
     <maven.compiler.release>25</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
   </properties>
+  <repositories>
+    <repository>
+      <id>document-core-releases</id>
+      <url>https://raw.githubusercontent.com/carstenartur/document-core/maven/</url>
+      <releases><checksumPolicy>fail</checksumPolicy></releases>
+      <snapshots><enabled>false</enabled></snapshots>
+    </repository>
+  </repositories>
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>io.github.carstenartur</groupId>
+        <artifactId>document-bom</artifactId>
+        <version>${document.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
   <dependencies>
+    <dependency><groupId>io.github.carstenartur</groupId><artifactId>document-core</artifactId></dependency>
+    <dependency><groupId>io.github.carstenartur</groupId><artifactId>document-render</artifactId></dependency>
+    <dependency><groupId>io.github.carstenartur</groupId><artifactId>document-pdf</artifactId></dependency>
+    <dependency><groupId>io.github.carstenartur</groupId><artifactId>document-svg</artifactId></dependency>
+    <dependency><groupId>io.github.carstenartur</groupId><artifactId>document-desktop</artifactId></dependency>
+    <dependency><groupId>io.github.carstenartur</groupId><artifactId>document-analysis</artifactId></dependency>
+    <dependency><groupId>io.github.carstenartur</groupId><artifactId>document-print</artifactId></dependency>
+    <dependency><groupId>io.github.carstenartur</groupId><artifactId>document-pcl</artifactId></dependency>
+    <dependency><groupId>io.github.carstenartur</groupId><artifactId>document-fo</artifactId><optional>true</optional></dependency>
+    <dependency><groupId>io.github.carstenartur</groupId><artifactId>document-pwg</artifactId><optional>true</optional></dependency>
+    <dependency><groupId>io.github.carstenartur</groupId><artifactId>document-ipp</artifactId><optional>true</optional></dependency>
     <dependency>
       <groupId>com.google.zxing</groupId>
       <artifactId>core</artifactId>
@@ -96,22 +127,4 @@
       </plugin>
     </plugins>
   </build>
-  <profiles>
-    <profile>
-      <id>core-source</id>
-      <activation><property><name>!document.core.jar</name></property></activation>
-      <build><plugins><plugin>
-        <groupId>org.codehaus.mojo</groupId><artifactId>build-helper-maven-plugin</artifactId><version>3.9.0</version>
-        <executions><execution>
-          <id>compile-document-core</id><phase>generate-sources</phase><goals><goal>add-source</goal></goals>
-          <configuration><sources><source>document-core/src/main/java</source></sources></configuration>
-        </execution></executions>
-      </plugin></plugins></build>
-    </profile>
-    <profile>
-      <id>core-binary</id>
-      <activation><property><name>document.core.jar</name></property></activation>
-      <dependencies><dependency><groupId>io.github.carstenartur</groupId><artifactId>document-core</artifactId><version>0.1.0-alpha.2-SNAPSHOT</version></dependency></dependencies>
-    </profile>
-  </profiles>
 </project>

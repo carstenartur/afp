@@ -40,7 +40,7 @@ and the device default tray when the job supplies no media controls.
 - A zero back means unused on simplex and blank on duplex. A zero tray
   selects the printer default. Explicit selectors must be mapped for the
   actual device. Match paper size and orientation separately.
-- [SheetPlan](../document-core/src/main/java/io/github/carstenartur/document/print/SheetPlan.java)
+- [SheetPlan](https://github.com/carstenartur/document-core/blob/main/document-print/src/main/java/io/github/carstenartur/document/print/SheetPlan.java)
   also works with other page producers. Add pages to `SheetPlan.Builder`
   using `page(media)`, call `eject()` at recipient boundaries, then
   `build()`. Copies refer to each physical sheet, in source order.

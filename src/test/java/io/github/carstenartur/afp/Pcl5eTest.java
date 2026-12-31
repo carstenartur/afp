@@ -4,7 +4,7 @@ package io.github.carstenartur.afp;
 import static org.junit.jupiter.api.Assertions.*;
 
 import io.github.carstenartur.document.*;
-import io.github.carstenartur.document.print.Pcl5e;
+import io.github.carstenartur.document.pcl5e.Pcl5e;
 import io.github.carstenartur.document.print.SheetPlan;
 import io.github.carstenartur.document.print.SheetPlan.*;
 import java.io.*;

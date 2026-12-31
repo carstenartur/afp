@@ -88,7 +88,7 @@ public class CheckLimits {
     }
 
     public static void main(String[] args) throws IOException {
-        var lines = Files.readAllLines(Path.of("document-core/README.md"));
+        var lines = Files.readAllLines(Path.of("docs/document-core.md"));
         var single = row(lines, "RasterPage.render");
         var bands = row(lines, "RasterPage.renderBands");
         var export = row(lines, "RasterExport");

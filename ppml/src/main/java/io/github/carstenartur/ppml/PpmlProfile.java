@@ -210,6 +210,9 @@ final class PpmlProfile {
         if (!n.attrs().getOrDefault(key,expected).equals(expected))
             throw n.error(section(n),"only "+key+"="+expected+" supported");
     }
+    static boolean sameDimensions(double x,double y,double w,double h) {
+        return Math.abs(x-w)<0.001 && Math.abs(y-h)<0.001;
+    }
     static double[] numbers(Node n,String key,int count) throws IOException {
         String[] parts=need(n,key).strip().split("\\s+");
         if (parts.length!=count) throw n.error(section(n),key+" expects "+count+" values");

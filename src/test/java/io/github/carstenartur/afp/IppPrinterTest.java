@@ -4,8 +4,8 @@ package io.github.carstenartur.afp;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.sun.net.httpserver.HttpServer;
-import io.github.carstenartur.document.print.IppPrinter;
-import io.github.carstenartur.document.print.PwgRaster;
+import io.github.carstenartur.document.ipp.IppPrinter;
+import io.github.carstenartur.document.pwg.PwgRaster;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;

@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from threading import Thread
 from playwright.sync_api import sync_playwright, expect
+from core_classpath import with_portable
 from icc_fixture import fixture as icc_fixture
 from check_contents import check_comparison, check_document_tools
 
@@ -332,7 +333,7 @@ for kind in ['linear','radial','sweep','nested','solid','text']:
         custom=font,explicit=kind!='text',glyph=2 if kind in ('radial','nested') else 1))
 fixture = Path('target/preview.afp')
 fixture.write_bytes(doc)
-cp = 'target/preview-classes:' + Path('target/preview.cp').read_text().strip()
+cp = with_portable(os.pathsep.join(['target/preview-classes', Path('target/preview.cp').read_text().strip()]))
 reference = subprocess.check_output(['java', '--limit-modules', 'java.base,jdk.charsets', '-cp', cp, 'Reference', str(fixture)], text=True)
 assert 'AFP &amp; &lt;1&gt;' in reference and '<line ' in reference and 'Second' in reference
 

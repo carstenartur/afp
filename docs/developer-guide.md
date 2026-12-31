@@ -100,7 +100,7 @@ The Markdown check resolves local files and heading fragments. It extracts
 complete Java classes and the [archive profile](nop-profiles.md#select-a-profile).
 `CheckExamples` runs each class on synthetic inputs. Inline fragments that
 require caller variables are illustrative. `CheckLimits` reads the [raster
-table](../document-core/README.md#high-resolution-replay) and exercises
+table](document-core.md#high-resolution-replay) and exercises
 accepted and rejected bounds. The [cookbook](cookbook.md#verify-the-recipes)
 checks the output of the standalone recipes. Expect `Pages rendered = 1` and
 **Hello, AFP!** in the new `page-1.svg` from the last command.
@@ -230,22 +230,34 @@ entire native suite while keeping the fixtures, use
 
 ## Build with JavaPostScript
 
-The default build includes the rendering core. A combined application
-needs one shared copy. Use sibling AFP and JavaPostScript checkouts
-with matching core sources. From the AFP root, compare the copies before
-building the [integration reactor](../integration/pom.xml) on JDK 25.
+Use JDK 25. Each interpreter resolves [Document Core](document-core.md#building-the-consumers)
+through the same Maven BOM. Build the two projects independently. For a
+local integration check with neighboring checkouts, run from the AFP root.
 
 ```sh
-python3 integration/check-core.py ../JavaPostScript
-mvn -B -f integration/pom.xml -Ddocument.core.jar \
-    -Dpostscript.dir=../../JavaPostScript clean verify
+mvn -B -f ../JavaPostScript/pom.xml clean verify
+mvn -B clean verify org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath \
+  -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+CP="target/classes:../JavaPostScript/target/classes:$(cat target/classpath.txt)"
+java -cp "$CP" integration/PrintInputs.java
 ```
 
-The Python path is relative to the checkout. The Maven module path is
-relative to `integration/pom.xml`. If the source comparison reports
-differences, select compatible revisions before combining the JARs.
-The reactor builds Document Core once and supplies it to both consumers.
-For separate thin builds see [Building the consumers](../document-core/README.md#building-the-consumers).
+The [example](document-jobs.md#compare-afp-and-postscript) uses both service
+registrations. Use only a trusted class path. Remove previously bundled
+libraries from a combined installation before upgrading.
+
+### Package changes
+
+`SheetPlan` stays in `io.github.carstenartur.document.print`. Update
+imports of the following classes under `io.github.carstenartur.document`
+when recompiling development applications.
+
+| Previous name | Current name | Artifact |
+| --- | --- | --- |
+| `print.Pcl5e` | `pcl5e.Pcl5e` | `document-pcl` |
+| `print.PwgRaster` | `pwg.PwgRaster` | `document-pwg` |
+| `print.IppPrinter` | `ipp.IppPrinter` | `document-ipp` |
+| `pdf.PdfSource` | `input.pdf.PdfSource` | `pdf-input` (optional AFP adapter) |
 
 ## Verification matrix
 

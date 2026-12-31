@@ -6,6 +6,7 @@ from io import BytesIO
 import os
 from pathlib import Path
 import subprocess
+from core_classpath import portable, with_portable
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -35,11 +36,11 @@ def summary(line):
 
 def prepare(folder):
     subprocess.run(["javac", "--release", "21", "-sourcepath",
-                    "src/main/java:document-core/src/main/java", "-d", folder,
+                    "src/main/java", '-cp', portable(), "-d", folder,
                     "tools/teavm/IccGrid.java", "tools/teavm/IccReference.java"], check=True)
     for name in profiles:
         out = folder / name
-        subprocess.run(["java", "-cp", folder, "io.github.carstenartur.afp.IccReference",
+        subprocess.run(["java", "-cp", with_portable(folder), "io.github.carstenartur.afp.IccReference",
                         root / (name + ".icc"), out, bim], check=True)
         references[name] = (out / "image0.rgb").read_bytes()
         require(len(references[name]) == 711 * 497 * 3, "Unexpected JVM raster size")

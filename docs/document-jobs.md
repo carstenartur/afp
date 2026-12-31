@@ -1,13 +1,14 @@
 # Portable document jobs
 
-[Documentation](README.md) · [Rendering contracts](rendering.md) · [Document Core](../document-core/README.md)
+[Documentation](README.md) · [Rendering contracts](rendering.md) · [Document Core](document-core.md)
 
 A document job connects a page source to a target. Use one job for one
 output. A standalone AFP build is enough for AFP input. Combining AFP
-and JavaPostScript requires [matching core sources](../document-core/README.md#building-the-consumers).
+and JavaPostScript requires [compatible Document Core artifacts](document-core.md#building-the-consumers).
 
 | Task | API and guide |
 | --- | --- |
+| Discover a reader or writer and authorize capabilities | [Select document plugins](#select-document-plugins) |
 | Find color pages, estimate costs or compare AFP and PostScript | [Analyze a print job](#analyze-a-print-job) · [Compare AFP and PostScript](#compare-afp-and-postscript) |
 | Read a PPML job, build a proof or compare formats | [PPML sources and recipient ranges](#ppml-sources-and-recipient-ranges) |
 | Write PDF, PDF/A-2b or high-resolution raster output | [Connect inputs and outputs](#connecting-inputs-and-outputs) |
@@ -16,10 +17,80 @@ and JavaPostScript requires [matching core sources](../document-core/README.md#b
 | Prepare shared output targets | [PCL 5e](production.md#check-sheets-and-produce-pcl), [PWG Raster and IPP](production-ipp.md), [PDF/X-4 and PDF/VT-1](production-pdf.md) |
 | Read PDF or a limited PCL text profile and emit XSL-FO | [Additional channels](#additional-channels) |
 
-The optional thin build uses the local reactor version
-`io.github.carstenartur:document-core:0.1.0-alpha.2-SNAPSHOT`. The two
-standalone builds bundle identical Java sources. Do not mix the two
-standalone JARs on one classpath.
+## Select document plugins
+
+On the JVM the optional [provider catalog](https://github.com/carstenartur/document-core/blob/main/document-core/src/main/java/io/github/carstenartur/document/spi/PluginCatalog.java)
+finds trusted factories on the class path using `ServiceLoader`. Explicitly
+select the input and output formats. The catalog does not inspect filenames,
+download dependencies or execute document code while selecting a provider.
+
+For a **single AFP page** with caller-owned `InputStream input` and
+`OutputStream output`, convert to SVG as follows. The AFP input provider
+uses each page descriptor's dimensions. The interface accepts a media
+size in points for formats that need it.
+
+```java
+var catalog = io.github.carstenartur.document.spi.PluginCatalog.discover(
+        Thread.currentThread().getContextClassLoader());
+var reader = catalog.input("afp");
+var writer = catalog.output("svg");
+var source = reader.source(input, 612, 792);
+var target = writer.target(output);
+var usage = io.github.carstenartur.document.DocumentJob.run(
+        source, target, io.github.carstenartur.document.DocumentJob.Limits.DEFAULT);
+```
+
+The stream-based SVG provider accepts one page. For jobs with multiple
+pages use [SvgTarget with a per-page callback](#portable-svg-pages).
+Use [typed constructors](#connecting-inputs-and-outputs) for settings
+such as an embeddable PDF font, media choices or external AFP resources.
+The available provider IDs and profiles are listed by `catalog.inputs()`
+and `catalog.outputs()`. A missing or ambiguous match fails. To select a
+specific provider, pass its format, profile, ID and allowed effects, for
+example `catalog.output("svg", "default", "svg", java.util.Set.of())`.
+
+**Trust boundary.** Discovery constructs installed factories. Only load
+trusted code. Default selection allows no declared side effects. Reading
+a PostScript program requires an explicit grant. The application can
+supply this selection for trusted jobs on a class path with JavaPostScript.
+
+```java
+var ps = catalog.input("ps", "default", "postscript", java.util.Set.of(
+        io.github.carstenartur.document.spi.Descriptor.Effect.EXECUTE_CODE));
+```
+
+Authorizing a document provider does not change the behavior of another
+host such as ImageIO. Keep automatic PostScript ImageIO registration out
+of processes that handle untrusted files.
+
+For a fixed application, pass providers directly or build a local
+`PluginCatalog.of` with explicit lists. This also works for a browser
+build with statically selected providers. Implement `DocumentOutput`
+for a new format and expose the factory in
+`META-INF/services/io.github.carstenartur.document.spi.DocumentOutput`
+for JVM discovery. The [external summary writer](https://github.com/carstenartur/document-core/tree/main/examples/external-writer)
+is a complete independent Maven consumer with no interpreter dependency.
+
+### Preserve required properties
+
+The application can create an `io.github.carstenartur.document.spi.ConversionPolicy`
+for each job. Check known requirements at page zero with
+`writer.target(output, policy, requirements)` before the writer emits a
+header. Check later findings on the actual page before applying a substitution.
+For example, a proof may explicitly allow a CMYK preview. This permission
+does not include flattening a spot color or omitting recipient boundaries.
+
+```java
+var policy = new ConversionPolicy(java.util.Map.of(
+        ConversionPolicy.Feature.CMYK, ConversionPolicy.Handling.RGB_PREVIEW));
+policy.check(1, ConversionPolicy.Feature.CMYK, ConversionPolicy.Handling.RGB_PREVIEW);
+```
+
+The policy uses the declarations supplied by the host and writer. The
+ordinary `target(output)` call omits preflight. Unknown handling fails
+a required check even when other conversions are allowed. Review the
+counts and bounded samples in `policy.counts()` and `policy.diagnostics()`.
+Propagate failures so the job can abort. Discard partial output.
 
 ## Analyze a print job
 
@@ -103,23 +174,22 @@ Discard the session after the job because tile keys may contain text.
 
 ## Compare AFP and PostScript
 
-Use sibling checkouts containing both `PrintInput` providers. Build a single
-core with two thin consumers. The clean build removes previous standalone
-classes. The second Maven command obtains AFP's runtime dependencies.
+Use two current checkouts with compatible versions of the shared modules.
+The following commands build both consumers independently on JDK 25 and
+obtain the runtime dependencies from AFP.
 
 ```sh
-python3 integration/check-core.py ../JavaPostScript
-mvn -B -f integration/pom.xml -Ddocument.core.jar -Dpostscript.dir=../../JavaPostScript clean package
-mvn -B org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath \
-    -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
-CP="document-core/target/classes:target/classes:../JavaPostScript/target/classes:$(cat target/classpath.txt)"
+mvn -B -f ../JavaPostScript/pom.xml clean verify
+mvn -B clean verify org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath \
+  -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
+CP="target/classes:../JavaPostScript/target/classes:$(cat target/classpath.txt)"
 java -cp "$CP" integration/PrintInputs.java
 ```
 
 The [integration example](../integration/PrintInputs.java) generates matching
 AFP and PostScript jobs in memory. It checks blank, black, cyan and small red
 marks, then detects changes, insertions, removals and moves. For packaged
-use, replace the three class directories with their corresponding JARs.
+use, replace the two class directories with their corresponding JARs.
 Keep both `META-INF/services` entries so `PrintInput.require("afp")` and
 `PrintInput.require("ps")` can discover the providers.
 
@@ -354,18 +424,18 @@ are separate from the historical raster corpus.
 
 ## Additional channels
 
-The integration reactor includes two optional JVM modules. Neither adds
-a dependency to the shared core. Build from the AFP checkout with a sibling
-JavaPostScript checkout. Verify that both carry the same core first.
+Build the optional input modules independently from the AFP checkout.
+They resolve the shared libraries with Maven. XML and PDFBox processing
+remain outside the portable core.
 
 ```sh
-python3 integration/check-core.py ../JavaPostScript
-mvn -f integration/pom.xml -Ddocument.core.jar -Dpostscript.dir=../../JavaPostScript verify
+mvn -B -f pdf-input/pom.xml clean verify
+mvn -B -f pcl-input/pom.xml clean verify
 ```
 
 ```java
 var memory = new MemoryBudget(256L << 20);
-var input = new io.github.carstenartur.document.pdf.PdfSource(bytes, 600, 200, memory);
+var input = new io.github.carstenartur.document.input.pdf.PdfSource(bytes, 600, 200, memory);
 var svg = new SvgTarget(memory, (number, page) -> store(number, page));
 DocumentJob.run(input, svg, DocumentJob.Limits.DEFAULT);
 ```

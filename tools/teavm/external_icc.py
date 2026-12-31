@@ -3,6 +3,7 @@ import base64
 from pathlib import Path
 import os
 import subprocess
+from core_classpath import portable, with_portable
 from tempfile import TemporaryDirectory
 
 
@@ -66,9 +67,9 @@ def compare(render, image, profile):
         root = Path(folder)
         java = Path(os.environ['JAVA_HOME'])/'bin'
         subprocess.run([java/'javac', '--release', '21', '-sourcepath',
-                        'src/main/java:document-core/src/main/java', '-d', root,
+                        'src/main/java', '-cp', portable(), '-d', root,
                         'tools/teavm/IccGrid.java', 'tools/teavm/IccReference.java'], check=True)
-        reference = [java/'java', '-cp', root, 'io.github.carstenartur.afp.IccReference']
+        reference = [java/'java', '-cp', with_portable(root), 'io.github.carstenartur.afp.IccReference']
         subprocess.run(reference + [profile, root, image], check=True)
         for runtime in ['js', 'wasm']:
             url = render([encode(wrap(image.read_bytes())), encode(profile.read_bytes()), runtime])

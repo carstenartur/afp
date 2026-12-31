@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import io.github.carstenartur.document.DocumentJob;
 import io.github.carstenartur.document.Page;
-import io.github.carstenartur.document.print.PwgRaster;
+import io.github.carstenartur.document.pwg.PwgRaster;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;

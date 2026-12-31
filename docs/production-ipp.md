@@ -17,7 +17,7 @@ target accepts a [JavaPostScript source](document-jobs.md).
 ```java
 import io.github.carstenartur.afp.AfpPageReader;
 import io.github.carstenartur.document.DocumentJob;
-import io.github.carstenartur.document.print.PwgRaster;
+import io.github.carstenartur.document.pwg.PwgRaster;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -44,7 +44,7 @@ Grayscale uses linear-light luminance and the sRGB transfer curve.
 
 ## Send only after reviewing the file
 
-Constructing `io.github.carstenartur.document.print.IppPrinter` performs
+Constructing `io.github.carstenartur.document.ipp.IppPrinter` performs
 no I/O. Use a trusted, explicitly configured IPPS URI such as
 `ipps://printer.example.org/ipp/print`. Do not derive the URI from input
 files. The default port is 631. The only cleartext exception is a literal

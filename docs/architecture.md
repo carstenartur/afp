@@ -3,7 +3,7 @@
 [Documentation](README.md) · [Developer guide](developer-guide.md) · [Rendering contracts](rendering.md)
 
 AFP, PPML and JavaPostScript each interpret their own input. On the JVM
-they meet at [Document Core](../document-core/README.md), where a page
+they meet at [Document Core](document-core.md), where a page
 can replay its marks to a shared output target. For a structural check
 or a list of recipients, stay with the input reader. Page pixels alone
 cannot identify a recipient or recover a structured field.
@@ -172,13 +172,15 @@ the raster and outline budgets. See [coverage and limitations](user-guide.md#gra
 The portable API owns the `Page`, `Canvas`, `Pen` and `Sink` contracts.
 `DocumentPage` replays an AFP `PageModel` without copying the display list.
 AFP and JavaPostScript can each run independently. The optional PPML
-module depends on AFP and uses its copy of Document Core. Keep XML,
+module uses [shared artifacts](document-core.md) and host decoders. Keep XML,
 package handling and PDFBox in the adapter. See the
 [extension points and checks](developer-guide.md#verify-the-ppml-module).
 
 The legacy `render.PageModel` types remain public for compatibility.
 [RenderingArchitectureTest](../src/test/java/io/github/carstenartur/afp/render/RenderingArchitectureTest.java)
 lists their allowed connections to the model package.
-[CoreTest](../document-core/src/test/java/io/github/carstenartur/document/CoreTest.java)
-checks portable packages for dependencies on AFP, JavaPostScript, desktop
-graphics and TeaVM. The desktop package holds ImageIO and Java2D code.
+[Document Core architecture checks](https://github.com/carstenartur/document-core/blob/main/scripts/architecture.py)
+verify the dependency boundaries and package ownership in the shared
+libraries. The desktop module holds ImageIO and Java2D code. See
+[provider selection](document-jobs.md#select-document-plugins) and
+[PPML decoder selection](ppml.md#select-embedded-decoders).

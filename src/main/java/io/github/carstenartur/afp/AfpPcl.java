@@ -3,7 +3,7 @@ package io.github.carstenartur.afp;
 
 import io.github.carstenartur.afp.render.PageRenderer;
 import io.github.carstenartur.document.DocumentJob;
-import io.github.carstenartur.document.print.Pcl5e;
+import io.github.carstenartur.document.pcl5e.Pcl5e;
 import io.github.carstenartur.document.print.SheetPlan;
 import java.io.IOException;
 import java.io.OutputStream;

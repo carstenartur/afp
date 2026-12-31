@@ -60,7 +60,7 @@ at the corresponding Git tag.
 | Java library | [Add a Maven dependency](user-guide.md#embed-the-library) · [Build and debug](developer-guide.md) |
 | JavaScript and WebAssembly | [Install or build the npm module](npm.md) · [Package reference](../tools/teavm/npm/README.md) · [Build the viewer](browser-rendering.md#build-the-viewer) · [Print compatibility](browser-rendering.md#print-compatibility) |
 | Internals | [Architecture](architecture.md) · [Rendering contracts](rendering.md) · [Document jobs](document-jobs.md) |
-| Multiple input formats | [Shared core with JavaPostScript](../document-core/README.md#building-the-consumers) · [PDF input, PCL text and XSL-FO](document-jobs.md#additional-channels) |
+| Multiple input formats | [Shared core with JavaPostScript](document-core.md#building-the-consumers) · [PDF input, PCL text and XSL-FO](document-jobs.md#additional-channels) |
 | Project maintenance | [Contributing](../CONTRIBUTING.md) · [Security](../SECURITY.md) · [Release and distribution](publication.md) · [Citation](../CITATION.cff) |
 
 ## Evidence and scope
