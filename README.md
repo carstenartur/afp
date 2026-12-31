@@ -39,7 +39,7 @@ Select a title to try a sample or its image to download the file. In the PPML sa
 | Save PDF or PDF/A-2b | [Convert a job](docs/pdf.md#try-afp-to-pdf) or [split recipients](docs/production.md#separate-recipients) | [Save a page group with bookmarks](docs/browser-rendering.md#local-pdf-download) |
 | Integrate the renderer | [Embed the JAR](docs/user-guide.md#embed-the-library) and [try the Java recipes](docs/cookbook.md) | [Install the npm module](docs/npm.md) or [render large pages in bands](docs/browser-rendering.md#raster-output) |
 
-**Print production on the JVM** · [Rehearse PDF output](docs/production.md#rehearse-pdf-output) · [Inspect sheets and barcodes](docs/production-sheets.md) · [Write PCL 5e](docs/production.md#check-sheets-and-produce-pcl) · [Stage PWG Raster and review IPP delivery](docs/production-ipp.md) · [Export PDF/X-4 or PDF/VT-1](docs/production-pdf.md) · [Check CMYK separations](docs/production-pdf.md#which-separations-survive)
+**Print production on the JVM** · [Check job profiles](docs/document-jobs.md#production-review-and-ci) · [Rehearse PDF output](docs/production.md#rehearse-pdf-output) · [Inspect sheets and barcodes](docs/production-sheets.md) · [Write PCL 5e](docs/production.md#check-sheets-and-produce-pcl) · [Stage PWG Raster and review IPP delivery](docs/production-ipp.md) · [Export PDF/X-4 or PDF/VT-1](docs/production-pdf.md) · [Check CMYK separations](docs/production-pdf.md#which-separations-survive)
 
 ## Render your first page
 

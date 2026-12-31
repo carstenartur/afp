@@ -14,6 +14,11 @@ public interface PrintInput {
 
     DocumentJob.Source source(InputStream input,double width,double height) throws IOException;
 
+    /** Bounded resource usage, without the page text or raster output. */
+    default String inspect(InputStream input,double width,double height) throws IOException {
+        return ResourceInspector.inspect(source(input,width,height),null);
+    }
+
     default PrintJob analyze(InputStream input,double width,double height,int dpi,boolean plates) throws IOException {
         if (plates) throw new IllegalArgumentException("Native plates unavailable for " + format());
         if (dpi<1) throw new IllegalArgumentException("Invalid dpi");

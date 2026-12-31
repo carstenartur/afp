@@ -57,7 +57,8 @@ public final class JobAnalyzer {
                         || Double.compare(lastHeight,page.height())!=0);
                 lastWidth=page.width();
                 lastHeight=page.height();
-                sink.accept(inspect(page,++number,w,h,time,raster,limits.bandBytes(),resized,null));
+                sink.accept(inspect(page,++number,w,h,time,raster,limits.bandBytes(),resized,null,
+                        sink instanceof StudySink study ? study : null));
                 start=System.nanoTime();
             }
         },limits);
@@ -69,7 +70,7 @@ public final class JobAnalyzer {
         return Math.max(1,(int)Math.round(n));
     }
     public static PrintJob.Side inspect(Page page,int number,int columns,int rows,long nanos) throws IOException {
-        return inspect(page,number,columns,rows,nanos,RasterPage.BandReader::new,4_000_000,false,null);
+        return inspect(page,number,columns,rows,nanos,RasterPage.BandReader::new,4_000_000,false,null,null);
     }
     /** Send the exact pixels counted by the analysis to the preview, once, in row order.
      * Preserve the 96-row preview grid for origin-sensitive content. Full scans use 192.
@@ -77,20 +78,28 @@ public final class JobAnalyzer {
     public static PrintJob.Side preview(Page page,int number,int columns,int rows,
                                         RasterPage.BandReader.PixelBlock destination) throws IOException {
         return inspect(page,number,columns,rows,0,RasterPage.BandReader::new,4_000_000,false,
-                java.util.Objects.requireNonNull(destination));
+                java.util.Objects.requireNonNull(destination),null);
     }
     private static PrintJob.Side inspect(Page page,int number,int width,int height,long nanos,Raster raster,
-                                         int bytes,boolean resized,RasterPage.BandReader.PixelBlock destination) throws IOException {
+                                         int bytes,boolean resized,RasterPage.BandReader.PixelBlock destination,
+                                         StudySink study) throws IOException {
         if (width<1 || height<1 || width>16384 || height>32768 || (long)width*height>100_000_000
                 || bytes/4<width) throw new IOException("Invalid analysis raster");
+        if (study!=null) study.beginSide(width,height);
         var inventory = new PageInventory();
         page.replay(inventory);
+        if (study!=null) study.metrics(inventory.metrics());
         var resources=inventory.resources(page.structure().nodes().size());
         int rows=inventory.bandRows(width,height,bytes,destination!=null);
+        if (study!=null) {
+            rows=Math.min(rows,study.maximumRows());
+            if (rows<1) throw new IllegalArgumentException("Invalid strip size");
+        }
         var surface=new Surface();
         long start=System.nanoTime();
         raster.read(page,width,height,rows,(y,count,pixels)->{
             surface.add(pixels,width*count);
+            if (study!=null) study.strip(y,count,pixels);
             if (destination!=null) RasterPage.BandReader.emitPacked(pixels,width*count,width*y,destination);
         });
         long rasterTime=System.nanoTime()-start;

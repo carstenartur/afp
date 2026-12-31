@@ -61,6 +61,16 @@ public final class PrintInputs {
             throw new AssertionError(report);
     }
 
+    private static String manifest(String format,java.nio.file.Path file) throws IOException {
+        var report=new ByteArrayOutputStream();
+        int code=PrintTool.run(new String[]{"manifest",format,file.toString(),"--width","72","--height","72",
+                "--ignore","18,30,4,2"},report);
+        String json=report.toString(StandardCharsets.UTF_8);
+        if (code!=0 || !json.contains("\"sha256\":[") || !json.contains("\"format\":\""+format+"\""))
+            throw new AssertionError("Invalid manifest");
+        return json.substring(json.indexOf("\"sha256\":"));
+    }
+
     public static void main(String[] args) throws IOException {
         var afp = PrintInput.require("afp").analyze(new ByteArrayInputStream(afpJob()), 612, 792, 72, false);
         var ps = PrintInput.require("ps").analyze(psJob(BASE), 72, 72, 72, false);
@@ -81,6 +91,7 @@ public final class PrintInputs {
         var directory = Files.createTempDirectory("print-inputs-");
         var a = directory.resolve("job.afp");
         var b = directory.resolve("shift.ps");
+        var profile = directory.resolve("check.properties");
         try {
             Files.write(a, afpJob());
             Files.writeString(b, SHIFTED, StandardCharsets.US_ASCII);
@@ -89,7 +100,24 @@ public final class PrintInputs {
                     "--width", "72", "--height", "72", "--dpi", "72"}, report);
             if (code != 1 || !report.toString(StandardCharsets.UTF_8).contains("\"kind\":\"CHANGED\""))
                 throw new AssertionError("Expected a visible change in the CLI report");
+            if (!manifest("afp",a).equals(manifest("ps",b)))
+                throw new AssertionError("Masked fingerprints should agree across providers");
+            Files.writeString(profile,"blank=reject\nmaxInkPercent=150\n");
+            for (String provider:List.of("afp","ps")) {
+                var job=provider.equals("afp") ? a : b;
+                report.reset();
+                code=PrintTool.run(new String[]{"review",provider,job.toString(),"--profile",profile.toString(),
+                        "--width","72","--height","72"},report);
+                String json=report.toString(StandardCharsets.UTF_8);
+                if (code!=1 || !json.contains("\"BLANK\"") || !json.contains("\"INK_LIMIT\"")
+                        || !json.contains("\"candidates\":1") || !json.contains("\"forms\":"))
+                    throw new AssertionError(json);
+                report.reset();
+                if (PrintTool.run(new String[]{"inspect",provider,job.toString()},report)!=0 || report.size()==0)
+                    throw new AssertionError("Missing resource inventory");
+            }
         } finally {
+            Files.deleteIfExists(profile);
             Files.deleteIfExists(a);
             Files.deleteIfExists(b);
             Files.deleteIfExists(directory);

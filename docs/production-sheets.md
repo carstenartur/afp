@@ -70,6 +70,76 @@ The logical page readers retain their own [resource limits](architecture.md#form
 In particular, the planner can inspect internal medium maps even when the
 rendering backend does not support the job's resource layout.
 
+## Export and review physical pairs
+
+For a job with complete named groups that correspond to recipients,
+add this to the planning block above. Use the same immutable source
+for both passes. If your print stream has different boundaries, supply
+the verified one-based start pages directly or use an empty set to
+omit the recipient check.
+
+```java
+var starts = io.github.carstenartur.afp.AfpGroups.scan(source).stream()
+        .map(group -> group.firstPage()).collect(java.util.stream.Collectors.toSet());
+plan.writeCsv(System.out, starts);
+```
+
+The CSV identifies the first physical sheet in each run of copies, its
+front and back page numbers, sides mode, tray, copy count and reverse
+status. `UNUSED` denotes simplex, `BLANK` a planner-added back and `PAGE`
+a source page regardless of its ink coverage. `RECIPIENT_ON_BACK` flags a
+specified recipient whose first page shares the preceding recipient's
+sheet. This can happen when choosing `DOCUMENTS`. Review the grouping or
+choose `OUTER_GROUPS` before printing. The export never changes imposition
+or includes group attributes.
+
+## Check printed barcode values
+
+[BarcodeTool](../src/main/java/io/github/carstenartur/afp/BarcodeTool.java)
+uses the same white-backed render strips as the common print analyzer.
+Run with AFP, ZXing Core and the normal runtime dependencies on the class
+path. For PostScript add JavaPostScript with the matching document-core
+and change `afp` to `ps`. Default resolution is 300 dpi. PostScript
+defaults to a 612 × 792 point viewport. Set `--width` and `--height`
+in points as needed. AFP uses the page descriptor.
+
+```sh
+java -cp "$CP" io.github.carstenartur.afp.BarcodeTool afp letters.afp \
+  --dpi 300 --region 120,120,500,500 --region 1300,120,900,500 \
+  --quiet-px 12 --expect checks.tsv > readback.csv
+```
+
+- Define one disjoint rectangle per required symbol, in pixels from the
+  top left, with x, y, width and height including the clear border.
+  Without regions the entire page is one rectangle. The same template
+  applies on every page. Only the first successful decode in each region
+  counts. Use separate regions for repeated values on a page.
+- A readable result records QR_CODE, DATA_MATRIX, CODE_128 or PDF_417,
+  the number of decoded regions on that page, and the first occurrence
+  of any repeated payload anywhere in the job. Duplicates fail unless
+  `--allow-duplicates` is set. Zero coordinates mean no earlier match.
+- Set `--quiet-px` to the required clearance at the chosen resolution.
+  The default is one pixel. This measures the smallest clear outer strip
+  before any pixel with 8-bit luminance below 192. Code 128 measures only
+  the two ends of the bars' reading axis. Other formats check all four
+  edges. Keep unrelated ink outside each region. This is a conservative
+  screen for clearance. Confirm module sizes, contrast and print quality
+  with the intended stock and scanner.
+- For recipient verification supply a trusted UTF-8 TSV file without a
+  header. Each row gives the one-based page number, one-based region
+  number in command order, exact format name and expected decoded text
+  from the recipient list. Include exactly one row for every page and
+  region. For example, generate a one-page fixture with
+  `printf '1\t1\tQR_CODE\tA123\n1\t2\tCODE_128\tB456\n' > checks.tsv`.
+  Protect that file like the original job. The report contains neither
+  values nor their digests. It reveals repeated locations.
+- Exit 0 means every check passed, 1 indicates an unreadable symbol,
+  insufficient clearance, unexpected duplicate or value mismatch.
+  Exit 2 indicates a scan or configuration error. Discard output on
+  errors. A job may request up to 64 regions and 16 million region pixels
+  per page, 100,000 checks overall and 8 MB of expectations. Each page's
+  luminance crops are discarded before the next page.
+
 ## Barcode profile
 
 [MatrixBarcode](../src/main/java/io/github/carstenartur/afp/MatrixBarcode.java)

@@ -407,3 +407,78 @@ MemoryBudget. Close retained maps after use. Fax and portable JPEG decoders
 reserve sample and scratch storage during decoding. The JPEG table allowance
 is an estimate. Callers account for returned arrays after the decoder returns.
 The budget describes participating payloads and excludes VM overhead.
+
+## Review tools
+
+Use `CP="$AFP_CP"` with the standalone build above. The
+[shared build](../document-core/README.md) provides both input formats.
+
+- [Recurring forms and unusual regions](recurring-forms.md)
+- [Inspect fonts and image reuse](resource-audit.md)
+- [Sheet layout and barcode readback](production-sheets.md)
+## Production review and CI
+
+Use the same UTF-8 properties file for the AFP and PS providers. The values
+below are examples for A4 at 72 dpi. Omit a rule to disable it. The check
+counts the output sides already present in the input.
+
+```properties
+widthPt=595
+heightPt=842
+minFontPt=6
+minImagePpi=150
+minStrokePt=0.25
+maxInkPercent=175
+maxMarkedPercent=75
+traceColorPercent=0.5
+blank=even-only
+rejectSubstitution=true
+allowedSpots=Varnish,Blue
+addressPixels=58,125,235,82
+gramsPerSquareMetre=4
+```
+
+Save this as `press.properties`. With the providers on the classpath, the
+following commands produce machine-readable JSON.
+
+```sh
+tool=io.github.carstenartur.document.analysis.PrintTool
+java -cp "$CP" "$tool" review afp job.afp --profile press.properties --dpi 72 > review.json
+java -cp "$CP" "$tool" review ps job.ps --profile press.properties --width 595 --height 842 > ps.json
+java -cp "$CP" "$tool" inspect afp job.afp > resources.json
+java -cp "$CP" "$tool" manifest afp job.afp --width 595 --height 842 > comparison.afp.json
+```
+
+In a standalone build, run just the commands for the installed provider.
+Use `review` in a CI shell step after Maven verification or invoke it with
+the Maven Exec plugin's `exec` goal. Exit code 1 means the profile failed.
+Invalid options, input or incomplete execution give a nonzero error code
+and no completed report. Misspelled profile keys are rejected.
+
+- Paper tolerances are half a point on each axis. The blank rule accepts
+  `allow`, `reject` or `even-only`. Even page numbers assume a job that
+  starts on a front and runs duplex without sheet breaks.
+- The minimum measurements apply to reported text sizes, transformed
+  strokes and image placement. A null value means no measurement.
+  Outlines can lose the original font and point size. Type 1 text uses
+  the transformed vertical extent of 1,000 font units.
+- An empty `allowedSpots` value rejects named inks. Omitting the key permits
+  them. Use exact names separated by commas. Truncated spot inventories
+  fail an active palette rule.
+- The address rectangle is x, y, width, height in pixels measured from
+  the top left. It must fit the page and contain a visible mark. Change
+  it with the resolution. A printed border can satisfy this check.
+  Verify recipient values separately with barcode readback.
+- `review` uses the RGB preview. It measures the largest combined ink
+  estimate at a single pixel after assigning the neutral component to
+  black. The maximum possible estimate is 200%. For a mass estimate enter
+  the measured grams for one square metre of a solid plate on the target
+  device. All four estimated plates share that factor. Uncalibrated mass
+  stays null. Actual separations, overprint, device screening and cleaning
+  losses can change consumption. Use native separations where available.
+- Visible color candidates have a positive colored fraction up to the
+  configured percentage. Bounds and masks use top-left pixels. Manifests
+  contain ordered SHA-256 fingerprints of opaque RGBA pages in a fixed
+  72 dpi viewport. Add `--ignore 10,20,80,40` for a white exclusion box.
+  Use the same dimensions and ordered exclusions in the browser. Different
+  rendering engines may produce different pixels.
