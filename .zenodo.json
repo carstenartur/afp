@@ -10,5 +10,19 @@
     "Personalized Print Markup Language", "PPML", "variable data printing",
     "document rendering", "print production", "ICC colour management",
     "SVG", "PDF/A", "PDF/X", "PDF/VT", "PCL", "Java", "TeaVM", "WebAssembly"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "10.5281/zenodo.25870650",
+      "relation": "requires",
+      "scheme": "doi",
+      "resource_type": "software"
+    },
+    {
+      "identifier": "https://github.com/carstenartur/afp/blob/main/docs/user-guide.md",
+      "relation": "isDocumentedBy",
+      "scheme": "url",
+      "resource_type": "publication-softwaredocumentation"
+    }
   ]
 }
