@@ -190,6 +190,7 @@
             <extensions>true</extensions>
             <configuration>
               <publishingServerId>central</publishingServerId>
+              <deploymentName>AFP ${project.version}</deploymentName>
               <skipUpload>${central.skipUpload}</skipUpload>
               <autoPublish>false</autoPublish>
               <waitUntil>validated</waitUntil>
