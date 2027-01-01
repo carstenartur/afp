@@ -53,6 +53,7 @@ GROUPS = {
     'Releases & project': {
         **{p.stem: p.stem for p in sorted((ROOT / 'docs/releases').glob('*.md'), reverse=True)},
         'publication': 'Distribution', 'publication-review': 'Publication review',
+        'maven-central': 'Maven Central',
         'provenance': 'Provenance', 'contributing': 'Contribute', 'security': 'Security',
         'conduct': 'Code of conduct',
     },
