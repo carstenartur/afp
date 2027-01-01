@@ -35,20 +35,7 @@ jobs:
           node tools/teavm/test_nop_profile.mjs
       - name: Install print renderers and test fonts
         timeout-minutes: 5
-        shell: bash
-        run: |
-          # Only the native Chromium job needs these utilities. Keep the runner's
-          # suites and signing keys, bypassing the slow Azure Ubuntu mirror.
-          apt_options=(-o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 -o Acquire::Retries=1)
-          sources=/etc/apt/sources.list.d/ubuntu.sources
-          if [[ -s "$sources" ]]; then
-            sed -E 's#https?://azure\.archive\.ubuntu\.com/#https://archive.ubuntu.com/#g' \
-              "$sources" > "$RUNNER_TEMP/print.sources"
-            apt_options+=(-o "Dir::Etc::sourcelist=$RUNNER_TEMP/print.sources" -o Dir::Etc::sourceparts=-)
-          fi
-          sudo apt-get "${apt_options[@]}" update --error-on=any
-          sudo apt-get "${apt_options[@]}" install -y --no-install-recommends \
-            fonts-dejavu-core fonts-urw-base35 inkscape librsvg2-bin poppler-utils
+        run: bash tools/teavm/install-print-tools.sh
       - run: python3 -m pip install playwright==1.51.0 fonttools pillow
       - run: python3 tools/make-test-font.py
       - run: python3 tools/teavm/test_browser.py
