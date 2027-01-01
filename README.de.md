@@ -1,5 +1,7 @@
 # AFP für Java
 
+AFP, JavaPostScript und Document Core verwenden eine gemeinsame Versionsnummer. Das nächste Release ist für **0.1.0** vorgesehen. Entwicklungsstände tragen den Zusatz `-SNAPSHOT`. Die Downloadlinks verweisen auf veröffentlichte Pakete.
+
 **Open Source für Dokumentverarbeitung und variablen Datendruck mit Java und im Browser**
 
 [![Java CI](https://github.com/carstenartur/afp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/carstenartur/afp/actions/workflows/ci.yml)

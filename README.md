@@ -1,5 +1,7 @@
 # AFP for Java
 
+AFP, JavaPostScript and Document Core share the same release number. The next target is **0.1.0**. Development builds use `-SNAPSHOT`. Download links below identify previously published builds. [Release process](docs/maven-central.md)
+
 **Open-source document processing and variable data printing for Java and the Web**
 
 [![Java CI](https://github.com/carstenartur/afp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/carstenartur/afp/actions/workflows/ci.yml)

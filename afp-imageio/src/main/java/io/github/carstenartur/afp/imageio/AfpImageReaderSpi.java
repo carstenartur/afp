@@ -9,7 +9,7 @@ import javax.imageio.stream.ImageInputStream;
 /** Inspect only the first structured field. Never resolve a file name or consume caller data. */
 public final class AfpImageReaderSpi extends ImageReaderSpi {
     public AfpImageReaderSpi() {
-        super("AFP for Java", "0.1.0-alpha.3", new String[]{"AFP", "afp", "MO:DCA"},
+        super("AFP for Java", "0.1.0-SNAPSHOT", new String[]{"AFP", "afp", "MO:DCA"},
                 new String[]{"afp", "modca"}, new String[]{"image/x-afp"},
                 AfpImageReader.class.getName(), new Class<?>[]{ImageInputStream.class},
                 new String[]{AfpImageWriterSpi.class.getName()},

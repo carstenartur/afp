@@ -2,7 +2,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>io.github.carstenartur</groupId>
   <artifactId>pcl-input</artifactId>
-  <version>0.1.0-alpha.2-SNAPSHOT</version>
+  <version>0.1.0-SNAPSHOT</version>
   <licenses><license><name>MIT</name><url>https://opensource.org/license/mit</url></license></licenses>
   <name>pcl-input</name>
   <description>Read PCL print streams using Document Core</description>

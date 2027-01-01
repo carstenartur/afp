@@ -52,8 +52,8 @@ jobs:
       - run: python3 -m pip install playwright==1.51.0 fonttools pillow
       - run: python3 tools/make-test-font.py
       - run: python3 tools/teavm/test_browser.py
-      - name: Validate the tested alpha archive without publishing
-        run: npm publish ./target/carstenhammer-afp-*.tgz --ignore-scripts --dry-run --access public --tag alpha
+      - name: Validate the tested archive without publishing
+        run: npm publish ./target/carstenhammer-afp-*.tgz --ignore-scripts --dry-run --access public --tag preview
       - run: python3 tools/teavm/test_compat.py chromium
       - run: python3 tools/teavm/test_print.py inkscape rsvg-convert
       - name: Check the package as a TypeScript consumer

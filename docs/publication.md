@@ -23,8 +23,7 @@ release. Record the full commit when testing a later checkout.
 ### Check npm tags
 
 In a new project with default settings, npm selects `latest` when you omit
-the version. The release workflow publishes with `--tag alpha`. A maintainer
-can move `latest` separately after verification. Check both tags or
+the version. The [coordinated workflow](maven-central.md) publishes stable versions with the latest tag. Check both tags or
 [pin the exact package](npm.md#install-from-npm) for reproducible deployments.
 
 ```sh
@@ -35,7 +34,7 @@ npm view @carstenhammer/afp@latest version dist.integrity
 
 ## Verify a release
 
-The [release workflow](../.github/workflows/deploy-release.yml) uses the tested artifacts. The [browser release checklist](browser-rendering.md#alpha-release-checklist) explains its targets and artifact lifetimes.
+The [release workflow](../.github/workflows/deploy-release.yml) uses the tested artifacts. The [browser release checklist](browser-rendering.md#release-checklist) explains the release checks.
 
 1. Select the intended revision. Compare the root POM, browser package metadata, release notes and citation version. Document the version of the shared core independently.
 2. Follow the [build and test guide](developer-guide.md). Check the Java examples, native font coverage and applicable interoperability results on the same revision.
@@ -45,13 +44,13 @@ The [release workflow](../.github/workflows/deploy-release.yml) uses the tested 
 
 ### Check local release files
 
-After the Java build and the [browser package check](browser-rendering.md#test-and-package),
+In a prepared release checkout, after the Java build and the [browser package check](browser-rendering.md#test-and-package),
 stage the same four files used by the release workflow. The following
 commands run offline from the repository root and use a new directory.
 
 ```sh
 set -eu
-version=0.1.0-alpha.3
+version=0.1.0
 assets=$(mktemp -d "$PWD/target/release-XXXXXX")
 cp "target/afp-$version.jar" "target/carstenhammer-afp-$version.tgz" "$assets/"
 cp pom.xml "$assets/afp-$version.pom"
