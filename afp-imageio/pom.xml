@@ -2,7 +2,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>io.github.carstenartur</groupId>
   <artifactId>afp-imageio</artifactId>
-  <version>0.1.0-alpha.3</version>
+  <version>0.1.0-SNAPSHOT</version>
   <name>AFP ImageIO plugin</name>
   <description>Read AFP print jobs and IOCA images and write multipage raster AFP with Java ImageIO.</description>
   <url>https://carstenartur.github.io/afp/docs/imageio.html</url>
@@ -20,7 +20,7 @@
   </properties>
   <dependencies>
     <dependency>
-      <groupId>io.github.carstenartur</groupId><artifactId>afp</artifactId><version>0.1.0-alpha.3</version>
+      <groupId>io.github.carstenartur</groupId><artifactId>afp</artifactId><version>0.1.0-SNAPSHOT</version>
     </dependency>
     <dependency>
       <groupId>net.imagej</groupId><artifactId>ij</artifactId><version>1.54j</version>

@@ -1,98 +1,155 @@
-name: AFP release
+name: Coordinated release
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: Exact package version without v
-        required: true
+        description: Stable version X.Y.Z matching the development POM
         type: string
-      destination:
-        description: Publication target
+        required: true
+      mode:
+        description: Verify locally or publish all channels
         type: choice
-        options: [verify, github, npm, both]
+        options: [verify, publish]
         default: verify
+        required: true
+      confirmation:
+        description: For publication type "publish X.Y.Z" with the selected version
+        type: string
+        required: false
 permissions: {}
-concurrency: afp-release
+concurrency:
+  group: central-source-afp
+  cancel-in-progress: false
+env:
+  VERSION: ${{ inputs.version }}
 jobs:
-  prepare:
+  candidate:
     if: github.ref == 'refs/heads/main' && github.repository == 'carstenartur/afp'
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      digest: ${{ steps.collect.outputs.digest }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - id: collect
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
-        run: |
-          set -euo pipefail
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
-          test "$VERSION" = "$(jq -r .version tools/teavm/npm/package.json)"
-          grep -Fx "version: $VERSION" CITATION.cff
-          test -f "docs/releases/$VERSION.md"
-          mkdir assets
-          run_id() {
-            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$1/runs?branch=main&event=push&head_sha=$GITHUB_SHA" \
-              --jq '.workflow_runs[0] | select(.conclusion=="success") | .id'
-          }
-          java=$(run_id ci.yml)
-          browser=$(run_id browser.yml)
-          [[ "$java" =~ ^[0-9]+$ && "$browser" =~ ^[0-9]+$ ]]
-          gh run download "$java" -n java-library -D java
-          gh run download "$browser" -n tested-archive -D browser
-          gh run download "$browser" -n afp-demo -D demo
-          (cd java && sha256sum -c SHA256SUMS)
-          (cd browser && sha256sum -c SHA256SUMS)
-          cp "java/afp-$VERSION.jar" "browser/carstenhammer-afp-$VERSION.tgz" assets/
-          cp pom.xml "assets/afp-$VERSION.pom"
-          (cd demo && zip -qr "../assets/afp-demo-$VERSION.zip" .)
-          python3 tools/check-release.py "$VERSION" assets
-          (cd assets && sha256sum -- * | tee SHA256SUMS)
-          echo "digest=$(sha256sum assets/SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: release-files
-          path: assets/
-          retention-days: 5
-          if-no-files-found: error
-
-  github-release:
-    needs: prepare
-    if: inputs.destination == 'github' || inputs.destination == 'both'
-    runs-on: ubuntu-24.04
+    timeout-minutes: 100
     environment: release
     permissions:
       contents: write
+      actions: read
+    outputs:
+      digest: ${{ steps.seal.outputs.digest }}
+      candidate: ${{ steps.prepare.outputs.candidate }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: release-files
-          path: assets
-      - env:
-          VERSION: ${{ inputs.version }}
+          fetch-depth: 0
+      - name: Require an explicit release and successful checks on this exact revision
+        env:
           GH_TOKEN: ${{ github.token }}
-          DIGEST: ${{ needs.prepare.outputs.digest }}
+          MODE: ${{ inputs.mode }}
+          CONFIRM: ${{ inputs.confirmation }}
         run: |
           set -euo pipefail
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          if [[ "$MODE" == verify ]]; then exit 0; fi
+          [[ "$MODE" == publish && "$CONFIRM" == "publish $VERSION" ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]
+          if git show-ref --verify --quiet "refs/tags/v$VERSION"; then exit 1; fi
+          for workflow in ci.yml browser.yml; do
+            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?branch=main&event=push&head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].conclusion')
+            [[ "$result" == success ]] || { echo "Missing green $workflow"; exit 1; }
+          done
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.18.0'
+          package-manager-cache: false
+      - name: Prepare release and next development revision locally
+        id: prepare
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          python3 .github/prepare.py prepare "$VERSION" "$RUNNER_TEMP/next"
+          git commit -am "Release $VERSION"
+          echo "candidate=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          mkdir assets
+          python3 .github/prepare.py next "$VERSION" "$RUNNER_TEMP/next"
+          git diff --binary HEAD > assets/next.patch
+          git restore --worktree -- .
+          git apply --check assets/next.patch
+      - name: Build and verify the release checkout
+        run: |
+          set -euo pipefail
+          python3 -m pip install ziglang==0.14.1 playwright==1.51.0 fonttools pillow
+          python3 tools/make-test-font.py
+          mvn -B -ntp -f integration/ci.xml -Pdistribution install
+          bash tools/teavm/build.sh
+          python3 tools/teavm/check_pack.py
+          python3 tools/teavm/test_browser.py
+          cp "target/afp-$VERSION.jar" "target/carstenhammer-afp-$VERSION.tgz" assets/
+          cp pom.xml "assets/afp-$VERSION.pom"
+          (cd target/viewer && zip -qr "../../assets/afp-demo-$VERSION.zip" .)
+          python3 tools/check-release.py "$VERSION" assets
+          for module in afp-imageio pdf-input pcl-input ppml; do
+            cp "$module/target/$module-$VERSION.jar" assets/
+          done
+          npm publish "./assets/carstenhammer-afp-$VERSION.tgz" --dry-run --ignore-scripts --access public --tag latest
+          git diff --exit-code HEAD
+      - name: Sign release artifacts and assemble one Central deployment
+        if: inputs.mode == 'publish'
+        env:
+          MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+          MAVEN_GPG_KEY_FINGERPRINT: ${{ secrets.MAVEN_GPG_FINGERPRINT }}
+        run: |
+          set -euo pipefail
+          : "${MAVEN_GPG_KEY:?}" "${MAVEN_GPG_PASSPHRASE:?}"
+          if [[ -z "$MAVEN_GPG_KEY_FINGERPRINT" ]]; then unset MAVEN_GPG_KEY_FINGERPRINT; fi
+          for module in . afp-imageio ppml pdf-input pcl-input; do
+            mvn -B -ntp -f "$module/pom.xml" -Pdistribution,maven-central -DskipTests verify
+          done
+          git diff --exit-code HEAD
+          python3 .github/central.py bundle "$VERSION" "assets/afp-$VERSION-central.zip"
+      - name: Seal the release files
+        id: seal
+        run: |
+          cd assets
+          sha256sum -- * > SHA256SUMS
+          echo "digest=$(sha256sum SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-files
+          path: assets/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Publish once and wait for Maven Central
+        if: inputs.mode == 'publish'
+        env:
+          CONFIRM: ${{ inputs.confirmation }}
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          : "${CENTRAL_USERNAME:?}" "${CENTRAL_PASSWORD:?}"
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]
+          python3 .github/central.py publish "$VERSION" "assets/afp-$VERSION-central.zip"
+      - name: Tag the tested release commit and create the GitHub release
+        if: inputs.mode == 'publish'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ steps.prepare.outputs.candidate }}
+          DIGEST: ${{ steps.seal.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$CANDIDATE" ]]
           (cd assets && echo "$DIGEST  SHA256SUMS" | sha256sum -c - && sha256sum -c SHA256SUMS)
-          test -z "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" --jq '.[].ref')"
-          gh release create "v$VERSION" assets/* --target "$GITHUB_SHA" --prerelease \
-            --title "AFP for Java $VERSION" --notes-file "docs/releases/$VERSION.md"
-
+          gh auth setup-git
+          git push origin "$CANDIDATE:refs/tags/v$VERSION"
+          gh release create "v$VERSION" assets/* --verify-tag --latest --title "afp $VERSION" --notes-file "docs/releases/$VERSION.md"
   npm:
-    needs: [prepare, github-release]
-    if: >-
-      always() && !cancelled() && needs.prepare.result == 'success' &&
-      (inputs.destination == 'npm' || (inputs.destination == 'both' && needs.github-release.result == 'success'))
+    needs: candidate
+    if: inputs.mode == 'publish' && success()
     runs-on: ubuntu-24.04
     environment: release
     permissions:
@@ -107,12 +164,53 @@ jobs:
         with:
           name: release-files
           path: assets
-      - env:
-          VERSION: ${{ inputs.version }}
-          DIGEST: ${{ needs.prepare.outputs.digest }}
+      - name: Publish the tested tarball via Trusted Publishing and verify latest
+        env:
+          DIGEST: ${{ needs.candidate.outputs.digest }}
+          NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
         run: |
           set -euo pipefail
           cd assets
           echo "$DIGEST  SHA256SUMS" | sha256sum -c -
           sha256sum -c SHA256SUMS
-          npm publish "./carstenhammer-afp-$VERSION.tgz" --ignore-scripts --access public --tag alpha --provenance --registry=https://registry.npmjs.org/
+          package=@carstenhammer/afp
+          archive="carstenhammer-afp-$VERSION.tgz"
+          tar -xOf "$archive" package/package.json | jq -e --arg p "$package" --arg v "$VERSION" '.name == $p and .version == $v'
+          expected="sha512-$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)"
+          npm publish "./$archive" --ignore-scripts --access public --tag latest --provenance
+          for delay in 0 5 10 15 30 60 60; do
+            sleep "$delay"
+            actual=$(npm view "$package@$VERSION" dist.integrity --prefer-online || true)
+            latest=$(npm view "$package" dist-tags.latest --prefer-online || true)
+            if [[ "$actual" == "$expected" && "$latest" == "$VERSION" ]]; then exit 0; fi
+          done
+          echo "Published package could not be verified. Inspect npm before any recovery."
+          exit 1
+
+  next:
+    needs: [candidate, npm]
+    if: inputs.mode == 'publish' && success()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.candidate.outputs.candidate }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: release-files
+          path: assets
+      - name: Prepare a review branch without changing main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.candidate.outputs.digest }}
+        run: |
+          set -euo pipefail
+          (cd assets && echo "$DIGEST  SHA256SUMS" | sha256sum -c - && sha256sum -c SHA256SUMS)
+          git apply --index assets/next.patch
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Start development after $VERSION"
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/dev/after-$VERSION"
+          echo "Review https://github.com/$GITHUB_REPOSITORY/compare/main...dev/after-$VERSION" >> "$GITHUB_STEP_SUMMARY"

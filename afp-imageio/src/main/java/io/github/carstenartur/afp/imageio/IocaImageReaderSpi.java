@@ -9,7 +9,7 @@ import javax.imageio.stream.ImageInputStream;
 /** Independent BIM to EIM object, at native pixel dimensions. */
 public final class IocaImageReaderSpi extends ImageReaderSpi {
     public IocaImageReaderSpi() {
-        super("AFP for Java", "0.1.0-alpha.3", new String[]{"IOCA", "ioca", "BIM"},
+        super("AFP for Java", "0.1.0-SNAPSHOT", new String[]{"IOCA", "ioca", "BIM"},
                 new String[]{"ioca", "bim"}, new String[]{"image/x-ioca"},
                 AfpImageReader.class.getName(), new Class<?>[]{ImageInputStream.class}, null,
                 false, null, null, null, null, true, null, null, null, null);

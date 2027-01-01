@@ -480,23 +480,12 @@ and ICC checks. This is a local observation. The [earlier hosted job](https://gi
 reported only the initial title. The check now logs each stage and reports
 page crashes separately. No colour tolerances or assertions were relaxed.
 
-### Alpha release checklist
+### Release checklist
 
-1. Confirm the intended version in [package.json](../tools/teavm/npm/package.json),
-   [CITATION.cff](../CITATION.cff) and its release notes. Check the
-   [browser distribution notices](provenance.md#browser-distribution).
-2. Confirm Java CI and Browser preview succeeded on the **same push to main**.
-   [AFP release](../.github/workflows/deploy-release.yml) consumes the
-   `java-library`, `tested-archive` and `afp-demo` artifacts. The tested
-   npm archive expires after three days. Browser preview performs only
-   a publishing dry run.
-3. For an authorized release, use the manual workflow's `verify` target
-   to check artifact digests, the npm package name and the exact version.
-   Review the generated `SHA256SUMS`. Confirm the intended tag and
-   registry version are unused.
-4. Choose `github`, `npm` or `both` only for an approved publication.
-   The workflow publishes the verified tarball with provenance and the
-   `alpha` tag. Check the published assets and registry integrity separately.
+1. Check the [release notes](releases/0.1.0.md) and [distribution notices](provenance.md#browser-distribution).
+2. Require Java CI and Browser preview on the same main revision.
+3. Run the [coordinated release](maven-central.md) in verify mode. Inspect the archive and checksums.
+4. Only after approval, publish and check the GitHub assets and npm registry integrity.
 
 ## CMYK conversion and JVM comparison
 

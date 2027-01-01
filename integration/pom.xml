@@ -2,7 +2,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>io.github.carstenartur</groupId>
   <artifactId>document-integration</artifactId>
-  <version>0.1.0-alpha.1</version>
+  <version>0.1.0-SNAPSHOT</version>
   <packaging>pom</packaging>
   <modules>
     <module>../pcl-input</module>

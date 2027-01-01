@@ -17,7 +17,7 @@ def require(condition, message):
 
 
 def verify(version, assets):
-    require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+", version), "alpha version")
+    require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version), "release version")
     pom = (ROOT / "pom.xml").read_bytes()
     require(ET.fromstring(pom).findtext("{*}version") == version, "root POM version")
     require((assets / f"afp-{version}.pom").read_bytes() == pom, "release POM")
