@@ -1,8 +1,11 @@
 # AFP für Java
 
-AFP, JavaPostScript und Document Core verwenden eine gemeinsame Versionsnummer. Das nächste Release ist für **0.1.0** vorgesehen. Entwicklungsstände tragen den Zusatz `-SNAPSHOT`. Die Downloadlinks verweisen auf veröffentlichte Pakete.
+**AFP- und PPML-Druckaufträge mit Java 25 und im Browser verarbeiten**
 
-**Open Source für Dokumentverarbeitung und variablen Datendruck mit Java und im Browser**
+Prüfe AFP-Datenströme, vergleiche Druckaufträge und exportiere Seiten als PDF
+oder SVG. Mit dem Browser-Viewer kannst du lokale Dateien ohne Java-Installation
+untersuchen. Für PostScript und EPS nutzt du [JavaPostScript](https://github.com/carstenartur/JavaPostScript).
+Beide Projekte verwenden das Seitenmodell von [Document Core](https://github.com/carstenartur/document-core).
 
 [![Java CI](https://github.com/carstenartur/afp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/carstenartur/afp/actions/workflows/ci.yml)
 [![Browser preview](https://github.com/carstenartur/afp/actions/workflows/browser.yml/badge.svg?branch=main)](https://github.com/carstenartur/afp/actions/workflows/browser.yml)
@@ -15,7 +18,7 @@ Mit **AFP for Java** kannst du Druckaufträge im Format Advanced Function Presen
 
 Für den **variablen Datendruck** kannst du auf `main` auch [PPML-Aufträge erstellen und lesen](docs/ppml.md). Der [Seriendruck in der Galerie](https://carstenartur.github.io/afp/?sample=muster) zeigt, wie zwei Empfänger dieselbe Grafik nutzen. Die veröffentlichte Version `0.1.0-alpha.3` auf GitHub und npm enthält noch kein PPML.
 
-**[Galerie öffnen](https://carstenartur.github.io/afp/)** · [Formate](docs/compatibility.md#formats-at-a-glance) · [Schnellstart](#die-erste-seite-rendern) · [Dokumentation](https://carstenartur.github.io/afp/docs/) · [Anleitungen im Quellbaum](docs/README.md) · [npm](docs/npm.md) · [Versionen](#welche-version-brauche-ich) · [English](README.md)
+**[Galerie öffnen](https://carstenartur.github.io/afp/)** · [Lizenz](#lizenz) · [Formate](docs/compatibility.md#formats-at-a-glance) · [Schnellstart](#die-erste-seite-rendern) · [Dokumentation](https://carstenartur.github.io/afp/docs/) · [Anleitungen im Quellbaum](docs/README.md) · [npm](docs/npm.md) · [Versionen](#welche-version-brauche-ich) · [English](README.md)
 
 | [Fahrkarte](https://carstenartur.github.io/afp/?sample=reise) | [Museumsprogramm](https://carstenartur.github.io/afp/?sample=stadt) | [Messreihe](https://carstenartur.github.io/afp/?sample=meer) | [Seriendruck](https://carstenartur.github.io/afp/?sample=muster) |
 | :--- | :--- | :--- | :--- |
@@ -63,6 +66,8 @@ Für einen eigenständigen Druckauftrag hängst du den Dateipfad an den Java-Bef
 
 ## Welche Version brauche ich?
 
+AFP, JavaPostScript und Document Core verwenden eine gemeinsame Versionsnummer. Das nächste Release ist für **0.1.0** vorgesehen. Entwicklungsstände tragen den Zusatz `-SNAPSHOT`. Die Downloadlinks verweisen auf veröffentlichte Pakete.
+
 Der Schnellstart baut den ausgecheckten Quellstand. Galerie und Online-Dokumentation
 folgen erfolgreichen Bereitstellungen aus `main`. Für reproduzierbare Ergebnisse wählst du
 einen Tag oder hältst den Commit mit `git rev-parse HEAD` fest. [Versionen und Ausgabeziele vergleichen](docs/compatibility.md).
@@ -82,7 +87,7 @@ npm install --save-exact --ignore-scripts @carstenhammer/afp@0.1.0-alpha.3
 
 Das **npm-Modul** enthält die Browser-API und den Worker. Der [vollständige Viewer](docs/browser-rendering.md#build-the-viewer) ergänzt die Bedienoberfläche für Navigation, Feldanzeige und Dateivergleich. Die [Installationsanleitung](docs/npm.md#install-from-npm) zeigt, wie du die aktuellen Tags `latest` und `alpha` prüfst und das Paket offline installierst.
 
-Die Entwicklungsstände von AFP und [JavaPostScript](https://github.com/carstenartur/JavaPostScript) beziehen [Document Core](docs/document-core.md#building-the-consumers) über eine gemeinsame Maven-BOM. Verwende ältere JARs mit eingebetteten Klassen in getrennten Installationen.
+Die Entwicklungsstände von AFP und [JavaPostScript](https://github.com/carstenartur/JavaPostScript) beziehen [Document Core](docs/document-core.md#building-the-consumers) über die [BOM 0.1.0 von Maven Central](https://central.sonatype.com/artifact/io.github.carstenartur/document-bom/0.1.0). Verwende ältere JARs mit eingebetteten Klassen in getrennten Installationen.
 
 ## Was ist geprüft?
 
@@ -93,10 +98,24 @@ Die Entwicklungsstände von AFP und [JavaPostScript](https://github.com/carstena
 - Beim [Vergleich der CMYK-Farbauszüge](tools/press-check/plates.md) blieben alle dekodierten Farbwerte in vier Exporten von `bim.afp` erhalten. [pdf0 und pypdf](docs/production-pdf.md#check-the-finished-file) prüfen einen Teil der Anforderungen an PDF/X-4 und PDF/VT-1. Lass die Druckerei die Produktionsdatei prüfen und einen Proof erstellen.
 - Die [Messungen mit 600 dpi](docs/raster-600.md) dokumentieren Speicherbedarf und Pixelvergleiche für ausgewählte Druckaufträge. Die [Architektur](docs/architecture.md) erklärt, welche Daten über Seitengrenzen hinweg im Speicher bleiben.
 
-## Entstehung, Lizenz und Zitation
+## Schlagworte
+
+- **Druckdaten** · Advanced Function Presentation (AFP), MO:DCA, PTOCA, PPML, variabler Datendruck
+- **Ausgabe** · PDF, PDF/A, PDF/X und PDF/VT (experimentell), SVG, PCL
+- **Technik** · Java, Java2D, ICC, OpenType, TeaVM, WebAssembly
+
+<a id="entstehung-lizenz-und-zitation"></a>
+
+## Entstehung
 
 AFP für Java ist eine eigenständige, **mit KI-Unterstützung entwickelte Implementierung** auf Grundlage öffentlich zugänglicher AFP- und PPML-Spezifikationen. Der [Herkunftsnachweis](docs/provenance.md) erläutert das Clean-Room-Verfahren, die Quellen und die Grenzen der Vergleichstests.
 
-Der eigene Quellcode steht unter der [MIT-Lizenz](LICENSE). Für Abhängigkeiten, Schriften, Profile und Eingabedateien gelten eigene Bedingungen. Veröffentliche keine Kundendokumente in Issues. [Mitwirken](CONTRIBUTING.md) · [Sicherheitslücke vertraulich melden](SECURITY.md)
+## Lizenz
+
+Die [MIT-Lizenz](LICENSE) erlaubt es, den eigenen Projektcode auch kommerziell zu nutzen, zu ändern und weiterzugeben. Füge Kopien und wesentlichen Teilen der Software den Urheberrechts- und Erlaubnisvermerk bei. Die Software wird ohne Gewähr bereitgestellt.
+
+Für Abhängigkeiten, Schriften, Profile und Eingabedateien gelten eigene Bedingungen. Veröffentliche keine Kundendokumente in Issues. [Mitwirken](CONTRIBUTING.md) · [Sicherheitslücke vertraulich melden](SECURITY.md)
+
+## Zitation
 
 Zitiere Carsten Hammer, *AFP for Java*, [DOI 10.5281/zenodo.25653171](https://doi.org/10.5281/zenodo.25653171). Gib zusätzlich den verwendeten Tag oder Commit an. [Zitierdaten](CITATION.cff)

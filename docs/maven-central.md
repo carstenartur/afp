@@ -35,7 +35,7 @@ and next-development POMs in a disposable Git repository. The workflow
 checks those versions, synchronizes the remaining metadata and builds a
 local commit. The release tag points at that tested commit.
 
-The release contains AFP, ImageIO, PPML, PDF and PCL input libraries and a browser demo. Review the matching file under `docs/releases/` first. The release switches the Document Core pin to the shared version and removes the temporary GitHub Maven repository. The following snapshot retains this published dependency.
+The release contains AFP, ImageIO, PPML, PDF and PCL input libraries and a browser demo. Review the matching file under `docs/releases/` first. Development builds already use Document Core from Maven Central. Release preparation aligns the BOM with the selected release and keeps it pinned for the next snapshot.
 
 The workflow signs Maven artifacts using the BC signer, creates a single
 Central bundle per project and waits for the Portal to report `PUBLISHED`.

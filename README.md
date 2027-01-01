@@ -1,8 +1,11 @@
 # AFP for Java
 
-AFP, JavaPostScript and Document Core share the same release number. The next target is **0.1.0**. Development builds use `-SNAPSHOT`. Download links below identify previously published builds. [Release process](docs/maven-central.md)
+**Process AFP and PPML print jobs in Java 25 and in the browser**
 
-**Open-source document processing and variable data printing for Java and the Web**
+Validate AFP streams, compare print jobs and export pages to PDF or SVG.
+The browser viewer opens local files without a Java installation.
+For PostScript and EPS, use [JavaPostScript](https://github.com/carstenartur/JavaPostScript).
+Both projects use the [Document Core](https://github.com/carstenartur/document-core) page model.
 
 [![Java CI](https://github.com/carstenartur/afp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/carstenartur/afp/actions/workflows/ci.yml)
 [![Browser preview](https://github.com/carstenartur/afp/actions/workflows/browser.yml/badge.svg?branch=main)](https://github.com/carstenartur/afp/actions/workflows/browser.yml)
@@ -15,7 +18,7 @@ Read and validate **Advanced Function Presentation (AFP)** print streams, compar
 
 For **variable data printing**, the current checkout also [reads and writes PPML jobs](docs/ppml.md). The [live PPML example](https://carstenartur.github.io/afp/?sample=muster) shows how two recipients share the same artwork. The published `0.1.0-alpha.3` packages on GitHub and npm predate PPML support.
 
-**[Open the gallery](https://carstenartur.github.io/afp/)** · [Formats](docs/compatibility.md#formats-at-a-glance) · [Quick start](#render-your-first-page) · [Documentation](https://carstenartur.github.io/afp/docs/) · [Guides in this checkout](docs/README.md) · [npm](docs/npm.md) · [Versions](#select-a-version) · [Deutsch](README.de.md)
+**[Open the gallery](https://carstenartur.github.io/afp/)** · [License](#license) · [Formats](docs/compatibility.md#formats-at-a-glance) · [Quick start](#render-your-first-page) · [Documentation](https://carstenartur.github.io/afp/docs/) · [Guides in this checkout](docs/README.md) · [npm](docs/npm.md) · [Versions](#select-a-version) · [Deutsch](README.de.md)
 
 | [Train ticket](https://carstenartur.github.io/afp/?sample=reise) | [Museum programme](https://carstenartur.github.io/afp/?sample=stadt) | [Weather log](https://carstenartur.github.io/afp/?sample=meer) | [Variable print](https://carstenartur.github.io/afp/?sample=muster) |
 | :--- | :--- | :--- | :--- |
@@ -63,6 +66,8 @@ For a self-contained print stream, append its path to the Java command. The read
 
 ## Select a version
 
+AFP, JavaPostScript and Document Core share the same release number. The next target is **0.1.0**. Development builds use `-SNAPSHOT`. Download links below identify previously published builds. [Release process](docs/maven-central.md)
+
 The quick start builds the current checkout. The gallery and hosted guides
 follow successful deployments from `main`. For a reproducible installation,
 choose a tag or record `git rev-parse HEAD`. [Compare versions and targets](docs/compatibility.md).
@@ -82,7 +87,7 @@ npm install --save-exact --ignore-scripts @carstenhammer/afp@0.1.0-alpha.3
 
 The **npm module** provides a browser API and worker. The [complete viewer](docs/browser-rendering.md#build-the-viewer) adds navigation, field inspection and comparison. See the [installation guide](docs/npm.md#install-from-npm) to check the current `latest` and `alpha` tags or install offline.
 
-The development builds of AFP and [JavaPostScript](https://github.com/carstenartur/JavaPostScript) resolve [Document Core](docs/document-core.md#building-the-consumers) through a shared Maven BOM. Keep older JARs with embedded classes in separate installations.
+The development builds of AFP and [JavaPostScript](https://github.com/carstenartur/JavaPostScript) resolve [Document Core](docs/document-core.md#building-the-consumers) through [BOM 0.1.0 on Maven Central](https://central.sonatype.com/artifact/io.github.carstenartur/document-bom/0.1.0). Keep older JARs with embedded classes in separate installations.
 
 ## What we verify
 
@@ -93,10 +98,26 @@ The development builds of AFP and [JavaPostScript](https://github.com/carstenart
 - [CMYK plate checks](tools/press-check/plates.md) found zero changed samples in each of four exports of `bim.afp`. The [pdf0 and pypdf checks](docs/production-pdf.md#check-the-finished-file) cover part of PDF/X-4 and PDF/VT-1. Ask the printer for a production preflight and proof.
 - [600 dpi measurements](docs/raster-600.md) report memory use and pixel comparisons for specific jobs. [Architecture](docs/architecture.md) explains what remains in memory between pages.
 
-## Origin, license and citation
+## Keywords
+
+- **Print streams** · Advanced Function Presentation (AFP), MO:DCA, PTOCA, PPML, variable data printing
+- **Output** · PDF, PDF/A, experimental PDF/X and PDF/VT, SVG, PCL
+- **Technology** · Java, Java2D, ICC, OpenType, TeaVM, WebAssembly
+
+<a id="origin-license-and-citation"></a>
+
+## Origin
 
 This is an independent **AI-assisted implementation** based on public AFP and PPML specifications. The [provenance record](docs/provenance.md) describes the clean-room approach, references, interoperability work and limits of validation.
 
-Original code is [MIT licensed](LICENSE). Dependencies, fonts, profiles and input documents retain their own terms. Keep customer documents out of public issues. [Contribute](CONTRIBUTING.md) · [Report a vulnerability privately](SECURITY.md)
+## License
+
+The [MIT License](LICENSE) allows commercial use, modification and distribution
+of the original code. Include the copyright and permission notices in all copies
+or substantial portions of the software. The software comes without warranty.
+
+Dependencies, fonts, profiles and input documents retain their own terms. Keep customer documents out of public issues. [Contribute](CONTRIBUTING.md) · [Report a vulnerability privately](SECURITY.md)
+
+## Citation
 
 Cite Carsten Hammer, *AFP for Java*, [DOI 10.5281/zenodo.25653171](https://doi.org/10.5281/zenodo.25653171). Include the tag or commit you used. [Citation metadata](CITATION.cff)

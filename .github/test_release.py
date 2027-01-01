@@ -18,6 +18,17 @@ class ReleaseTest(unittest.TestCase):
         prepare.coordinates(version.removesuffix('-SNAPSHOT'))
         self.assertEqual('software', json.loads(Path('.zenodo.json').read_text())['upload_type'])
 
+    def test_document_core_uses_one_stable_bom(self):
+        pin = ET.parse('pom.xml').findtext('{*}properties/{*}document.version')
+        prepare.coordinates(pin)
+        for path in prepare.pom_paths():
+            model = ET.parse(path)
+            self.assertFalse(model.findall('{*}repositories/{*}repository'), str(path))
+            for dep in model.findall('{*}dependencyManagement/{*}dependencies/{*}dependency'):
+                if dep.findtext('{*}artifactId') == 'document-bom':
+                    self.assertEqual(pin, model.findtext('{*}properties/{*}document.version'), str(path))
+                    self.assertEqual('${document.version}', dep.findtext('{*}version'), str(path))
+
     def test_patch_increment(self):
         self.assertEqual(('0.1.9-SNAPSHOT', '0.1.10-SNAPSHOT'), prepare.coordinates('0.1.9'))
         for invalid in ['v0.1.0', '0.1.0-alpha.6', '01.2.3', '1.2.3-SNAPSHOT', '1.0.0\n', '1.2']:
