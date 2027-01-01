@@ -1,6 +1,6 @@
 {
   "name": "@carstenhammer/afp",
-  "version": "0.1.0-SNAPSHOT",
+  "version": "0.1.0",
   "description": "Preview AFP and image-based PPML print jobs locally in a browser. Render AFP pages to SVG, raster images and PDF with a TeaVM worker.",
   "keywords": [
     "afp", "advanced-function-presentation", "modca", "ptoca", "ppml",

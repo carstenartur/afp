@@ -66,7 +66,7 @@ Für einen eigenständigen Druckauftrag hängst du den Dateipfad an den Java-Bef
 
 ## Welche Version brauche ich?
 
-AFP, JavaPostScript und Document Core verwenden eine gemeinsame Versionsnummer. Das nächste Release ist für **0.1.0** vorgesehen. Entwicklungsstände tragen den Zusatz `-SNAPSHOT`. Die Downloadlinks verweisen auf veröffentlichte Pakete.
+AFP, JavaPostScript und Document Core verwenden eine gemeinsame Versionsnummer. Diese Version ist **0.1.0**. Entwicklungsstände tragen den Zusatz `-SNAPSHOT`. Die Downloadlinks verweisen auf veröffentlichte Pakete.
 
 Der Schnellstart baut den ausgecheckten Quellstand. Galerie und Online-Dokumentation
 folgen erfolgreichen Bereitstellungen aus `main`. Für reproduzierbare Ergebnisse wählst du
