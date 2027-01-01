@@ -77,6 +77,9 @@ jobs:
           git diff --binary HEAD > assets/next.patch
           git restore --worktree -- .
           git apply --check assets/next.patch
+      - name: Install print renderers and test fonts
+        timeout-minutes: 5
+        run: bash tools/teavm/install-print-tools.sh
       - name: Build and verify the release checkout
         run: |
           set -euo pipefail
