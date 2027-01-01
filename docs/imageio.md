@@ -19,7 +19,7 @@ The Java CI artifacts contain the plugin and the AFP library separately.
 mvn -B -f afp-imageio/reactor.xml -pl :afp-imageio -am install \
   org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath \
   -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
-cp="afp-imageio/target/afp-imageio-0.1.0-alpha.3.jar:target/afp-0.1.0-alpha.3.jar:$(cat target/classpath.txt)"
+cp="afp-imageio/target/afp-imageio-0.1.0-SNAPSHOT.jar:target/afp-0.1.0-SNAPSHOT.jar:$(cat target/classpath.txt)"
 work=$(mktemp -d)
 java -cp "$cp" examples/ImageIOPages.java "$work/demo"
 ```
@@ -32,7 +32,7 @@ dimensions and saves the second page as PNG. It requires a new output directory.
 <dependency>
   <groupId>io.github.carstenartur</groupId>
   <artifactId>afp-imageio</artifactId>
-  <version>0.1.0-alpha.3</version>
+  <version>0.1.0-SNAPSHOT</version>
 </dependency>
 ```
 
@@ -261,16 +261,14 @@ mvn -B -f integration/ci.xml verify org.apache.maven.plugins:maven-dependency-pl
     -DincludeScope=runtime -Dmdep.outputFile=target/classpath.txt
 python3 integration/check-packaging.py
 (cd ../JavaPostScript && mvn -B install && bash scripts/build-plugins.sh)
-mvn -B -f ../document-core/pom.xml -pl :document-core -am install
-mvn -B -f ../document-core/examples/external-writer/pom.xml package
+mvn -B -f ../document-core/examples/external-writer/pom.xml -Ddocument.version=0.1.0 package
 bash afp-imageio/integration/check-pair.sh ../JavaPostScript ../document-core/examples/external-writer
 ```
 
 The check inspects class ownership and service descriptors, compares pixels
 and page alignment in both loading orders, and verifies that the sample
 cannot execute a PostScript input without permission. The independent
-writer uses the installed core from the matching Document Core checkout.
-Choose the same version as the [release repository](document-core.md#building-the-consumers).
+writer resolves the same [Document Core version](document-core.md#building-the-consumers) from Maven Central.
 
 To exercise the adapters together in a host, run the
 [ImageJ and Fiji pair check](../afp-imageio/integration/check-fiji-pair.sh)

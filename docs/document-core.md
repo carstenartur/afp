@@ -16,26 +16,17 @@ and resolves its dependencies with Maven. For a combined application,
 build both current consumers and keep one version of each common module
 on the runtime class path. See the [two-input example](document-jobs.md#compare-afp-and-postscript).
 
-Maven obtains the shared artifacts from the [public Maven branch](https://github.com/carstenartur/document-core/tree/maven).
-When consuming the modules directly, configure the repository and import
-the matching bill of materials (BOM) in your project's POM. Merge these
-elements with any existing repository and dependency management sections.
+Maven resolves the shared libraries from [Maven Central](https://central.sonatype.com/artifact/io.github.carstenartur/document-bom/0.1.0).
+Import the BOM in your application and declare the modules you use. Remove
+the old GitHub repository for Document Core when switching to 0.1.0.
 
 ```xml
-<repositories>
-  <repository>
-    <id>document-core-releases</id>
-    <url>https://raw.githubusercontent.com/carstenartur/document-core/maven/</url>
-    <releases><checksumPolicy>fail</checksumPolicy></releases>
-    <snapshots><enabled>false</enabled></snapshots>
-  </repository>
-</repositories>
 <dependencyManagement>
   <dependencies>
     <dependency>
       <groupId>io.github.carstenartur</groupId>
       <artifactId>document-bom</artifactId>
-      <version>0.1.0-alpha.3</version>
+      <version>0.1.0</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>

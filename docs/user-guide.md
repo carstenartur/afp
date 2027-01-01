@@ -94,16 +94,16 @@ your local Maven repository. Add this dependency to the application POM.
 <dependency>
   <groupId>io.github.carstenartur</groupId>
   <artifactId>afp</artifactId>
-  <version>0.1.0-alpha.3</version>
+  <version>0.1.0-SNAPSHOT</version>
 </dependency>
 ```
 
 The source tree and a published release can share the same Maven
 version. Record `git rev-parse HEAD` with the build. When combining AFP
 with JavaPostScript, [use compatible modular builds](developer-guide.md#build-with-javapostscript).
-The development JAR needs its Maven dependencies at runtime. Configure
-the [Document Core repository](document-core.md#building-the-consumers)
-when importing the shared BOM directly. Keep the older tagged release
+The development JAR needs its Maven dependencies at runtime. Import
+the [Document Core BOM](document-core.md#building-the-consumers) from
+Maven Central when using shared modules directly. Keep the older tagged release
 with embedded core classes in a separate installation.
 The [cookbook](cookbook.md#prepare-the-sample) uses one generated job to
 walk through field inspection, recipient checks, splitting and comparison.

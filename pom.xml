@@ -25,18 +25,10 @@
     <url>https://github.com/carstenartur/afp</url>
   <tag>HEAD</tag></scm>
   <properties>
-    <document.version>0.1.0-alpha.3</document.version>
+    <document.version>0.1.0</document.version>
     <maven.compiler.release>25</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
   </properties>
-  <repositories>
-    <repository>
-      <id>document-core-releases</id>
-      <url>https://raw.githubusercontent.com/carstenartur/document-core/maven/</url>
-      <releases><checksumPolicy>fail</checksumPolicy></releases>
-      <snapshots><enabled>false</enabled></snapshots>
-    </repository>
-  </repositories>
   <dependencyManagement>
     <dependencies>
       <dependency>
