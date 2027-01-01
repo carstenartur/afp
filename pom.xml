@@ -3,7 +3,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>io.github.carstenartur</groupId>
   <artifactId>afp</artifactId>
-  <version>0.1.0</version>
+  <version>0.1.1-SNAPSHOT</version>
   <name>AFP for Java</name>
   <description>Read, validate and render Advanced Function Presentation (AFP) print streams in Java. Stream pages to SVG, Java2D or PDF and prepare variable data jobs with the shared Document Core.</description>
   <url>https://carstenartur.github.io/afp/</url>
@@ -23,7 +23,7 @@
     <connection>scm:git:https://github.com/carstenartur/afp.git</connection>
     <developerConnection>scm:git:https://github.com/carstenartur/afp.git</developerConnection>
     <url>https://github.com/carstenartur/afp</url>
-  <tag>v0.1.0</tag></scm>
+  <tag>HEAD</tag></scm>
   <properties>
     <document.version>0.1.0</document.version>
     <maven.compiler.release>25</maven.compiler.release>

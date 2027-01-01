@@ -66,7 +66,7 @@ For a self-contained print stream, append its path to the Java command. The read
 
 ## Select a version
 
-AFP, JavaPostScript and Document Core share the same release number. This release is **0.1.0**. Development builds use `-SNAPSHOT`. Download links below identify previously published builds. [Release process](docs/maven-central.md)
+AFP, JavaPostScript and Document Core share the same release number. The next target is **0.1.1**. Development builds use `-SNAPSHOT`. Download links below identify previously published builds. [Release process](docs/maven-central.md)
 
 The quick start builds the current checkout. The gallery and hosted guides
 follow successful deployments from `main`. For a reproducible installation,
