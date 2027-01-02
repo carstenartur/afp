@@ -51,7 +51,7 @@ final class PageInterpreter<F> {
         }
         if (image != null) {
             if (field.identifier() == 0xd3a9fb) {
-                marks.add(image.finish());
+                marks.add(image.finish(environment.geometry()));
                 image = null;
             } else {
                 image.field(field);
