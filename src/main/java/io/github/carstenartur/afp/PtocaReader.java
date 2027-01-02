@@ -129,9 +129,11 @@ public final class PtocaReader {
                     listener.textColor(color.argb(),color.cmyk());
                 }
                 case 0x74 -> {
-                    if ((parameterLength!=2 && parameterLength!=3) || coordinate(payload,parameterOffset,2)!=0)
-                        throw new IOException("Unsupported text color");
-                    listener.textColor(0xff000000,null);
+                    // AFPC-0009-04 pp. 102–104. Ignore retired PRECSION. The initial
+                    // foreground (FFFF default indicator) is FF07 on our white medium.
+                    if (parameterLength!=2 && parameterLength!=3) throw new IOException("Invalid STC length");
+                    int index=coordinate(payload,parameterOffset,2);
+                    listener.textColor(GocaColor.indexed(index==0xffff ? 0xff07 : index).argb(),null);
                 }
                 case 0xd0 -> {
                     int units=coordinate(payload,parameterOffset,parameterLength);

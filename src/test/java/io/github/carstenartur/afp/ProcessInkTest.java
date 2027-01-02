@@ -97,4 +97,15 @@ class ProcessInkTest {
         PtocaReader.read(HexFormat.of().parseHex("2bd31081"+CMYK+"ff00000004740000"),listener);
         assertEquals(List.of(0xff00ffff,0xff000000),colors);
     }
+
+    @Test void standardOcaColorsIncludeDefaultMediumAndRetiredPrecision() throws IOException {
+        var colors = new ArrayList<Integer>();
+        var listener = new PtocaReader.Listener() {
+            @Override public void textColor(int argb) { colors.add(argb); }
+        };
+        PtocaReader.read(HexFormat.of().parseHex("2bd30475ff070575ff02000475ff08047500010474ffff"),listener);
+        assertEquals(List.of(0xff000000,0xffff0000,0xffffffff,0xff0000ff,0xff000000),colors);
+        assertThrows(IOException.class, () -> PtocaReader.read(HexFormat.of().parseHex("2bd30474ff09"),listener));
+        assertThrows(IOException.class, () -> PtocaReader.read(HexFormat.of().parseHex("2bd3037400"),listener));
+    }
 }

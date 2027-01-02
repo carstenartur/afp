@@ -88,4 +88,33 @@ class AfpImagePlacementTest {
         assertEquals(80.0,Double.parseDouble(first.getAttribute("width")));
         assertEquals(40.0,Double.parseDouble(first.getAttribute("height")));
     }
+
+    @Test void objectOriginUsesPageResolutionAndExtentUsesObjectResolution() throws IOException {
+        var input=new ByteArrayInputStream(fixture());
+        var out=new ByteArrayOutputStream();
+        for (StructuredField f; (f=StructuredField.read(input))!=null;) {
+            var body=f.payload();
+            switch (f.identifier()) {
+                case 0xd3a6af -> {
+                    java.nio.ByteBuffer.wrap(body).putShort(2,(short)7200).putShort(4,(short)3600);
+                    field(out,f.identifier(),body);
+                }
+                case 0xd3a6c3 -> field(out,0xd3a66b,body);
+                case 0xd3acc3 -> {
+                    body[10]=body[21]=0x2d;
+                    body[23]=1;
+                    field(out,0xd3ac6b,body);
+                }
+                default -> f.write(out);
+            }
+        }
+        var pages=new ArrayList<PageModel>();
+        new AfpPageReader(new FontResource("Serif",Charset.forName("IBM037"),12,Map.of()))
+                .read(new ByteArrayInputStream(out.toByteArray()),pages::add);
+        var image=assertInstanceOf(PageModel.Image.class,pages.getFirst().marks().get(1));
+        assertEquals(1.0,image.x());
+        assertEquals(4.0,image.y());
+        assertEquals(80.0,image.width());
+        assertEquals(40.0,image.height());
+    }
 }

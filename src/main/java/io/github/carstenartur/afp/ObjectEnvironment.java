@@ -65,12 +65,17 @@ final class ObjectEnvironment {
         if(state==State.OPEN) throw new IOException("Image data outside image content");
         state=State.DATA;
     }
-    Optional<ObjectArea> area() throws IOException {
+    Optional<ObjectArea> area() throws IOException { return area(null); }
+    Optional<ObjectArea> area(PageGeometry page) throws IOException {
         if(state==State.OPEN) throw new IOException("Unclosed object environment");
-        if (positionOnly) {
-            var origin=descriptor.resolve(position);
-            return Optional.of(new ObjectArea(origin.x(),origin.y(),imageDescriptor.pointWidth(),imageDescriptor.pointHeight()));
-        }
-        return descriptor==null?Optional.empty():Optional.of(descriptor.resolve(position));
+        if (descriptor==null) return Optional.empty();
+        // MO:DCA AFPC-0004-11 pp. 315–318. OBP XoaOset/YoaOset refer to the
+        // parent page or overlay. OBD describes the object extent on its own grid.
+        var local=descriptor.resolve(position);
+        return Optional.of(new ObjectArea(
+                page==null ? local.x() : position.x()*page.inlineScale(),
+                page==null ? local.y() : position.y()*page.baselineScale(),
+                positionOnly ? imageDescriptor.pointWidth() : local.width(),
+                positionOnly ? imageDescriptor.pointHeight() : local.height()));
     }
 }
